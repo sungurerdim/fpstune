@@ -900,6 +900,48 @@ Describe 'CP copy rules (AGENTS.md C3 for the new tree)' {
     }
 }
 
+Describe 'CP15 a tweak folder is in the closed category list' {
+    BeforeAll {
+        $script:cp15Content = [IO.File]::ReadAllText((Join-Path $script:fixtures 'cp15/tweaks/misc/unlisted.json'), $script:utf8)
+    }
+
+    It 'reports the committed fixture (tweaks/misc)' {
+        Assert-Finding (Invoke-Gate -Root (New-GateRoot -Overlay 'cp15')) 'CP15' 'unlisted.json'
+    }
+
+    It 'reports tweaks/<Folder>' -ForEach @(
+        @{ Folder = 'test' }
+        @{ Folder = 'perf' }
+        @{ Folder = 'system' }
+        @{ Folder = 'gpu_hardware' }
+        @{ Folder = 'game' }
+        @{ Folder = 'game_' }
+        @{ Folder = 'game_call_of_duty' }
+        @{ Folder = 'games_mw4' }
+    ) {
+        $root = New-GateRoot -Files @{ "tweaks/$Folder/unlisted.json" = $script:cp15Content }
+        Assert-Finding (Invoke-Gate -Root $root) 'CP15' 'unlisted.json'
+    }
+
+    It 'allows tweaks/<Folder>' -ForEach @(
+        foreach ($folder in 'audio', 'background', 'bios', 'browsers', 'cleanup', 'display', 'firmware', 'graphics', 'input', 'memory',
+            'network', 'power', 'privacy', 'storage', 'windows', 'game_mw4', 'game_cs2') { @{ Folder = $folder } }
+    ) {
+        $root = New-GateRoot -Files @{ "tweaks/$Folder/unlisted.json" = $script:cp15Content }
+        Assert-Clean (Invoke-Gate -Root $root)
+    }
+
+    It 'leaves a folder name that is not an id to ID1' {
+        $root = New-GateRoot -Files @{ 'tweaks/My Folder/unlisted.json' = $script:cp15Content }
+        Assert-Finding (Invoke-Gate -Root $root) 'ID1' 'unlisted.json'
+    }
+
+    It 'accepts the folder of every shipped row' {
+        $result = Invoke-Gate -Root $script:repoRoot
+        @($result.Findings | Where-Object { $_.Rule -eq 'CP15' }).Count | Should -Be 0 -Because $result.Text
+    }
+}
+
 Describe 'gate.ps1 command line' {
     It 'exits 0 and prints only the row count on the clean catalogue' {
         $result = Invoke-GateProcess -Root (New-GateRoot)

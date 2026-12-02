@@ -33,6 +33,7 @@
 #       (a number before % is C11's finding, a backslash is CP10's)
 #   CP13 no leading, trailing or double space and no line break in a string
 #   CP14 fixed does not mention a restart; the runtime says it from restart
+#   CP15 the folder of a row is in the closed category list or is game_<title>
 #   GD1 revert never repeats apply; a row that restores the default is a
 #       guard (guard: true) with no revert
 #   RK1 an advanced risk carries riskNote in en and tr
@@ -65,6 +66,10 @@ $script:humanProps = 'InterfaceDescription', 'Description', 'FriendlyName', 'Dis
 $script:compareRe = '^[ic]?(eq|ne|gt|ge|lt|le|like|notlike|match|notmatch|replace|split|contains|notcontains|in|notin)$'
 $script:keepTextMethods = 'ToLower', 'ToUpper', 'ToLowerInvariant', 'ToUpperInvariant', 'Trim', 'TrimStart', 'TrimEnd', 'ToString'
 $script:parseTextMethods = 'Contains', 'StartsWith', 'EndsWith', 'Split', 'Replace', 'IndexOf', 'LastIndexOf', 'Match', 'Matches', 'IsMatch', 'Substring', 'Remove', 'Insert'
+# CP15: the closed list of tweak folders, plus one folder per game.
+$script:categories = 'audio', 'background', 'bios', 'browsers', 'cleanup', 'display', 'firmware', 'graphics', 'input', 'memory', 'network', 'power', 'privacy', 'storage', 'windows'
+$script:gameCategoryRe = '^game_[a-z0-9]+$'
+
 # ---- copy rules (CP) ---------------------------------------------------------
 $script:titleVerbs = 'Turn', 'Stop', 'Limit', 'Restore', 'Set', 'Use', 'Let', 'Enable', 'Check', 'Remove'
 # CP11 glossary for en copy: a banned variant, then the one preferred term.
@@ -654,6 +659,12 @@ function Invoke-GateRules {
                     Add-Finding 'ID1' $file "path gives the id '$($row.Id)', which is not <category>:<name> in lower case letters, digits and underscore"
                 }
 
+                # CP15; a folder name that is not an id is ID1's finding
+                $category = $row.Category
+                if ($category -cmatch '^[a-z0-9_]+$' -and $categories -cnotcontains $category -and $category -cnotmatch $gameCategoryRe) {
+                    Add-Finding 'CP15' $file "the folder '$category' is not a category ($($categories -join ', ')) and not game_<title>"
+                }
+
                 # CP copy rules; CP3 needs every title seen so far
                 foreach ($entry in @(Get-CopyFindings $data)) {
                     $parts = $entry.Split([char[]]'|', 2)
@@ -688,7 +699,7 @@ function Invoke-GateRules {
                 if ($sources) {
                     foreach ($source in @($sources.Value)) {
                         if ($source -isnot [pscustomobject]) { continue }
-                        if ($row.Category -cnotmatch '^game_[a-z0-9]+$') {
+                        if ($row.Category -cnotmatch $gameCategoryRe) {
                             Add-Finding 'SR1' $file 'a game-file source is only for a row under tweaks/game_<title>'
                         }
                         $gameFile = [string]$source.gameFile

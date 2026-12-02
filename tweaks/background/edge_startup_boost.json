@@ -1,0 +1,30 @@
+{
+  "kind": "tweak",
+  "title": {
+    "en": "Turn off Edge startup boost",
+    "tr": "Edge başlangıç hızlandırmasını kapat"
+  },
+  "why": {
+    "en": "Edge can load itself when you sign in so that it opens faster, and those parts stay in memory even if you never open Edge. Turning this off by policy makes Edge show \"managed by your organization\", which is harmless.",
+    "tr": "Edge daha hızlı açılmak için oturum açtığınızda kendini yükleyebilir ve bu parçalar Edge'i hiç açmasanız da bellekte kalır. Bunu ilke ile kapatmak Edge'in \"kuruluşunuz tarafından yönetiliyor\" yazmasına yol açar, bu zararsızdır."
+  },
+  "fixed": {
+    "en": "Edge no longer loads itself when you sign in.",
+    "tr": "Edge artık oturum açtığınızda kendini yüklemiyor."
+  },
+  "risk": "low",
+  "sources": [
+    "https://learn.microsoft.com/en-us/deployedge/microsoft-edge-browser-policies/startupboostenabled"
+  ],
+  "gain": [
+    "ram"
+  ],
+  "restart": "none",
+  "applicable": "[bool]((Test-Path -LiteralPath 'HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\App Paths\\msedge.exe'))",
+  "detect": "$p = Get-ItemProperty -Path 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Edge' -ErrorAction SilentlyContinue; if ($null -eq $p -or $null -eq $p.StartupBoostEnabled) { 1 } else { [int]$p.StartupBoostEnabled }",
+  "target": {
+    "value": 0
+  },
+  "apply": "$k = 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Edge'; if (-not (Test-Path -LiteralPath $k)) { New-Item -Path $k -Force | Out-Null }; Set-ItemProperty -LiteralPath $k -Name StartupBoostEnabled -Value ([int]$Target) -Type DWord -ErrorAction Stop",
+  "revert": "Remove-ItemProperty -Path 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Edge' -Name StartupBoostEnabled -ErrorAction SilentlyContinue"
+}

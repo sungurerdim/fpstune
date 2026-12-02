@@ -1,0 +1,30 @@
+{
+  "kind": "tweak",
+  "title": {
+    "en": "Restore the Xbox cloud save service",
+    "tr": "Xbox bulut kayıt hizmetini yeniden etkinleştir"
+  },
+  "why": {
+    "en": "This service syncs the saves of Xbox and Game Pass games with the cloud. Another tool can disable it, and then progress stays on one PC and can be lost.",
+    "tr": "Bu hizmet Xbox ve Game Pass oyunlarının kayıtlarını bulutla eşitler. Başka bir araç onu devre dışı bırakabilir; o zaman ilerleme tek bilgisayarda kalır ve kaybolabilir."
+  },
+  "fixed": {
+    "en": "The Xbox cloud save service can start again when a game needs it.",
+    "tr": "Xbox bulut kayıt hizmeti, bir oyun ihtiyaç duyduğunda yeniden başlayabiliyor."
+  },
+  "risk": "low",
+  "sources": [
+    "https://learn.microsoft.com/en-us/windows/iot/iot-enterprise/optimize/services"
+  ],
+  "gain": [
+    "experience"
+  ],
+  "restart": "none",
+  "guard": true,
+  "applicable": "[bool](Test-Path -LiteralPath 'HKLM:\\SYSTEM\\CurrentControlSet\\Services\\XblGameSave')",
+  "detect": "[int](Get-ItemProperty -Path 'HKLM:\\SYSTEM\\CurrentControlSet\\Services\\XblGameSave' -Name Start -ErrorAction Stop).Start -ne 4",
+  "target": {
+    "value": true
+  },
+  "apply": "Set-Service -Name XblGameSave -StartupType Manual -ErrorAction Stop"
+}

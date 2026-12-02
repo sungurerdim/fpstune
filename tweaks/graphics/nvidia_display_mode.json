@@ -1,0 +1,45 @@
+{
+  "kind": "manual",
+  "title": {
+    "en": "Let the NVIDIA card drive the laptop screen in games",
+    "tr": "Oyunlarda dizüstü ekranını NVIDIA kartına bağla"
+  },
+  "why": {
+    "en": "On a laptop with a display switch the screen can stay wired to the integrated graphics, so every frame of the NVIDIA card passes through it. The automatic mode hands the screen to the NVIDIA card while a game runs.",
+    "tr": "Ekran anahtarı olan bir dizüstünde ekran tümleşik grafiğe bağlı kalabilir; o zaman NVIDIA kartının çizdiği her kare önce oradan geçer. Otomatik kip, oyun çalışırken ekranı NVIDIA kartına verir."
+  },
+  "steps": {
+    "en": [
+      "Open NVIDIA Control Panel and select Manage Display Mode under 3D Settings.",
+      "If Display Mode keeps the screen on the integrated graphics, select the automatic option and apply the change.",
+      "In the NVIDIA app, the same setting is under System, then Display.",
+      "If neither place shows a display mode, this laptop has no display switch in use and there is nothing to change."
+    ],
+    "tr": [
+      "NVIDIA Control Panel uygulamasını açın ve 3D Settings altındaki Manage Display Mode sayfasını seçin.",
+      "Display Mode ekranı tümleşik grafikte tutuyorsa otomatik seçeneği seçin ve değişikliği uygulayın.",
+      "NVIDIA app uygulamasında aynı ayar System, ardından Display altındadır.",
+      "İki yerde de ekran kipi görünmüyorsa bu dizüstünde kullanılan bir ekran anahtarı yoktur ve değiştirilecek bir şey yoktur."
+    ]
+  },
+  "risk": "low",
+  "sources": [
+    "https://www.nvidia.com/content/Control-Panel-Help/vLatest/en-us/mergedProjects/nv3d/Display_Multiplexer.htm",
+    "https://www.nvidia.com/en-us/software/nvidia-app/release-highlights/",
+    "https://www.asus.com/support/faq/1049565/"
+  ],
+  "gain": [
+    "fps",
+    "latency"
+  ],
+  "vendor": "nvidia",
+  "siblings": {
+    "amd": {
+      "gap": "No AMD row ships for this: the AMD map (scripts/port_map/gpu_amd.json, unit V4 of #129) records no such setting, and no AMD page on it was read."
+    },
+    "intel": {
+      "gap": "No Intel row ships (scripts/port_map/gpu_intel.json, unit V5 of #129): no such setting is named on the Intel pages read."
+    }
+  },
+  "applicable": "(@(Get-CimInstance -ClassName Win32_Battery -ErrorAction SilentlyContinue).Count -gt 0) -and (Test-FpsRenderingVendor -Vendor 'nvidia')"
+}

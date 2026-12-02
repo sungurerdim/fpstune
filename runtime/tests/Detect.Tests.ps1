@@ -147,6 +147,14 @@ Describe 'Command invoker' {
         { Invoke-FpsCommand -Command 'cmd.exe /c exit 0' } | Should -Not -Throw
     }
 
+    It 'accepts an exit code the caller names in -OkExit, and no other' {
+        { Invoke-FpsCommand -Command '$global:LASTEXITCODE = 2' -OkExit 2, 3010 } | Should -Not -Throw
+        $caught = $null
+        try { Invoke-FpsCommand -Command '$global:LASTEXITCODE = 5' -OkExit 2, 3010 } catch { $caught = $_ }
+        $caught.FullyQualifiedErrorId | Should -BeExactly 'FpsNativeExit'
+        $caught.Exception.Data['ExitCode'] | Should -Be 5
+    }
+
     It 'does not reuse an exit code left by an earlier native call' -Tag 'NeedsWindows' -Skip:$script:noRegistry {
         cmd.exe /c exit 7
         { Invoke-FpsCommand -Command '1' } | Should -Not -Throw

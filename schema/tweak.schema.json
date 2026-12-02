@@ -85,6 +85,13 @@
     },
     "apply": { "$ref": "#/$defs/command" },
     "revert": { "$ref": "#/$defs/command" },
+    "okExit": {
+      "description": "Exit codes, besides 0, with which the native tool of apply or revert reports success (verifier.exe /reset answers 2, Dism answers 3010 for 'restart needed'). Any other non-zero code fails the row.",
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": { "type": "integer", "not": { "const": 0 } }
+    },
     "restart": { "enum": ["none", "reboot"] },
     "after": {
       "type": "array",
@@ -138,6 +145,7 @@
             { "required": ["target"] },
             { "required": ["fixed"] },
             { "required": ["restart"] },
+            { "required": ["okExit"] },
             { "required": ["guard"] },
             { "required": ["default"] },
             { "required": ["group"] },

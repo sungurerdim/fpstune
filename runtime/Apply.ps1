@@ -228,12 +228,15 @@ function Split-FpsRunnable {
 
 function Invoke-FpsRowCommand {
     # Runs the row's apply or revert command with $Instance and the raw target.
-    # Returns $null on success, else @{ Reason; Detail }.
+    # Returns $null on success, else @{ Reason; Detail }. The row's okExit
+    # lists the exit codes of its tool that mean success besides 0.
     param($State, [ValidateSet('apply', 'revert')][string]$Name, [string]$ErrorReason)
     $data = $State.Entry.Data
     try {
         if (-not $data.PSObject.Properties[$Name] -or -not $data.$Name) { throw "The row has no $Name command." }
-        $null = Invoke-FpsCommand -Command $data.$Name -Instance $State.Instance -Target $State.TargetValue
+        $okExit = @()
+        if ($data.PSObject.Properties['okExit']) { $okExit = @($data.okExit | ForEach-Object { [int]$_ }) }
+        $null = Invoke-FpsCommand -Command $data.$Name -Instance $State.Instance -Target $State.TargetValue -OkExit $okExit
     }
     catch {
         # A native exit is the typed FpsNativeExit error of Invoke-FpsCommand, never its message text.

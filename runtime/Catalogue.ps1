@@ -87,14 +87,17 @@ function Invoke-FpsCommand {
       native executable that exits non-zero is a failure too: it throws an
       ErrorRecord with the error id FpsNativeExit and the exit code in
       Exception.Data['ExitCode'], so callers tell it from any other error by
-      that id and never by the message text. A command that does not parse
-      throws before anything runs.
+      that id and never by the message text. -OkExit names the other exit
+      codes that mean success for this command (a row's okExit field): some
+      tools report "done" with a code of their own. A command that does not
+      parse throws before anything runs.
     #>
     [CmdletBinding()]
     param(
         [Parameter(Mandatory)][string]$Command,
         $Instance,
-        $Target
+        $Target,
+        [int[]]$OkExit = @()
     )
 
     $scriptBlock = [scriptblock]::Create('param($Instance, $Target) ' + $Command)
@@ -107,7 +110,7 @@ function Invoke-FpsCommand {
     finally {
         $ErrorActionPreference = $previous
     }
-    if ($global:LASTEXITCODE -ne 0) {
+    if ($global:LASTEXITCODE -ne 0 -and $OkExit -notcontains [int]$global:LASTEXITCODE) {
         $exitCode = [int]$global:LASTEXITCODE
         $exception = New-Object InvalidOperationException "A native command exited with code $exitCode."
         $exception.Data['ExitCode'] = $exitCode

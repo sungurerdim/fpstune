@@ -26,7 +26,12 @@
       "type": "array",
       "minItems": 1,
       "uniqueItems": true,
-      "items": { "type": "string", "pattern": "^https://[^\\s]+$" }
+      "items": {
+        "anyOf": [
+          { "type": "string", "pattern": "^https://[^\\s]+$" },
+          { "$ref": "#/$defs/gameFileSource" }
+        ]
+      }
     },
     "gain": {
       "type": "array",
@@ -161,6 +166,16 @@
       "items": { "type": "string", "minLength": 1 }
     },
     "command": { "type": "string", "minLength": 1 },
+    "gameFileSource": {
+      "description": "Evidence read from the game's own file (C9: a file's own metadata beats a constant): the file as a path pattern inside the game's folders, and the text quoted from it.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["gameFile", "quote"],
+      "properties": {
+        "gameFile": { "type": "string", "minLength": 1 },
+        "quote": { "type": "string", "minLength": 1 }
+      }
+    },
     "rowId": { "type": "string", "pattern": "^[a-z0-9_]+:[a-z0-9_]+$" }
   }
 }

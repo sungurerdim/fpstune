@@ -52,6 +52,9 @@ BeforeDiscovery {
         'cleanup-without-default'    = 'a cleanup states whether it is in the default set'
         'cleanup-default-not-boolean' = 'default is a boolean'
         'tweak-with-default'         = 'default belongs to a cleanup'
+        'source-game-file-without-quote' = 'a game-file source quotes the text it read'
+        'source-game-file-unknown-key' = 'a game-file source has gameFile and quote only'
+        'source-not-https'           = 'a URL source is https'
     }
     $script:invalidCases = @(foreach ($key in $rules.Keys) {
             @{ Name = $key; Rule = $rules[$key]; Path = Join-Path $fixtureRoot "invalid/$key.json" }

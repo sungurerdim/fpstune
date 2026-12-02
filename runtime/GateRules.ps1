@@ -19,6 +19,8 @@
 #   ID1 the path forms a valid id
 #   GD1 revert never repeats apply; a row that restores the default is a
 #       guard (guard: true) with no revert
+#   SR1 a game-file source sits under tweaks/game_<title> and names a path
+#       inside the game's own folders
 #   FS1 the runtime writes no file (cmdlet, .NET method by type or by name,
 #       writer, redirection)
 #   AS1 every .ps1 below runtime/ is plain ASCII without a byte order mark
@@ -522,6 +524,21 @@ function Invoke-GateRules {
                 $revert = $data.PSObject.Properties['revert']
                 if ($apply -and $revert -and $apply.Value -is [string] -and $revert.Value -is [string] -and $apply.Value.Trim() -ceq $revert.Value.Trim()) {
                     Add-Finding 'GD1' $file 'revert repeats apply: a row that restores the default says guard: true and carries no revert'
+                }
+
+                # SR1
+                $sources = $data.PSObject.Properties['sources']
+                if ($sources) {
+                    foreach ($source in @($sources.Value)) {
+                        if ($source -isnot [pscustomobject]) { continue }
+                        if ($row.Category -cnotmatch '^game_[a-z0-9]+$') {
+                            Add-Finding 'SR1' $file 'a game-file source is only for a row under tweaks/game_<title>'
+                        }
+                        $gameFile = [string]$source.gameFile
+                        if ($gameFile -cmatch '^[\\/]' -or $gameFile -cmatch '^[A-Za-z]:' -or $gameFile -cmatch '(^|[\\/])\.\.([\\/]|$)') {
+                            Add-Finding 'SR1' $file "gameFile '$gameFile' is not a path inside the game's own folders"
+                        }
+                    }
                 }
 
                 # C4 outside tr fields

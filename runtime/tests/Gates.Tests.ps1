@@ -755,6 +755,31 @@ Describe 'GD1 a revert that repeats the apply marks a guard' {
     }
 }
 
+Describe 'SR1 a game-file source belongs to a game folder and names no machine' {
+    It 'reports the committed fixture (game-file source outside game_<title>)' {
+        Assert-Finding (Invoke-Gate -Root (New-GateRoot -Overlay 'sr1')) 'SR1' 'game_source.json'
+    }
+
+    It 'reports gameFile = <GameFile> in a game folder' -ForEach @(
+        @{ GameFile = 'C:\Games\Title\players\options.txt' }
+        @{ GameFile = '\\server\share\options.txt' }
+        @{ GameFile = '/players/options.txt' }
+        @{ GameFile = '..\other\options.txt' }
+        @{ GameFile = 'players/../../options.txt' }
+    ) {
+        $content = [IO.File]::ReadAllText((Join-Path $script:fixtures 'sr1/tweaks/test/game_source.json'), $script:utf8)
+        $root = New-GateRoot -Files @{ 'tweaks/game_title/game_source.json' = $content }
+        Edit-GateJson $root 'tweaks/game_title/game_source.json' { param($d) $d.sources[0].gameFile = $GameFile }
+        Assert-Finding (Invoke-Gate -Root $root) 'SR1' 'game_source.json'
+    }
+
+    It 'allows a relative game-file source in tweaks/game_<title>' {
+        $content = [IO.File]::ReadAllText((Join-Path $script:fixtures 'sr1/tweaks/test/game_source.json'), $script:utf8)
+        $root = New-GateRoot -Files @{ 'tweaks/game_title/game_source.json' = $content }
+        Assert-Clean (Invoke-Gate -Root $root)
+    }
+}
+
 Describe 'gate.ps1 command line' {
     It 'exits 0 and prints only the row count on the clean catalogue' {
         $result = Invoke-GateProcess -Root (New-GateRoot)

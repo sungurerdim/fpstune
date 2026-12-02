@@ -25,6 +25,7 @@
   ],
   "restart": "none",
   "guard": true,
+  "game": "steam",
   "applicable": "$s = @(Get-FpsSteamLibrary)[0]; if (-not $s) { $false } else { $f = Join-Path -Path (Join-Path -Path $s -ChildPath 'config') -ChildPath 'config.vdf'; try { $null -ne (Get-FpsGameValue -Path $f -Format keyvalues -Key @('InstallConfigStore', 'Software', 'Valve', 'Steam', 'DownloadThrottleKbps')) } catch { $m = [string]$_.Exception.Message; if ($m -clike 'key-missing*' -or $m -clike 'file-missing*') { $false } else { throw } } }",
   "detect": "$s = @(Get-FpsSteamLibrary)[0]; $f = Join-Path -Path (Join-Path -Path $s -ChildPath 'config') -ChildPath 'config.vdf'; $v = [string](Get-FpsGameValue -Path $f -Format keyvalues -Key @('InstallConfigStore', 'Software', 'Valve', 'Steam', 'DownloadThrottleKbps')); ($v -cne '0' -and $v -cne '-1')",
   "target": {

@@ -20,6 +20,13 @@
   "gain": [
     "fps"
   ],
+  "vendor": "nvidia",
+  "siblings": {
+    "amd": "graphics:amd_texture_filtering_quality",
+    "intel": {
+      "gap": "Not named on the Intel pages read."
+    }
+  },
   "restart": "none",
   "guard": true,
   "needs": [

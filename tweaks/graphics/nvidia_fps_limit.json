@@ -26,6 +26,13 @@
     "experience",
     "thermal"
   ],
+  "vendor": "nvidia",
+  "siblings": {
+    "amd": "graphics:amd_frtc",
+    "intel": {
+      "gap": "No frame limiter is named on the Intel pages read."
+    }
+  },
   "restart": "none",
   "needs": [
     "native"

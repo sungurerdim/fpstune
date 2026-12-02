@@ -370,6 +370,133 @@ Describe 'Format-FpsClosing' {
     }
 }
 
+Describe 'Preflight: a running game or launcher (#113)' {
+    BeforeAll {
+        $steam = [pscustomobject]@{ Id = 'background:steam_x'; Data = [pscustomobject]@{ kind = 'tweak'; game = 'steam'; title = [pscustomobject]@{ en = 'Steam x'; tr = 'Steam x' } } }
+        $script:gameRows = @(
+            (New-FixRow 'game_abc:a' 'A')
+            (New-FixRow 'game_abc:b' 'B')
+            (New-FixRow 'game_hots:c' 'C')
+            (New-Row 'game_cs2:d' 'already-right' $null)
+            (New-Row 'background:steam_x' 'will-fix' $null $steam)
+            (New-FixRow 'power:e' 'E')
+        )
+    }
+
+    It 'names the game of a state: the folder title, else the game field, else nothing' {
+        ($script:gameRows | ForEach-Object { [string](Get-FpsRowGame -State $_) }) -join ',' | Should -BeExactly 'abc,abc,hots,cs2,steam,'
+    }
+
+    It 'prints one line per running game or launcher that has a setting to fix (<_>)' -ForEach @('en', 'tr') {
+        $s = Read-Strings $_
+        $start = { param($name) ([string]::Format($s.'summary.gameRunning', $name, 0)).Split('(')[0] }
+        $lines = @(Format-FpsSummary -Rows $script:gameRows -Language $_ -RunningGames @('abc', 'steam', 'cs2', 'abc'))
+        $text = Get-Text $lines
+        @($lines | Where-Object { $_.StartsWith('abc ', [StringComparison]::Ordinal) }).Count | Should -Be 1
+        @($lines | Where-Object { $_.StartsWith('steam ', [StringComparison]::Ordinal) }).Count | Should -Be 1
+        @($lines | Where-Object { $_.StartsWith('cs2 ', [StringComparison]::Ordinal) -or $_.StartsWith('hots ', [StringComparison]::Ordinal) }).Count | Should -Be 0
+        ($text -replace '\s+', ' ') | Should -BeLike ('*' + ([string]::Format($s.'summary.gameRunning', 'abc', 2)) + '*')
+        @($lines | Where-Object { $_.Length -gt 80 }).Count | Should -Be 0
+    }
+
+    It 'names the game by its display name when the strings carry one' {
+        $s = Read-Strings 'en'
+        $lines = @(Format-FpsSummary -Rows @(New-FixRow 'game_mw4:a' 'A') -Language en -RunningGames @('mw4'))
+        @($lines | Where-Object { $_.StartsWith("$($s.'category.game_mw4') is running", [StringComparison]::Ordinal) }).Count | Should -Be 1
+    }
+
+    It 'prints no such line when no game runs' {
+        $with = @(Format-FpsSummary -Rows $script:gameRows -Language en -RunningGames @())
+        (Get-Text $with) | Should -Not -Match 'is running'
+    }
+}
+
+Describe 'Benefit summary by gain kind' {
+    BeforeAll {
+        function script:New-GainRow([string]$Id, [string[]]$Gain, [string]$Class = 'will-fix') {
+            $row = New-FixRow $Id "Title $Id"
+            $row.Class = $Class
+            $row | Add-Member -NotePropertyName Gain -NotePropertyValue $Gain
+            $row
+        }
+        $script:gainRows = @(
+            (New-GainRow 'power:a' @('fps', 'latency'))
+            (New-GainRow 'power:b' @('fps'))
+            (New-GainRow 'power:c' @('thermal'))
+            (New-GainRow 'privacy:d' @('privacy'))
+            (New-GainRow 'cleanup:e' @('experience') 'cleanup')
+        )
+    }
+
+    It 'counts a setting under each of its kinds, in the fixed order, zero kinds left out' {
+        $counts = @(Get-FpsGainCounts -Rows $script:gainRows)
+        ($counts | ForEach-Object { "$($_.Kind)=$($_.Count)" }) -join ' ' | Should -BeExactly 'fps=2 latency=1 thermal=1 disk=1 privacy=1 experience=1'
+    }
+
+    It 'closing: a heading and one line per kind, singular and plural (en)' {
+        $lines = @(Format-FpsClosing -Fixed 5 -Failed 0 -FixedRows $script:gainRows -Language en)
+        $at = [array]::IndexOf($lines, 'What you improved:')
+        $at | Should -Be 2
+        $lines[($at + 1)..($at + 6)] | Should -BeExactly @('  Frame rate: 2 settings', '  Response time: 1 setting', '  Heat and power: 1 setting', '  Disk space: 1 setting', '  Privacy: 1 setting', '  Ease of use: 1 setting')
+    }
+
+    It 'closing: the same block in Turkish' {
+        $tr = Read-Strings 'tr'
+        $lines = @(Format-FpsClosing -Fixed 5 -Failed 0 -FixedRows $script:gainRows -Language tr)
+        $lines | Should -Contain $tr.'closing.gainHeading'
+        $lines | Should -Contain "  $($tr.'gain.fps'): 2 ayar"
+        $lines | Should -Contain "  $($tr.'gain.thermal'): 1 ayar"
+    }
+
+    It 'closing: no block when nothing was fixed' {
+        $lines = @(Format-FpsClosing -Fixed 0 -Failed 2 -FailedNames @('A (x:a)', 'B (x:b)') -Language en)
+        $lines | Should -Not -Contain 'What you improved:'
+        (Get-Text $lines) | Should -Not -Match 'Frame rate'
+    }
+
+    It 'summary: one line under the list names the kinds of the settings Enter fixes (<Language>)' -ForEach @(
+        @{ Language = 'en'; Like = 'These fixes are for: Frame rate (2), Response time (1), Heat and power (1), Disk*' }
+        @{ Language = 'tr'; Like = '*(2), *(1), *' }
+    ) {
+        $s = Read-Strings $Language
+        $advanced = New-GainRow 'power:z' @('network')
+        $advanced.Risk = 'advanced'
+        $lines = @(Format-FpsSummary -Rows (@($script:gainRows) + $advanced) -Language $Language)
+        $start = ([string]$s.'summary.gainLine').Split('{')[0]
+        $hit = @($lines | Where-Object { $_.StartsWith($start, [StringComparison]::Ordinal) })
+        $hit.Count | Should -Be 1
+        $hit[0] | Should -BeLike $Like
+        (Get-Text $lines) | Should -Not -Match ([regex]::Escape($s.'gain.network'))
+        @($lines | Where-Object { $_.Length -gt 80 }).Count | Should -Be 0
+    }
+
+    It 'summary: no such line when nothing will be fixed' {
+        $s = Read-Strings 'en'
+        (Get-Text (Format-FpsSummary -Rows @(New-Row 'power:a' 'already-right' $null) -Language en)) | Should -Not -Match 'These fixes are for'
+    }
+
+    It 'has a label for every gain kind of the schema, in en and tr' {
+        $schema = [IO.File]::ReadAllText((Join-Path $PSScriptRoot '../../schema/tweak.schema.json'), $script:utf8) | ConvertFrom-Json
+        $kinds = @($schema.properties.gain.items.enum)
+        ($kinds | Sort-Object) -join ',' | Should -BeExactly (($script:FpsGainOrder | Sort-Object) -join ',')
+        foreach ($name in 'en', 'tr') {
+            $s = Read-Strings $name
+            foreach ($kind in $kinds) { [string]$s."gain.$kind" | Should -Not -BeNullOrEmpty }
+        }
+    }
+
+    It 'claims no result: no number unit and no outcome verb in the gain strings (C11)' {
+        foreach ($name in 'en', 'tr') {
+            foreach ($p in (Read-Strings $name).PSObject.Properties) {
+                if ($p.Name -cnotmatch '^(gain\.|closing\.gain|summary\.gainLine)') { continue }
+                ([string]$p.Value -creplace '\{[0-9]\}', '') | Should -Not -Match '%|\d|\bms\b|\bfps\b|increas|reduc|faster|lower|higher|art[tm]|azal|d[u\u00fc][s\u015f][tm]'
+            }
+        }
+        $all = (@(Format-FpsClosing -Fixed 5 -FixedRows $script:gainRows -Language en) + @(Format-FpsSummary -Rows $script:gainRows -Language en)) -join ' '
+        $all | Should -Not -Match '\d\s*(%|ms\b|fps\b)'
+    }
+}
+
 Describe 'Phase lines' {
     It 'never pass 80 columns and never print (<_>)' -ForEach 'en', 'tr' {
         $long = ('word ' * 30).Trim()

@@ -1,9 +1,9 @@
-# Catalogue gate rules (decisions D4 and D7 G2/G3). Windows PowerShell 5.1.
+# Catalogue gate rules (decisions F1-D4 and F1-D7 G2/G3). Windows PowerShell 5.1.
 # Dot-sourced by runtime/gate.ps1 and by the gate tests, after Catalogue.ps1:
 # it defines functions and constants only and never exits. Invoke-GateRules
 # returns the findings of one root.
 #
-# Rules. The read fields are applicable, instances, detect and target.command.
+# Rules. The read fields are applicable, instances, detect, volume and target.command.
 #   LN1 native exe output never feeds a read field
 #   LN2 a human-text property is never compared, parsed or selected by name
 #   LN3 every command parses
@@ -39,6 +39,8 @@
 #   GD1 revert never repeats apply; a row that restores the default is a
 #       guard (guard: true) with no revert
 #   RK1 an advanced risk carries riskNote in en and tr
+#   SR2 a moderate or advanced risk names at least two sources (the schema
+#       holds the same rule; this line says it in words)
 #   SR1 a game-file source sits under tweaks/game_<title> and names a path
 #       inside the game's own folders
 #   AT1 no compiled or imported native code in tweaks/ or runtime/: Add-Type
@@ -47,6 +49,17 @@
 #   NX1 apply and revert call a native tool only by its full
 #       "$env:SystemRoot\System32\<name>.exe" path; a cleanup row may also call
 #       a tool it found with Get-Command when its applicable looks it up too
+#   EX1 a tool's "done" exit code is declared in okExit, never mapped to 0
+#       inside a command; okExit sits only on a row whose apply or revert
+#       starts a native tool
+#   GR1 a game row that writes with Set-FpsGameValue reverts with it too: the
+#       revert's -Value is the game's own default (a recorded literal or a
+#       value read from the file), never $Target and never the target value
+#       again, and a game-file source backs it; a row that restores the
+#       default is a guard with no revert
+#   VN1 a row that names a vendor names, for each other vendor, its sibling
+#       row (which exists and is that vendor's) or a gap with a reason (C10);
+#       a row whose applicable asks Test-FpsRenderingVendor names that vendor
 #   PU1 a row whose detect, target, instances, apply or revert names the
 #       user's own state (HKCU, the profile folders) says perUser: true
 #   IN1 an instance id is not an order-dependent number or a name, and an
@@ -176,7 +189,7 @@ function Get-JsonStrings($Node, [bool]$SkipTr) {
 }
 
 function Get-CommandFields($Data) {
-    foreach ($name in 'applicable', 'instances', 'detect', 'apply', 'revert') {
+    foreach ($name in 'applicable', 'instances', 'detect', 'volume', 'apply', 'revert') {
         $property = $Data.PSObject.Properties[$name]
         if ($property -and $property.Value -is [string]) { [pscustomobject]@{ Field = $name; Text = $property.Value } }
     }
@@ -512,6 +525,51 @@ function Get-NativeCallFindings($Ast, [bool]$ToolLookup) {
         }
         if ($null -eq $file -or -not (Test-TrustedTool $file $trusted)) { $reasons.Add("Start-Process does not name its file as a full System32 path; pass -FilePath `"`$env:SystemRoot\System32\<name>.exe`"") }
     }
+    @($reasons | Select-Object -Unique)
+}
+
+# EX1: true when the script turns one exit code into success by hand:
+# if ($LASTEXITCODE -eq <n>) { $global:LASTEXITCODE = 0 }.
+function Test-ExitCodeMapped($Ast) {
+    foreach ($if in (Find-Ast $Ast ([Management.Automation.Language.IfStatementAst]))) {
+        foreach ($clause in @($if.Clauses)) {
+            if ($clause.Item1.Extent.Text -cnotmatch 'LASTEXITCODE\s+-(eq|in)\b') { continue }
+            foreach ($assign in (Find-Ast $clause.Item2 ([Management.Automation.Language.AssignmentStatementAst]))) {
+                if ($assign.Left.Extent.Text -cmatch 'LASTEXITCODE') { return $true }
+            }
+        }
+    }
+    $false
+}
+
+# GR1: the reasons the revert of a game row does not put the game's own
+# default back. $Data is the row; both scripts parse.
+function Get-GameRevertFindings($Revert, $Data) {
+    $reasons = New-Object Collections.Generic.List[string]
+    $writes = @(Find-Ast $Revert ([Management.Automation.Language.CommandAst]) | Where-Object { (Get-LowerName $_) -ceq 'set-fpsgamevalue' })
+    if ($writes.Count -eq 0) { $reasons.Add('apply writes the game file with Set-FpsGameValue, but revert does not'); return $reasons.ToArray() }
+    $target = $null
+    if ($Data.PSObject.Properties['target'] -and $Data.target.PSObject.Properties['value'] -and $Data.target.value -isnot [bool]) {
+        $target = [string]::Format([Globalization.CultureInfo]::InvariantCulture, '{0}', $Data.target.value).Trim()
+    }
+    foreach ($write in $writes) {
+        $value = $null
+        $elements = @($write.CommandElements)
+        for ($i = 1; $i -lt $elements.Count; $i++) {
+            if ($elements[$i] -is [Management.Automation.Language.CommandParameterAst] -and $elements[$i].ParameterName -ceq 'Value') {
+                if ($elements[$i].Argument) { $value = $elements[$i].Argument } elseif ($i + 1 -lt $elements.Count) { $value = $elements[$i + 1] }
+            }
+        }
+        if ($null -eq $value -or $value.Extent.Text -cmatch '\$Target\b') {
+            $reasons.Add('revert writes $Target; it writes the game''s own default: a recorded literal, or the value the file''s own comment states')
+        }
+        elseif ($value -is [Management.Automation.Language.ConstantExpressionAst] -and $null -ne $target -and [string]::Equals([string]::Format([Globalization.CultureInfo]::InvariantCulture, '{0}', $value.Value).Trim(), $target, [StringComparison]::Ordinal)) {
+            $reasons.Add("revert writes the target '$target' again; a row that restores the game's default is a guard (guard: true) with no revert")
+        }
+    }
+    $fromFile = $false
+    foreach ($source in @($Data.sources)) { if ($source -is [pscustomobject]) { $fromFile = $true } }
+    if (-not $fromFile) { $reasons.Add('no game-file source records the default that revert writes') }
     @($reasons | Select-Object -Unique)
 }
 
@@ -900,8 +958,11 @@ function Invoke-GateRules {
                     }
                 }
 
-                # SR1
+                # SR1, SR2
                 $sources = $data.PSObject.Properties['sources']
+                if ($sources -and 'moderate', 'advanced' -ccontains [string]$data.risk -and @($sources.Value).Count -lt 2) {
+                    Add-Finding 'SR2' $file "the risk is $($data.risk), which needs at least 2 sources; sources has $(@($sources.Value).Count)"
+                }
                 if ($sources) {
                     foreach ($source in @($sources.Value)) {
                         if ($source -isnot [pscustomobject]) { continue }
@@ -935,6 +996,7 @@ function Invoke-GateRules {
                 $applicableText = if ($data.PSObject.Properties['applicable']) { [string]$data.applicable } else { '' }
                 $toolLookup = $isCleanup -and $applicableText -cmatch '\bGet-Command\b'
                 $userFields = @()
+                $startsTool = $false
                 foreach ($item in @(Get-CommandFields $data)) {
                     $field = $item.Field
                     $text = $item.Text
@@ -957,12 +1019,14 @@ function Invoke-GateRules {
                     foreach ($reason in @(Get-NativeCodeFindings $text $ast $false)) { Add-Finding 'AT1' $file "$field $reason" }
                     if ($field -ceq 'apply' -or $field -ceq 'revert') {
                         foreach ($reason in @(Get-NativeCallFindings $ast $toolLookup)) { Add-Finding 'NX1' $file "$field $reason" }
+                        if (Test-ExitCodeMapped $ast) { Add-Finding 'EX1' $file "$field turns an exit code into success by hand; name the code in okExit" }
+                        if ($text -cmatch '\\System32\\[A-Za-z0-9_-]+\.exe' -or $text -cmatch '\bGet-Command\b') { $startsTool = $true }
                     }
                     if ($field -ceq 'instances') {
                         foreach ($reason in @(Get-InstanceIdFindings $ast ($row.Category -ceq 'adapters'))) { Add-Finding 'IN1' $file "instances $reason" }
                     }
 
-                    if ($field -in 'applicable', 'instances', 'detect', 'target.command') {
+                    if ($field -in 'applicable', 'instances', 'detect', 'volume', 'target.command') {
                         foreach ($command in (Find-Ast $ast ([Management.Automation.Language.CommandAst]))) {
                             $name = $command.GetCommandName()
                             if ($name -and (Test-Native $name) -and (Test-OutputUsed $command)) {
@@ -1003,6 +1067,44 @@ function Invoke-GateRules {
                     if ($detectText -and $applyText -and $detectScript.Errors.Count -eq 0 -and $applyScript.Errors.Count -eq 0) {
                         foreach ($reason in @(Get-CleanupFindings $detectScript $applyScript)) { Add-Finding 'CL1' $file $reason }
                     }
+                }
+
+                # GR1
+                if ($row.Category -cmatch $gameCategoryRe -and [string]$data.kind -ceq 'tweak' -and $data.PSObject.Properties['revert'] -and $data.revert -is [string] -and $data.apply -is [string]) {
+                    $applyScript = Read-Script $data.apply
+                    $revertScript = Read-Script $data.revert
+                    if ($applyScript.Errors.Count -eq 0 -and $revertScript.Errors.Count -eq 0 -and
+                        @(Find-Ast $applyScript.Ast ([Management.Automation.Language.CommandAst]) | Where-Object { (Get-LowerName $_) -ceq 'set-fpsgamevalue' }).Count -gt 0) {
+                        foreach ($reason in @(Get-GameRevertFindings $revertScript.Ast $data)) { Add-Finding 'GR1' $file $reason }
+                    }
+                }
+
+                # VN1
+                $vendor = $data.PSObject.Properties['vendor']
+                if ($vendor -and $vendor.Value -is [string]) {
+                    $siblings = $data.PSObject.Properties['siblings']
+                    foreach ($other in @('nvidia', 'amd', 'intel' | Where-Object { $_ -cne $vendor.Value })) {
+                        $entry = $null
+                        if ($siblings -and $siblings.Value -is [pscustomobject] -and $siblings.Value.PSObject.Properties[$other]) { $entry = $siblings.Value.PSObject.Properties[$other].Value }
+                        if ($entry -is [string]) {
+                            $sibling = @($rows | Where-Object { $_.Id -ceq $entry })
+                            if ($sibling.Count -eq 0) { Add-Finding 'VN1' $file "siblings.$other names $entry, which is not a row" }
+                            elseif (-not $sibling[0].Data.PSObject.Properties['vendor'] -or [string]$sibling[0].Data.vendor -cne $other) { Add-Finding 'VN1' $file "siblings.$other names $entry, which is not a row of the vendor $other" }
+                        }
+                        elseif ($entry -isnot [pscustomobject] -or -not $entry.PSObject.Properties['gap'] -or $entry.gap -isnot [string] -or $entry.gap.Trim().Length -lt 10) {
+                            Add-Finding 'VN1' $file "the row is for $($vendor.Value) and names no sibling row and no gap with a reason for $other (C10)"
+                        }
+                    }
+                    if ($siblings -and $siblings.Value -is [pscustomobject] -and $siblings.Value.PSObject.Properties[$vendor.Value]) { Add-Finding 'VN1' $file "siblings names the row's own vendor $($vendor.Value)" }
+                }
+                elseif ($data.PSObject.Properties['siblings']) { Add-Finding 'VN1' $file 'siblings is set on a row that names no vendor' }
+                if ($applicableText -cmatch 'Test-FpsRenderingVendor\s+-Vendor\s+''([a-z]+)''' -and -not ($vendor -and [string]$vendor.Value -ceq $Matches[1])) {
+                    Add-Finding 'VN1' $file "applicable asks for the GPU vendor $($Matches[1]), so the row says vendor: $($Matches[1]) and names its siblings"
+                }
+
+                # EX1
+                if ($data.PSObject.Properties['okExit'] -and -not $startsTool) {
+                    Add-Finding 'EX1' $file 'okExit is set, but neither apply nor revert starts a native tool'
                 }
 
                 # PU1

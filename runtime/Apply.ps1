@@ -16,7 +16,7 @@
 $script:FpsApplyReasonCodes = @(
     'no-entry', 'apply-error', 'native-exit', 'not-verified', 'after-cycle', 'no-restore-point',
     'restore-point-disabled', 'restore-point-failed', 'restore-point-unconfirmed',
-    'no-revert', 'revert-error', 'revert-unreadable', 'revert-no-change', 'cleanup-none'
+    'no-revert', 'revert-error', 'revert-unreadable', 'revert-no-change', 'cleanup-none', 'game-running'
 )
 
 function Get-FpsReasonText {
@@ -226,14 +226,36 @@ function Split-FpsRunnable {
     [pscustomobject]@{ Runnable = $runnable.ToArray(); Failed = $failed.ToArray() }
 }
 
+function Get-FpsRunningGames {
+    <#
+    .SYNOPSIS
+      The games and launchers that run now, among those whose settings the
+      states would fix (preflight, #113). Needs GameConfig.ps1 only when a
+      state belongs to a game.
+    .DESCRIPTION
+      Only "running" counts. A game whose state cannot be told is not listed:
+      the config writer still refuses to write its file, row by row.
+    #>
+    param([AllowEmptyCollection()][object[]]$Rows = @())
+    $games = @($Rows | Where-Object { $null -ne $_ -and $_.Class -ceq 'will-fix' } | ForEach-Object { Get-FpsRowGame -State $_ } | Where-Object { $_ } | Select-Object -Unique)
+    foreach ($game in $games) {
+        $state = $null
+        try { $state = [string](Get-FpsGameRunState -Game $game).State } catch { $state = $null }
+        if ($state -ceq 'running') { $game }
+    }
+}
+
 function Invoke-FpsRowCommand {
     # Runs the row's apply or revert command with $Instance and the raw target.
-    # Returns $null on success, else @{ Reason; Detail }.
+    # Returns $null on success, else @{ Reason; Detail }. The row's okExit
+    # lists the exit codes of its tool that mean success besides 0.
     param($State, [ValidateSet('apply', 'revert')][string]$Name, [string]$ErrorReason)
     $data = $State.Entry.Data
     try {
         if (-not $data.PSObject.Properties[$Name] -or -not $data.$Name) { throw "The row has no $Name command." }
-        $null = Invoke-FpsCommand -Command $data.$Name -Instance $State.Instance -Target $State.TargetValue
+        $okExit = @()
+        if ($data.PSObject.Properties['okExit']) { $okExit = @($data.okExit | ForEach-Object { [int]$_ }) }
+        $null = Invoke-FpsCommand -Command $data.$Name -Instance $State.Instance -Target $State.TargetValue -OkExit $okExit
     }
     catch {
         # A native exit is the typed FpsNativeExit error of Invoke-FpsCommand, never its message text.
@@ -259,8 +281,21 @@ function Read-FpsRowAgain {
 }
 
 function Get-FpsFreeBytes {
-    # Free bytes on the system volume, or $null when they cannot be read.
-    try { [long](New-Object IO.DriveInfo ([string]$env:SystemDrive)).TotalFreeSpace } catch { $null }
+    # Free bytes on a drive (the system drive when none is named), or $null
+    # when they cannot be read.
+    param([string]$Drive)
+    if (-not $Drive) { $Drive = [string]$env:SystemDrive }
+    try { [long](New-Object IO.DriveInfo $Drive).TotalFreeSpace } catch { $null }
+}
+
+function Get-FpsCleanupDrive {
+    # The drive a cleanup state frees space on: what the row's volume command
+    # returns, else the system drive. $null when the row names a volume that
+    # cannot be told, so no size of another drive is ever reported for it.
+    param($State)
+    $data = $State.Entry.Data
+    if (-not $data.PSObject.Properties['volume']) { return [string]$env:SystemDrive }
+    try { Get-FpsScalar -Command $data.volume -Instance $State.Instance -Target $null } catch { $null }
 }
 
 function Invoke-FpsCleanupRow {
@@ -271,13 +306,15 @@ function Invoke-FpsCleanupRow {
       A row whose detect measured bytes: freed = that reading minus the
       reading after apply; nothing freed is the failure cleanup-none. A row
       that cannot measure first (detect -1, a tool does the work): freed =
-      the free-space difference of the system volume; when that is not a gain
-      the line carries no size at all.
+      the free-space difference of the row's own volume (its volume command,
+      else the system drive); when that is not a gain, or the volume cannot
+      be told, the line carries no size at all.
     #>
     param($State, $Journal, [string]$Language)
     $inv = [Globalization.CultureInfo]::InvariantCulture
     $before = [long]::Parse([string]$State.Current, $inv)
-    $freeBefore = Get-FpsFreeBytes
+    $drive = Get-FpsCleanupDrive -State $State
+    $freeBefore = if ($null -ne $drive -and $before -lt 0) { Get-FpsFreeBytes -Drive $drive } else { $null }
 
     $clock = [Diagnostics.Stopwatch]::StartNew()
     $failure = Invoke-FpsRowCommand -State $State -Name apply -ErrorReason 'apply-error'
@@ -304,7 +341,7 @@ function Invoke-FpsCleanupRow {
         }
     }
     else {
-        $freeAfter = Get-FpsFreeBytes
+        $freeAfter = if ($null -ne $freeBefore) { Get-FpsFreeBytes -Drive $drive } else { $null }
         if ($null -ne $freeBefore -and $null -ne $freeAfter) { $freed = [long]$freeAfter - [long]$freeBefore }
     }
     Add-FpsJournalEntry -Journal $Journal -Id $State.RowId -Phase verify -Outcome ok
@@ -368,7 +405,8 @@ function Invoke-FpsApply {
       RestorePointReason (code when unavailable),
       RestorePoint {Reused, SequenceNumber, Time} or $null, RebootNeeded,
       Rows {RowId, Status (fixed, failed, skipped), Message, Reason, Current,
-      Detail}, Journal.
+      Detail}, Journal. A row of a game or launcher that runs is skipped with
+      the reason game-running before anything is written.
     #>
     [CmdletBinding()]
     param(
@@ -391,6 +429,20 @@ function Invoke-FpsApply {
     $split = Split-FpsRunnable -States $fix -Journal $journal -Phase apply -Language $Language
     foreach ($row in $split.Failed) { & $add $row }
     $runnable = @($split.Runnable)
+
+    # A game writes its own values back when it closes: its rows are skipped while it runs.
+    $running = @(Get-FpsRunningGames -Rows $runnable)
+    if ($running.Count -gt 0) {
+        $open = @()
+        foreach ($state in $runnable) {
+            if ($running -ccontains (Get-FpsRowGame -State $state)) {
+                Add-FpsJournalEntry -Journal $journal -Id $state.RowId -Phase apply -Outcome skipped -Reason 'game-running'
+                & $add (New-FpsApplyRow -RowId $state.RowId -Status skipped -Reason 'game-running' -Language $Language)
+            }
+            else { $open += $state }
+        }
+        $runnable = $open
+    }
 
     # A cleanup needs no restore point: a deleted file is not in one.
     if (@($runnable | Where-Object { $_.Class -cne 'cleanup' }).Count -gt 0) {

@@ -1,4 +1,4 @@
-# Catalogue gate (decisions D4 and D7 G2/G3). Windows PowerShell 5.1.
+# Catalogue gate (decisions F1-D4 and F1-D7 G2/G3). Windows PowerShell 5.1.
 #
 #   powershell -NoProfile -File runtime/gate.ps1 [-Root <root>]
 #

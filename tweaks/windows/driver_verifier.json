@@ -26,5 +26,8 @@
   "target": {
     "value": false
   },
-  "apply": "& \"$env:SystemRoot\\System32\\verifier.exe\" /reset | Out-Null; if ($LASTEXITCODE -eq 2) { $global:LASTEXITCODE = 0 }"
+  "apply": "& \"$env:SystemRoot\\System32\\verifier.exe\" /reset | Out-Null",
+  "okExit": [
+    2
+  ]
 }

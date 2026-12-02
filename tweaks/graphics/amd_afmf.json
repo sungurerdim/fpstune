@@ -31,5 +31,14 @@
   "gain": [
     "latency"
   ],
+  "vendor": "amd",
+  "siblings": {
+    "nvidia": {
+      "gap": "No row for the driver's own frame generation is planned."
+    },
+    "intel": {
+      "gap": "Intel's page names an XeSS-FG override but gives no menu location."
+    }
+  },
   "applicable": "Test-FpsRenderingVendor -Vendor 'amd'"
 }

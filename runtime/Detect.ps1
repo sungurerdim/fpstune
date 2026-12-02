@@ -94,6 +94,26 @@ function New-FpsState {
     }
 }
 
+function Test-FpsRowNeeds {
+    <#
+    .SYNOPSIS
+      $true when every lazy module the row needs is loaded.
+    .DESCRIPTION
+      needs: native asks for the Native module, and for the Wlan module too
+      when a command of the row calls the Wi-Fi reader (Get-FpsWlan...,
+      Get-FpsWifi...). Import-FpsLazyModule (Main.ps1) tries a module once per
+      run and remembers the answer; where it is absent nothing can be loaded.
+    #>
+    param($Data)
+    if (-not $Data.PSObject.Properties['needs'] -or @($Data.needs) -cnotcontains 'native') { return $true }
+    if (-not $ExecutionContext.InvokeCommand.GetCommand('Import-FpsLazyModule', [Management.Automation.CommandTypes]::Function)) { return $false }
+    if (-not (Import-FpsLazyModule -Name 'Native')) { return $false }
+    $text = @('applicable', 'instances', 'detect', 'volume', 'apply', 'revert' | ForEach-Object { if ($Data.PSObject.Properties[$_]) { [string]$Data.$_ } }) -join "`n"
+    if ($Data.PSObject.Properties['target'] -and $Data.target.PSObject.Properties['command']) { $text += "`n" + [string]$Data.target.command }
+    if ($text -cmatch '-Fps(Wlan|Wifi)') { return [bool](Import-FpsLazyModule -Name 'Wlan') }
+    $true
+}
+
 function Get-FpsRowState {
     <#
     .SYNOPSIS
@@ -109,10 +129,13 @@ function Get-FpsRowState {
       run (Test-FpsOtherUser). A row marked perUser is then not-applicable
       with the Reason other-user and none of its commands run: HKCU and the
       profile here belong to the approving account (C9).
+      A row whose needs cannot be met (Test-FpsRowNeeds: the native module
+      did not load on this PC) is not-applicable with the Reason
+      native-unavailable, and none of its commands run.
     .OUTPUTS
       RowId, Id, Instance, Label, Class, Current, Target (canonical text),
       TargetValue (the raw target, type kept), Risk, RiskNote, Restart, Error,
-      Reason (a code, set only for other-user), Entry.
+      Reason (a code: other-user or native-unavailable, else $null), Entry.
     #>
     [CmdletBinding()]
     param(
@@ -124,6 +147,9 @@ function Get-FpsRowState {
     $data = $Row.Data
     if ($OtherUser -and $data.PSObject.Properties['perUser'] -and $data.perUser -eq $true) {
         return New-FpsState -Row $Row -Class 'not-applicable' -Reason 'other-user' -Language $Language
+    }
+    if (-not (Test-FpsRowNeeds -Data $data)) {
+        return New-FpsState -Row $Row -Class 'not-applicable' -Reason 'native-unavailable' -Language $Language
     }
     $instances = @($null)
     $labels = @{}

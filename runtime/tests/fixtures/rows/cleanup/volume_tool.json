@@ -1,0 +1,24 @@
+{
+  "kind": "cleanup",
+  "title": {
+    "en": "Remove what a tool frees on a drive",
+    "tr": "Bir aracin surucude bosalttigini kaldir"
+  },
+  "why": {
+    "en": "Fixture for a cleanup that names its volume.",
+    "tr": "Birimini adlandiran temizlik icin fikstur."
+  },
+  "risk": "safe",
+  "sources": [
+    "https://learn.microsoft.com/windows-server/administration/windows-commands/vssadmin"
+  ],
+  "gain": [
+    "disk"
+  ],
+  "default": false,
+  "group": "system",
+  "instances": "[pscustomobject]@{ id = 'D:'; label = 'D:' }",
+  "detect": "-1",
+  "volume": "[string]$Instance",
+  "apply": "& \"$env:SystemRoot\\System32\\vssadmin.exe\" Resize ShadowStorage | Out-Null"
+}

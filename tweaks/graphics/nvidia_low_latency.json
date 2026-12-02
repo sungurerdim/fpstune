@@ -25,6 +25,13 @@
   "gain": [
     "latency"
   ],
+  "vendor": "nvidia",
+  "siblings": {
+    "amd": "graphics:amd_anti_lag",
+    "intel": {
+      "gap": "Intel names a low latency mode, for DirectX 9 and 11 titles, but no page read gives its menu location."
+    }
+  },
   "restart": "none",
   "needs": [
     "native"

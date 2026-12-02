@@ -50,5 +50,17 @@
   "apply.reason.no-revert": "Geri alınacak bir şey yok: bu ayar yalnızca varsayılanı geri getirir.",
   "apply.reason.revert-error": "Değişiklik geri alınamadı.",
   "apply.reason.revert-unreadable": "Geri alma çalıştı ama ayar sonrasında okunamadı.",
-  "apply.reason.revert-no-change": "Geri alma çalıştı, ayar hâlâ önerilen değeri gösteriyor."
+  "apply.reason.revert-no-change": "Geri alma çalıştı, ayar hâlâ önerilen değeri gösteriyor.",
+  "main.prompt": "Bu değişiklikleri ({0}) uygulamak için Enter'a basın. Hiçbir şeyi değiştirmemek için bir şey yazıp Enter'a basın",
+  "main.cancelled": "Hiçbir şey değiştirilmedi.",
+  "main.advancedHeading": "İleri düzey ayarlar ({0}). Etkileri donanıma göre değişir ya da ölçülmemiştir; bu yüzden yalnızca siz isterseniz uygulanır:",
+  "main.advancedPrompt": "Bunları da ({0}) uygulamak için {1} yazıp Enter'a basın. Dokunulmasın isterseniz yalnızca Enter'a basın",
+  "main.advancedWord": "evet",
+  "main.advancedSkipped": "İleri düzey ayarlara dokunulmadı.",
+  "main.restoreEnabled": "Önce bir geri yükleme noktası oluşturulur; böylece Windows Sistem Geri Yükleme bilgisayarı eski haline döndürebilir.",
+  "main.restoreDisabled": "Bu bilgisayarda Sistem Koruması kapalı, bu yüzden geri yükleme noktası oluşturulamaz. fpstune bunu sizin yerinize açmaz.",
+  "main.restoreUnknown": "fpstune bu bilgisayarda geri yükleme noktası oluşturulup oluşturulamayacağını anlayamadı. İlk değişiklikten önce deneyecek.",
+  "main.promptNoRestore": "Bu değişiklikleri ({0}) geri yükleme noktası olmadan uygulamak için Enter'a basın. Hiçbir şeyi değiştirmemek için bir şey yazıp Enter'a basın",
+  "main.restoreTaking": "Geri yükleme noktası oluşturuluyor, ardından değişiklikler tek tek uygulanacak ...",
+  "main.restoreNone": "Geri yükleme noktası oluşturulamadı. Bir değişikliği geri almak için o ayarın geri alma komutunu kullanın."
 }

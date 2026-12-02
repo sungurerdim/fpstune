@@ -50,5 +50,17 @@
   "apply.reason.no-revert": "Nothing to undo: this setting only puts the default back.",
   "apply.reason.revert-error": "The change could not be undone.",
   "apply.reason.revert-unreadable": "The undo ran, but the setting could not be read afterwards.",
-  "apply.reason.revert-no-change": "The undo ran, and the setting still reads the recommended value."
+  "apply.reason.revert-no-change": "The undo ran, and the setting still reads the recommended value.",
+  "main.prompt": "Press Enter to apply these changes ({0}). To change nothing, type anything and press Enter",
+  "main.cancelled": "Nothing was changed.",
+  "main.advancedHeading": "Advanced settings ({0}). Their effect depends on the hardware or is not measured, so they are applied only if you ask for them:",
+  "main.advancedPrompt": "To apply these too ({0}), type {1} and press Enter. To leave them alone, just press Enter",
+  "main.advancedWord": "yes",
+  "main.advancedSkipped": "The advanced settings were left alone.",
+  "main.restoreEnabled": "A restore point is made first, so Windows System Restore can take the PC back.",
+  "main.restoreDisabled": "System Protection is off on this PC, so no restore point can be made. fpstune does not turn it on for you.",
+  "main.restoreUnknown": "fpstune could not tell whether a restore point can be made on this PC. It will try before the first change.",
+  "main.promptNoRestore": "Press Enter to apply these changes ({0}) without a restore point. To change nothing, type anything and press Enter",
+  "main.restoreTaking": "Making a restore point, then applying the changes one by one ...",
+  "main.restoreNone": "No restore point was made. To undo a change, use the revert command for that setting."
 }

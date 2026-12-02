@@ -17,7 +17,8 @@
   "sources": [
     "https://learn.microsoft.com/en-us/windows-hardware/drivers/devtest/bcdedit--set",
     "https://learn.microsoft.com/en-us/previous-versions/windows/desktop/bcd/bcdosloaderelementtypes",
-    "https://learn.microsoft.com/en-us/windows-hardware/drivers/devtest/boot-parameters-to-configure-dep-and-pae"
+    "https://learn.microsoft.com/en-us/windows-hardware/drivers/devtest/boot-parameters-to-configure-dep-and-pae",
+    "https://learn.microsoft.com/en-us/previous-versions/windows/desktop/bcd/bcdosloader-nxpolicy"
   ],
   "gain": [
     "security"

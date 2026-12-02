@@ -2,7 +2,7 @@
 #
 #   powershell -NoProfile -File runtime/tools/build.ps1 -Out <bundle.ps1> [-TweaksRoot <dir>]
 #              [-RunOut <run.ps1> -Tag <tag> -BundleUrl <url>] [-SiteUrl <url>]
-#              [-LazyModule <file.ps1>[,<file.ps1>...]]
+#              [-LazyModule <file.ps1>[,<file.ps1>...]] [-Doctor]
 #
 # -Tag and -SiteUrl are also written into the bundle, so the run prints its
 # version and the catalogue address (where each setting has its revert command).
@@ -31,6 +31,12 @@
 # its own script block when a row first needs it. A module that the machine
 # refuses to compile or load then fails alone and the rest of the bundle runs.
 # Such a module must stand alone: it cannot call the other bundle functions.
+#
+# -Doctor embeds the doctor (#131) the same way, as the ONE lazy module
+# 'Doctor': the files of runtime/doctor/ joined in the fixed order below, each
+# under a heading line. They are one module because they share its state
+# (Sampler.ps1 defines what the others read), so the order is not the caller's
+# to choose.
 param(
     [Parameter(Mandatory)][string]$Out,
     [string]$TweaksRoot,
@@ -38,7 +44,8 @@ param(
     [string]$Tag,
     [string]$BundleUrl,
     [string]$SiteUrl,
-    [string[]]$LazyModule = @()
+    [string[]]$LazyModule = @(),
+    [switch]$Doctor
 )
 
 $ErrorActionPreference = 'Stop'
@@ -139,6 +146,14 @@ foreach ($path in $lazyPaths) {
     if ([IO.Path]::GetFileNameWithoutExtension($path) -cnotmatch '^[A-Za-z][A-Za-z0-9]*\z') { throw "Refusing lazy module '$path': its name may hold only letters and digits." }
 }
 $inputs += $lazyPaths
+# Sampler first: it holds the state and the shapes every other doctor file uses.
+$doctorFiles = 'Sampler', 'Throttle', 'Gpu', 'Network', 'Process', 'Health', 'PresentMon'
+if ($Doctor) {
+    foreach ($path in $lazyPaths) {
+        if ([IO.Path]::GetFileNameWithoutExtension($path) -ceq 'Doctor') { throw "Refusing lazy module '$path': -Doctor already makes the module named Doctor." }
+    }
+    $inputs += @($doctorFiles | ForEach-Object { Join-Path (Join-Path $runtime 'doctor') "$_.ps1" })
+}
 foreach ($path in $inputs) { Assert-FileCommitted $path }
 
 # The schema names its version; a schema that does not yet is version 1.
@@ -185,13 +200,23 @@ foreach ($row in $rows) {
 }
 [void]$sb.Append($lf)
 
-foreach ($path in $lazyPaths) {
-    $name = [IO.Path]::GetFileNameWithoutExtension($path)
-    $text = Read-Text $path
+function Add-LazyModule([string]$Name, [string]$Text, [string]$What) {
+    # One lazily loaded module as Base64 data; text that does not parse stops the build.
     $errors = $null
-    [void][Management.Automation.Language.Parser]::ParseInput($text, [ref]$null, [ref]$errors)
-    if (@($errors).Count -gt 0) { throw "Lazy module '$path' does not parse: $($errors[0].Message)" }
-    [void]$sb.Append("`$script:FpsLazyText['$name'] = '" + [Convert]::ToBase64String($utf8.GetBytes($text)) + "'" + $lf)
+    [void][Management.Automation.Language.Parser]::ParseInput($Text, [ref]$null, [ref]$errors)
+    if (@($errors).Count -gt 0) { throw "Lazy module '$What' does not parse: $($errors[0].Message)" }
+    [void]$sb.Append("`$script:FpsLazyText['$Name'] = '" + [Convert]::ToBase64String($utf8.GetBytes($Text)) + "'" + $lf)
+}
+
+foreach ($path in $lazyPaths) {
+    Add-LazyModule ([IO.Path]::GetFileNameWithoutExtension($path)) (Read-Text $path) $path
+}
+if ($Doctor) {
+    $text = ''
+    foreach ($name in $doctorFiles) {
+        $text += "# ---- doctor/$name ----" + $lf + (Read-Text (Join-Path (Join-Path $runtime 'doctor') "$name.ps1"))
+    }
+    Add-LazyModule 'Doctor' $text 'runtime/doctor'
 }
 [void]$sb.Append('if (-not $NoMain) { Invoke-FpsMain }' + $lf)
 

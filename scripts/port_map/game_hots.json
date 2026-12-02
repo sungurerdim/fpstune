@@ -9,6 +9,6 @@
     {"id": "game_config:hots:reflections", "state": "ported", "row": "game_hots:reflections"},
     {"id": "game_config:hots:shadow_quality", "state": "ported", "row": "game_hots:shadow_quality"},
     {"id": "game_config:hots:ssao", "state": "ported", "row": "game_hots:ssao"},
-    {"id": "game_config:hots:vsync", "state": "pending", "note": "Blocked outside this lane: the frame pacing table (#129 P1) decides which layer holds V-Sync, and the row is not applicable without VRR."}
+    {"id": "game_config:hots:vsync", "state": "ported", "row": "game_hots:vsync"}
   ]
 }

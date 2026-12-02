@@ -1,0 +1,42 @@
+{
+  "kind": "tweak",
+  "title": {
+    "en": "Turn off the game's own V-Sync in Heroes of the Storm",
+    "tr": "Heroes of the Storm'da oyunun kendi V-Sync'ini kapat"
+  },
+  "why": {
+    "en": "On a variable refresh rate display, V-Sync in the graphics driver and a frame rate limit already stop tearing. The game's own V-Sync on top only holds frames back and delays what you do.",
+    "tr": "Değişken yenileme hızlı ekranda, ekran kartı sürücüsündeki V-Sync ve kare hızı sınırı yırtılmayı zaten önler. Bunun üstüne oyunun kendi V-Sync'i yalnızca kareleri bekletir ve yaptığınız şeyi geciktirir."
+  },
+  "fixed": {
+    "en": "The game no longer holds frames back with its own V-Sync.",
+    "tr": "Oyun artık kareleri kendi V-Sync'iyle bekletmiyor."
+  },
+  "risk": "advanced",
+  "riskNote": {
+    "en": "If V-Sync is off in the graphics driver too, tearing can show when the frame rate passes the refresh rate.",
+    "tr": "V-Sync ekran kartı sürücüsünde de kapalıysa, kare hızı yenileme hızını geçtiğinde yırtılma görülebilir."
+  },
+  "sources": [
+    {
+      "gameFile": "Heroes of the Storm/Variables.txt",
+      "quote": "vsync"
+    },
+    "https://www.nvidia.com/en-us/geforce/guides/system-latency-optimization-guide"
+  ],
+  "gain": [
+    "latency"
+  ],
+  "perUser": true,
+  "restart": "none",
+  "gateNote": {
+    "LN6": "VSync is the layer name in the runtime's own frame pacing table (driver or game), not text that Windows or a driver prints."
+  },
+  "applicable": "$vrr = $false; foreach ($v in @('nvidia', 'amd', 'intel')) { if ((Test-FpsRenderingVendor -Vendor $v) -and (Test-FpsVrrPanel -Vendor $v) -and ((Get-FpsFramePacing -Vendor $v -Panels @()).VSync -ceq 'driver')) { $vrr = $true } }; $d = Get-FpsGameFolder -Name 'MyDocuments'; if (-not $vrr -or -not $d) { $false } else { $f = Join-Path -Path (Join-Path -Path $d -ChildPath 'Heroes of the Storm') -ChildPath 'Variables.txt'; try { $null = Get-FpsGameValue -Path $f -Format ini -Key 'vsync'; $true } catch { if ($_.FullyQualifiedErrorId -cnotlike 'key-missing*' -and $_.FullyQualifiedErrorId -cnotlike 'file-missing*') { throw }; $false } }",
+  "detect": "$d = Get-FpsGameFolder -Name 'MyDocuments'; $f = Join-Path -Path (Join-Path -Path $d -ChildPath 'Heroes of the Storm') -ChildPath 'Variables.txt'; Get-FpsGameValue -Path $f -Format ini -Key 'vsync'",
+  "target": {
+    "value": "false"
+  },
+  "apply": "$d = Get-FpsGameFolder -Name 'MyDocuments'; $f = Join-Path -Path (Join-Path -Path $d -ChildPath 'Heroes of the Storm') -ChildPath 'Variables.txt'; $null = Set-FpsGameValue -Path $f -Format ini -Key 'vsync' -Value ([string]$Target) -Game 'hots' -Executable 'HeroesOfTheStorm_x64.exe', 'Heroes of the Storm.exe'",
+  "revert": "$d = Get-FpsGameFolder -Name 'MyDocuments'; $f = Join-Path -Path (Join-Path -Path $d -ChildPath 'Heroes of the Storm') -ChildPath 'Variables.txt'; $null = Set-FpsGameValue -Path $f -Format ini -Key 'vsync' -Value 'true' -Game 'hots' -Executable 'HeroesOfTheStorm_x64.exe', 'Heroes of the Storm.exe'"
+}

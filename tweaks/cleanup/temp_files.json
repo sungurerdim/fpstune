@@ -1,0 +1,24 @@
+{
+  "kind": "cleanup",
+  "title": {
+    "en": "Remove old temporary files of this account",
+    "tr": "Bu hesabın eski geçici dosyalarını kaldır"
+  },
+  "why": {
+    "en": "Installers, updaters and games leave working files in your temporary folder and never come back for them. Files untouched for a day only take up disk space.",
+    "tr": "Yükleyiciler, güncelleyiciler ve oyunlar geçici klasörünüzde çalışma dosyaları bırakır ve onlara geri dönmez. Bir gündür dokunulmamış dosyalar yalnızca disk alanı kaplar."
+  },
+  "risk": "low",
+  "sources": [
+    "https://learn.microsoft.com/windows/win32/fileio/creating-and-using-a-temporary-file"
+  ],
+  "gain": [
+    "disk"
+  ],
+  "default": true,
+  "group": "system",
+  "perUser": true,
+  "applicable": "[bool]$env:TEMP -and -not [string]::Equals($env:TEMP.TrimEnd('\\'), (Join-Path $env:SystemRoot 'Temp'), [StringComparison]::OrdinalIgnoreCase)",
+  "detect": "$files = @(& { param($roots, $cut) $todo = [Collections.ArrayList]@($roots | Where-Object { $_ }); for ($n = 0; $n -lt $todo.Count; $n++) { foreach ($i in @(Get-ChildItem -LiteralPath $todo[$n] -Force -ErrorAction SilentlyContinue)) { if ($i.Attributes -band [IO.FileAttributes]::ReparsePoint) { continue }; if ($i.PSIsContainer) { if ($i.Name -cnotlike '_MEI*') { [void]$todo.Add($i.FullName) } } elseif ($i.LastWriteTime -lt $cut -and $i.CreationTime -lt $cut) { $i } } } } @($env:TEMP) (Get-Date).AddHours(-24)); [long]($files | Measure-Object -Property Length -Sum).Sum",
+  "apply": "$files = @(& { param($roots, $cut) $todo = [Collections.ArrayList]@($roots | Where-Object { $_ }); for ($n = 0; $n -lt $todo.Count; $n++) { foreach ($i in @(Get-ChildItem -LiteralPath $todo[$n] -Force -ErrorAction SilentlyContinue)) { if ($i.Attributes -band [IO.FileAttributes]::ReparsePoint) { continue }; if ($i.PSIsContainer) { if ($i.Name -cnotlike '_MEI*') { [void]$todo.Add($i.FullName) } } elseif ($i.LastWriteTime -lt $cut -and $i.CreationTime -lt $cut) { $i } } } } @($env:TEMP) (Get-Date).AddHours(-24)); $files | Remove-Item -Force -ErrorAction SilentlyContinue"
+}

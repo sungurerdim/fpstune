@@ -1,0 +1,23 @@
+{
+  "kind": "cleanup",
+  "title": {
+    "en": "Remove the Delivery Optimization cache",
+    "tr": "Teslim İyileştirme önbelleğini kaldır"
+  },
+  "why": {
+    "en": "Windows keeps downloaded update files to share them with other PCs. They are not needed once the updates are installed.",
+    "tr": "Windows, indirdiği güncelleme dosyalarını başka bilgisayarlarla paylaşmak için saklar. Güncellemeler kurulduktan sonra bunlara gerek kalmaz."
+  },
+  "risk": "low",
+  "sources": [
+    "https://learn.microsoft.com/windows/deployment/do/waas-delivery-optimization-monitor"
+  ],
+  "gain": [
+    "disk"
+  ],
+  "default": true,
+  "group": "windows-update",
+  "applicable": "[bool](Get-Command -Name Delete-DeliveryOptimizationCache -ErrorAction SilentlyContinue) -and [bool](Get-DeliveryOptimizationPerfSnap -ErrorAction SilentlyContinue)",
+  "detect": "if ([long](Get-DeliveryOptimizationPerfSnap -ErrorAction Stop).CacheSizeBytes -gt 0) { -1 } else { 0 }",
+  "apply": "Delete-DeliveryOptimizationCache -Force -ErrorAction Stop"
+}

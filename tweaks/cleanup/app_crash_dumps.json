@@ -1,0 +1,23 @@
+{
+  "kind": "cleanup",
+  "title": {
+    "en": "Remove old app crash dumps of this account",
+    "tr": "Bu hesabın eski uygulama çökme dökümlerini kaldır"
+  },
+  "why": {
+    "en": "When an app or game crashes, Windows can save a dump of it in your profile. Dumps older than a month are removed; newer ones stay as evidence.",
+    "tr": "Bir uygulama ya da oyun çöktüğünde Windows bunun dökümünü profilinize kaydedebilir. Bir aydan eski dökümler kaldırılır; yenileri kanıt olarak kalır."
+  },
+  "risk": "low",
+  "sources": [
+    "https://learn.microsoft.com/en-us/windows/win32/wer/collecting-user-mode-dumps"
+  ],
+  "gain": [
+    "disk"
+  ],
+  "default": true,
+  "group": "system",
+  "perUser": true,
+  "detect": "$files = @(& { param($cut) $d = (Get-ItemProperty -Path 'HKLM:\\SOFTWARE\\Microsoft\\Windows\\Windows Error Reporting\\LocalDumps' -ErrorAction SilentlyContinue).DumpFolder; if (-not $d) { $d = Join-Path $env:LOCALAPPDATA 'CrashDumps' }; Get-ChildItem -LiteralPath $d -File -Force -ErrorAction SilentlyContinue | Where-Object { $_.Extension -eq '.dmp' -and $_.LastWriteTime -lt $cut } } (Get-Date).AddDays(-30)); [long]($files | Measure-Object -Property Length -Sum).Sum",
+  "apply": "$files = @(& { param($cut) $d = (Get-ItemProperty -Path 'HKLM:\\SOFTWARE\\Microsoft\\Windows\\Windows Error Reporting\\LocalDumps' -ErrorAction SilentlyContinue).DumpFolder; if (-not $d) { $d = Join-Path $env:LOCALAPPDATA 'CrashDumps' }; Get-ChildItem -LiteralPath $d -File -Force -ErrorAction SilentlyContinue | Where-Object { $_.Extension -eq '.dmp' -and $_.LastWriteTime -lt $cut } } (Get-Date).AddDays(-30)); $files | Remove-Item -Force -ErrorAction SilentlyContinue"
+}

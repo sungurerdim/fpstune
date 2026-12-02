@@ -1,7 +1,7 @@
 {
   "stream": "cleanup",
   "ids": [
-    {"id": "cleanup:browser_cache", "state": "pending", "unit": "#133 R2"},
+    {"id": "cleanup:browser_cache", "state": "ported", "row": "cleanup:browser_cache", "unit": "#133 R2"},
     {"id": "cleanup:cargo_cache", "state": "pending", "unit": "#133 R3"},
     {"id": "cleanup:defender_cache", "state": "pending-owner", "unit": "#133 R1", "note": "D-22 wants the row; no primary source documents deleting Defender's scan folders by hand, and they hold the protection history. Port without a source, or drop?"},
     {"id": "cleanup:delivery_optimization", "state": "ported", "row": "cleanup:delivery_optimization", "unit": "S9a"},
@@ -25,16 +25,16 @@
     {"id": "cleanup:wsl_compact", "state": "pending", "unit": "#133 R3"},
     {"id": "cleanup:yarn_cache", "state": "pending", "unit": "#133 R3"},
     {"id": "game_cleanup:amd_shader_cache", "state": "dropped", "reason": "Shader caches are never cleaned (decision D-10)."},
-    {"id": "game_cleanup:battlenet_cache", "state": "pending", "unit": "#133 R2"},
-    {"id": "game_cleanup:cod_crash_reports", "state": "pending", "unit": "#133 R2"},
+    {"id": "game_cleanup:battlenet_cache", "state": "ported", "row": "cleanup:battlenet_cache", "unit": "#133 R2"},
+    {"id": "game_cleanup:cod_crash_reports", "state": "pending-owner", "unit": "#133 R2", "note": "D-22 wants the row; no URL documents the crash_reports folder, and a game-file source is only allowed under tweaks/game_<title> (gate SR1). Allow it for cleanup rows, or drop?"},
     {"id": "game_cleanup:directx_shader_cache", "state": "dropped", "reason": "Shader caches are never cleaned (decision D-10)."},
-    {"id": "game_cleanup:discord_cache", "state": "pending", "unit": "#133 R2"},
-    {"id": "game_cleanup:epic_cache", "state": "pending", "unit": "#133 R2"},
+    {"id": "game_cleanup:discord_cache", "state": "ported", "row": "cleanup:discord_cache", "unit": "#133 R2"},
+    {"id": "game_cleanup:epic_cache", "state": "ported", "row": "cleanup:epic_cache", "unit": "#133 R2"},
     {"id": "game_cleanup:intel_shader_cache", "state": "dropped", "reason": "Shader caches are never cleaned (decision D-10)."},
-    {"id": "game_cleanup:mw3:crash_cleanup", "state": "pending", "unit": "#133 R2"},
+    {"id": "game_cleanup:mw3:crash_cleanup", "state": "pending-owner", "unit": "#133 R2", "note": "D-22 wants the row; no URL documents the crash folder, and a game-file source is only allowed under tweaks/game_<title> (gate SR1). Allow it for cleanup rows, or drop?"},
     {"id": "game_cleanup:mw3:shader_cache_cleanup", "state": "dropped", "reason": "Shader caches are never cleaned (decision D-10)."},
     {"id": "game_cleanup:mw4:shader_cache_cleanup", "state": "dropped", "reason": "Shader caches are never cleaned (decision D-10)."},
     {"id": "game_cleanup:nvidia_shader_cache", "state": "dropped", "reason": "Shader caches are never cleaned (decision D-10)."},
-    {"id": "game_cleanup:steam_webcache", "state": "pending", "unit": "#133 R2"}
+    {"id": "game_cleanup:steam_webcache", "state": "pending-owner", "unit": "#133 R2", "note": "D-22 wants the row; the old source is an unrelated Steam article and no Valve page documents deleting the htmlcache folder by hand (the client has its own button for it). Port without a vendor source, or drop?"}
   ]
 }

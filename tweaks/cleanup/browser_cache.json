@@ -1,0 +1,30 @@
+{
+  "kind": "cleanup",
+  "title": {
+    "en": "Remove browser caches",
+    "tr": "Tarayıcı önbelleklerini kaldır"
+  },
+  "why": {
+    "en": "Edge, Chrome, Brave and Firefox keep copies of pages, pictures and scripts they have loaded. The caches grow large and the browsers rebuild them as you browse.",
+    "tr": "Edge, Chrome, Brave ve Firefox yükledikleri sayfaların, resimlerin ve betiklerin kopyalarını saklar. Önbellekler büyür ve tarayıcılar siz gezindikçe onları yeniden oluşturur."
+  },
+  "risk": "low",
+  "riskNote": {
+    "en": "Sites load slower on the first visit. Sign-ins, history, bookmarks and saved passwords are not touched.",
+    "tr": "Siteler ilk ziyarette daha yavaş yüklenir. Oturumlara, geçmişe, yer imlerine ve kayıtlı parolalara dokunulmaz."
+  },
+  "sources": [
+    "https://chromium.googlesource.com/chromium/src/+/HEAD/docs/user_data_dir.md",
+    "https://support.mozilla.org/en-US/kb/how-clear-firefox-cache"
+  ],
+  "gain": [
+    "disk"
+  ],
+  "default": false,
+  "group": "browsers",
+  "perUser": true,
+  "compound": "browser_cache_cleanup",
+  "applicable": "[bool](@('Microsoft\\Edge\\User Data', 'Google\\Chrome\\User Data', 'BraveSoftware\\Brave-Browser\\User Data', 'Mozilla\\Firefox\\Profiles') | Where-Object { Test-Path -LiteralPath (Join-Path $env:LOCALAPPDATA $_) })",
+  "detect": "$files = @(& { param($roots) $todo = [Collections.ArrayList]@($roots | Where-Object { $_ }); for ($n = 0; $n -lt $todo.Count; $n++) { foreach ($i in @(Get-ChildItem -LiteralPath $todo[$n] -Force -ErrorAction SilentlyContinue)) { if ($i.Attributes -band [IO.FileAttributes]::ReparsePoint) { continue }; if ($i.PSIsContainer) { [void]$todo.Add($i.FullName) } else { $i } } } } (@('Microsoft\\Edge', 'Google\\Chrome', 'BraveSoftware\\Brave-Browser' | ForEach-Object { Get-ChildItem -LiteralPath (Join-Path (Join-Path $env:LOCALAPPDATA $_) 'User Data') -Directory -Force -ErrorAction SilentlyContinue } | ForEach-Object { Join-Path $_.FullName 'Cache'; Join-Path $_.FullName 'Code Cache' }) + @(Get-ChildItem -LiteralPath (Join-Path $env:LOCALAPPDATA 'Mozilla\\Firefox\\Profiles') -Directory -Force -ErrorAction SilentlyContinue | ForEach-Object { Join-Path $_.FullName 'cache2' }))); [long]($files | Measure-Object -Property Length -Sum).Sum",
+  "apply": "$files = @(& { param($roots) $todo = [Collections.ArrayList]@($roots | Where-Object { $_ }); for ($n = 0; $n -lt $todo.Count; $n++) { foreach ($i in @(Get-ChildItem -LiteralPath $todo[$n] -Force -ErrorAction SilentlyContinue)) { if ($i.Attributes -band [IO.FileAttributes]::ReparsePoint) { continue }; if ($i.PSIsContainer) { [void]$todo.Add($i.FullName) } else { $i } } } } (@('Microsoft\\Edge', 'Google\\Chrome', 'BraveSoftware\\Brave-Browser' | ForEach-Object { Get-ChildItem -LiteralPath (Join-Path (Join-Path $env:LOCALAPPDATA $_) 'User Data') -Directory -Force -ErrorAction SilentlyContinue } | ForEach-Object { Join-Path $_.FullName 'Cache'; Join-Path $_.FullName 'Code Cache' }) + @(Get-ChildItem -LiteralPath (Join-Path $env:LOCALAPPDATA 'Mozilla\\Firefox\\Profiles') -Directory -Force -ErrorAction SilentlyContinue | ForEach-Object { Join-Path $_.FullName 'cache2' }))); $files | Remove-Item -Force -ErrorAction SilentlyContinue"
+}

@@ -1,0 +1,28 @@
+{
+  "kind": "cleanup",
+  "title": {
+    "en": "Remove the Blizzard launcher cache",
+    "tr": "Blizzard başlatıcısının önbelleğini kaldır"
+  },
+  "why": {
+    "en": "The launcher of Blizzard games keeps cached files that it rebuilds at its next start. Blizzard recommends removing them when the launcher or a game update misbehaves.",
+    "tr": "Blizzard oyunlarının başlatıcısı, sonraki açılışında yeniden oluşturduğu önbellek dosyaları saklar. Blizzard, başlatıcı ya da bir oyun güncellemesi sorun çıkardığında bunların kaldırılmasını önerir."
+  },
+  "risk": "low",
+  "riskNote": {
+    "en": "The launcher starts slower the next time while it rebuilds its cache.",
+    "tr": "Başlatıcı, önbelleğini yeniden oluştururken bir sonraki sefer daha yavaş açılır."
+  },
+  "sources": [
+    "https://us.battle.net/support/en/article/76459"
+  ],
+  "gain": [
+    "disk"
+  ],
+  "default": false,
+  "group": "launchers",
+  "perUser": true,
+  "applicable": "[bool](@((Join-Path $env:ProgramData 'Blizzard Entertainment\\Battle.net\\Cache'), (Join-Path $env:APPDATA 'Battle.net\\Cache')) | Where-Object { Test-Path -LiteralPath $_ }) -and -not [bool](Get-Process -Name Battle.net -ErrorAction SilentlyContinue)",
+  "detect": "$files = @(& { param($roots) $todo = [Collections.ArrayList]@($roots | Where-Object { $_ }); for ($n = 0; $n -lt $todo.Count; $n++) { foreach ($i in @(Get-ChildItem -LiteralPath $todo[$n] -Force -ErrorAction SilentlyContinue)) { if ($i.Attributes -band [IO.FileAttributes]::ReparsePoint) { continue }; if ($i.PSIsContainer) { [void]$todo.Add($i.FullName) } else { $i } } } } @((Join-Path $env:ProgramData 'Blizzard Entertainment\\Battle.net\\Cache'), (Join-Path $env:APPDATA 'Battle.net\\Cache'))); [long]($files | Measure-Object -Property Length -Sum).Sum",
+  "apply": "$files = @(& { param($roots) $todo = [Collections.ArrayList]@($roots | Where-Object { $_ }); for ($n = 0; $n -lt $todo.Count; $n++) { foreach ($i in @(Get-ChildItem -LiteralPath $todo[$n] -Force -ErrorAction SilentlyContinue)) { if ($i.Attributes -band [IO.FileAttributes]::ReparsePoint) { continue }; if ($i.PSIsContainer) { [void]$todo.Add($i.FullName) } else { $i } } } } @((Join-Path $env:ProgramData 'Blizzard Entertainment\\Battle.net\\Cache'), (Join-Path $env:APPDATA 'Battle.net\\Cache'))); $files | Remove-Item -Force -ErrorAction SilentlyContinue"
+}

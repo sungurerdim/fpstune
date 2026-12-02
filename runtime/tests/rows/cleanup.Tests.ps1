@@ -365,6 +365,24 @@ Describe 'cleanup: cache folders' {
                 Delete = @('LOCALAPPDATA/Microsoft/Windows/Explorer/thumbcache_256.db', 'LOCALAPPDATA/Microsoft/Windows/Explorer/iconcache_idx.db')
                 Keep = @('LOCALAPPDATA/Microsoft/Windows/Explorer/ExplorerStartupLog.etl', 'LOCALAPPDATA/Microsoft/Windows/Explorer/sub/thumbcache_1.db')
             }
+            @{ Id = 'cleanup:browser_cache'
+                Delete = @('LOCALAPPDATA/Microsoft/Edge/User Data/Default/Cache/Cache_Data/f_0001', 'LOCALAPPDATA/Google/Chrome/User Data/Profile 1/Code Cache/js/abc_0',
+                    'LOCALAPPDATA/BraveSoftware/Brave-Browser/User Data/Default/Cache/Cache_Data/data_1', 'LOCALAPPDATA/Mozilla/Firefox/Profiles/x1.default-release/cache2/entries/AB12')
+                Keep = @('LOCALAPPDATA/Google/Chrome/User Data/Profile 1/Login Data', 'LOCALAPPDATA/Google/Chrome/User Data/Profile 1/History', 'LOCALAPPDATA/Microsoft/Edge/User Data/Default/Network/Cookies',
+                    'LOCALAPPDATA/Google/Chrome/User Data/GrShaderCache/data_0', 'APPDATA/Mozilla/Firefox/Profiles/x1.default-release/places.sqlite')
+            }
+            @{ Id = 'cleanup:epic_cache'; Process = 'EpicGamesLauncher'
+                Delete = @('LOCALAPPDATA/EpicGamesLauncher/Saved/webcache/Cache/f_0001', 'LOCALAPPDATA/EpicGamesLauncher/Saved/webcache_4430/Cookies')
+                Keep = @('LOCALAPPDATA/EpicGamesLauncher/Saved/Config/Windows/GameUserSettings.ini', 'LOCALAPPDATA/EpicGamesLauncher/Saved/Logs/EpicGamesLauncher.log')
+            }
+            @{ Id = 'cleanup:discord_cache'; Process = 'Discord'
+                Delete = @('APPDATA/discord/Cache/Cache_Data/f_0001', 'APPDATA/discord/Code Cache/js/a_0', 'APPDATA/discord/GPUCache/data_1')
+                Keep = @('APPDATA/discord/settings.json', 'APPDATA/discord/Local Storage/leveldb/000003.log')
+            }
+            @{ Id = 'cleanup:battlenet_cache'; Process = 'Battle.net'
+                Delete = @('ProgramData/Blizzard Entertainment/Battle.net/Cache/a1/b2.cache', 'APPDATA/Battle.net/Cache/f_0001')
+                Keep = @('ProgramData/Battle.net/Agent/product.db', 'APPDATA/Battle.net/Battle.net.config')
+            }
         )
     }
 
@@ -404,10 +422,23 @@ Describe 'cleanup: cache folders' {
         Test-Path -LiteralPath $file | Should -BeTrue
     }
 
+    It '<Id>: is not applicable on a PC without the app' -ForEach @($script:folderRows | Where-Object { @('cleanup:wer_reports', 'cleanup:thumbnail_cache') -cnotcontains $_.Id }) {
+        $r = Test-FpsRow $Id (New-BoxPc (New-CleanupBox) -Commands $script:noProcess)
+        $r.Before | Should -Be 'not-applicable'
+    }
+
     It '<Id>: has nothing to do with empty folders' -ForEach @($script:folderRows | Where-Object { @('cleanup:wer_reports', 'cleanup:thumbnail_cache') -ccontains $_.Id }) {
         $r = Test-FpsRow $Id (New-BoxPc (New-CleanupBox))
         $r.Before | Should -Be 'already-right'
         $r.Writes.Count | Should -Be 0
+    }
+
+    It '<Id>: is not applicable while <Process> runs' -ForEach @($script:folderRows | Where-Object { $_.Process }) {
+        $box = New-CleanupBox
+        $file = New-TestFile (Resolve-BoxPath $box $Delete[0]) 10 2
+        $r = Test-FpsRow $Id (New-BoxPc $box -Commands $script:noProcess -State @{ Running = @($Process) })
+        $r.Before | Should -Be 'not-applicable'
+        Test-Path -LiteralPath $file | Should -BeTrue
     }
 }
 
@@ -424,7 +455,7 @@ Describe 'cleanup: the catalogue as a whole' {
     }
 
     It 'says what is lost on every row that costs the user something' {
-        $costly = @('event_logs', 'thumbnail_cache', 'wer_reports')
+        $costly = @('battlenet_cache', 'browser_cache', 'discord_cache', 'epic_cache', 'event_logs', 'thumbnail_cache', 'wer_reports')
         foreach ($row in $script:cleanupRows) {
             if ($costly -ccontains $row.Name -or $row.Data.PSObject.Properties['caution']) {
                 $row.Data.PSObject.Properties['riskNote'] | Should -Not -BeNullOrEmpty -Because "$($row.Name) costs the user something"

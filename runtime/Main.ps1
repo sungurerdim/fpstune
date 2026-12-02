@@ -13,6 +13,27 @@ function Write-FpsLine {
     foreach ($line in @($Lines)) { Write-Host $line }
 }
 
+function Get-FpsUserSid {
+    # The SID of the account this process runs as.
+    [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+}
+
+function Test-FpsOtherUser {
+    <#
+    .SYNOPSIS
+      True when another account approved the elevation than the user who started fpstune.
+    .DESCRIPTION
+      run.ps1 passes the starting user's SID in $env:FPSTUNE_USER_SID across
+      the elevated re-launch. When it differs from this process, HKCU and the
+      user profile here belong to the approving account, so a per-user row
+      must not be read or written. False when no SID was passed (the run
+      started in a shell that was already elevated).
+    #>
+    $started = [string]$env:FPSTUNE_USER_SID
+    if (-not $started) { return $false }
+    $started -cne [string](Get-FpsUserSid)
+}
+
 function Get-FpsMainClass {
     # The class of a detect state: its State property, or Class on an older state.
     param($State)

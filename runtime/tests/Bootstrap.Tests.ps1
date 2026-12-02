@@ -25,7 +25,9 @@
 #     is below 22000. Get-FpsHostFacts is the only reader of the host.
 #   - Enables TLS 1.2.
 #   - Test-FpsElevated is $false: Start-Process powershell -Verb RunAs with the
-#     same one-liner (... | iex), then return; nothing is downloaded.
+#     same one-liner (... | iex), then return; nothing is downloaded. The
+#     command first sets $env:FPSTUNE_USER_SID to the SID of the user who
+#     started it, so the elevated process can tell another account approved.
 #   - Get-FpsBundleBytes -Url <url>: the only network call, returns byte[].
 #   - SHA-256 mismatch: prints a line naming SHA-256, exits non-zero, runs nothing.
 #   - Match: decodes the bytes as UTF-8 explicitly and runs them as a scriptblock.
@@ -48,6 +50,8 @@ BeforeAll {
     function script:Get-FpsBundleBytes { param([string]$Url) throw 'stub: network must be mocked' }
     function script:Test-FpsElevated { throw 'stub: elevation must be mocked' }
     function script:Get-FpsHostFacts { throw 'stub: the host facts must be mocked' }
+    function script:Get-FpsUserSid { throw 'stub: the user SID must be mocked' }
+    $script:testSid = 'S-1-5-21-1111111111-2222222222-3333333333-1001'
 
     # A host the preflight accepts; a test overrides single facts.
     function script:New-HostFacts([hashtable]$Change = @{}) {
@@ -408,6 +412,8 @@ Describe 'run.ps1 bootstrap' {
     BeforeEach {
         Mock Invoke-RestMethod { throw 'network is mocked' }
         Mock Get-FpsHostFacts { New-HostFacts }
+        $sid = $script:testSid
+        Mock Get-FpsUserSid ({ $sid }.GetNewClosure())
         Mock Invoke-WebRequest { throw 'network is mocked' }
         $script:savedProtocol = [Net.ServicePointManager]::SecurityProtocol
     }
@@ -454,6 +460,28 @@ Describe 'run.ps1 bootstrap' {
         Should -Invoke Invoke-RestMethod -Times 0 -Exactly
         Should -Invoke Invoke-WebRequest -Times 0 -Exactly
         @(Get-ChildItem -LiteralPath $r.Cwd -Force).Count | Should -Be 0
+    }
+
+    It 'hands the SID of the user who started it to the elevated process, ahead of the one-liner' {
+        Mock Test-FpsElevated { $false }
+        Mock Start-Process { }
+        $null = Invoke-FilledRun (New-FilledRun ('0' * 64))
+        Should -Invoke Start-Process -Times 1 -Exactly -ParameterFilter {
+            $command = [string]@($ArgumentList)[-1]
+            $command.StartsWith("`$env:FPSTUNE_USER_SID = '$script:testSid'; irm https://", [StringComparison]::Ordinal)
+        }
+    }
+
+    It 'never writes a value that is not a SID into the elevated command (<_>)' -ForEach @("S-1-5'; Write-Host PWNED; '", '', 'S-1-5-21 1001', 'Administrator') {
+        $bad = $_
+        Mock Test-FpsElevated { $false }
+        Mock Start-Process { }
+        Mock Get-FpsUserSid ({ $bad }.GetNewClosure())
+        $null = Invoke-FilledRun (New-FilledRun ('0' * 64))
+        Should -Invoke Start-Process -Times 1 -Exactly -ParameterFilter {
+            $command = [string]@($ArgumentList)[-1]
+            $command.StartsWith('irm https://', [StringComparison]::Ordinal) -and -not $command.Contains('PWNED')
+        }
     }
 
     It 'refuses tampered bytes: names SHA-256, exits non-zero, runs nothing' {
@@ -549,6 +577,8 @@ $captured | ForEach-Object { 'CAPTURED: ' + $_ }
 function Facts-Stub { @{ LanguageMode = 'FullLanguage'; Edition = 'Desktop'; Major = 5; Minor = 1; Is64Bit = $true; Build = 22631; Turkish = $false } }
 Set-Alias -Name Get-FpsHostFacts -Value Facts-Stub
 function Test-Stub { $false }
+function Sid-Stub { 'S-1-5-21-1-2-3-1001' }
+Set-Alias -Name Get-FpsUserSid -Value Sid-Stub
 function Start-Process { 'STARTED' }
 Set-Alias -Name Test-FpsElevated -Value Test-Stub
 Invoke-Expression ([IO.File]::ReadAllText($env:FPSTUNE_TEST_RUN))

@@ -391,11 +391,35 @@ Describe 'main.* strings' {
         $keys = @($en.PSObject.Properties.Name | Where-Object { $_ -clike 'main.*' })
         $keys.Count | Should -BeGreaterThan 0
         @($tr.PSObject.Properties.Name | Where-Object { $_ -clike 'main.*' }) | Should -Be $keys
+        $used = @([regex]::Matches([IO.File]::ReadAllText((Join-Path $script:runtimeRoot 'Main.ps1')), "'(main\.[A-Za-z]+)'") | ForEach-Object { $_.Groups[1].Value } | Sort-Object -Unique)
+        $used.Count | Should -BeGreaterThan 0
+        foreach ($key in $used) { $keys | Should -Contain $key -Because "Main.ps1 prints $key" }
         foreach ($key in $keys) {
             $a = @([regex]::Matches($en.$key, '\{[0-9]\}') | ForEach-Object { $_.Value } | Sort-Object -Unique)
             $b = @([regex]::Matches($tr.$key, '\{[0-9]\}') | ForEach-Object { $_.Value } | Sort-Object -Unique)
             $b | Should -Be $a -Because "$key takes the same values in both languages"
             $tr.$key | Should -Not -BeNullOrEmpty
         }
+    }
+}
+
+Describe 'Test-FpsOtherUser (elevation approved by another account)' {
+    BeforeEach {
+        $script:savedSid = $env:FPSTUNE_USER_SID
+        Mock Get-FpsUserSid { 'S-1-5-21-1-2-3-500' }
+    }
+    AfterEach {
+        if ($null -eq $script:savedSid) { Remove-Item Env:\FPSTUNE_USER_SID -ErrorAction SilentlyContinue } else { $env:FPSTUNE_USER_SID = $script:savedSid }
+    }
+
+    It 'is <Expected> when the bootstrap passed <Name>' -ForEach @(
+        @{ Name = 'no SID (started already elevated)'; Passed = $null; Expected = $false },
+        @{ Name = 'the same SID'; Passed = 'S-1-5-21-1-2-3-500'; Expected = $false },
+        @{ Name = 'the SID of another account'; Passed = 'S-1-5-21-1-2-3-1001'; Expected = $true }
+    ) {
+        if ($null -eq $Passed) { Remove-Item Env:\FPSTUNE_USER_SID -ErrorAction SilentlyContinue } else { $env:FPSTUNE_USER_SID = $Passed }
+        $result = Test-FpsOtherUser
+        $result | Should -BeOfType [bool]
+        $result | Should -Be $Expected
     }
 }

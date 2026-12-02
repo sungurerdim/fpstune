@@ -11,7 +11,8 @@
 #      or later); nothing else has happened at that point;
 #   2. enables TLS 1.2;
 #   3. when not elevated, starts itself again elevated with the same one-liner
-#      and returns (nothing is downloaded before elevation);
+#      and returns (nothing is downloaded before elevation); the elevated
+#      process is told the SID of the user who started it;
 #   4. downloads the bundle into memory (the only network call);
 #   5. refuses to run it unless its SHA-256 equals the pinned value;
 #   6. decodes it as UTF-8 and runs it as a script block.
@@ -80,6 +81,11 @@ function Test-FpsElevated {
     [bool]$principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 }
 
+function Get-FpsUserSid {
+    # The SID of the account this process runs as.
+    [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+}
+
 function Get-FpsBundleBytes {
     param([Parameter(Mandatory)][string]$Url)
     $client = New-Object Net.WebClient
@@ -115,6 +121,11 @@ if ($FpsRefusal) {
 
 if (-not (Test-FpsElevated)) {
     $oneLiner = "irm https://github.com/sungurerdim/fpstune/releases/download/$FpsReleaseTag/run.ps1 | iex"
+    # When another account approves the elevation, HKCU and the profile there are
+    # not the player's. The elevated process gets this user's SID to tell
+    # (Test-FpsOtherUser in the bundle). Only a well-formed SID enters the command.
+    $sid = [string](Get-FpsUserSid)
+    if ($sid -cmatch '^S-1-[0-9]+(-[0-9]+)+\z') { $oneLiner = "`$env:FPSTUNE_USER_SID = '$sid'; $oneLiner" }
     Start-Process -FilePath powershell -Verb RunAs -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-NoExit', '-Command', $oneLiner)
     return
 }

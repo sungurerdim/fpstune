@@ -1,0 +1,30 @@
+{
+  "kind": "tweak",
+  "guard": true,
+  "title": {
+    "en": "Remove the firewall rules of the old Call of Duty port tweak",
+    "tr": "Eski Call of Duty güvenlik duvarı kurallarını kaldır"
+  },
+  "why": {
+    "en": "An earlier version of this tool added firewall rules that open the Call of Duty ports for every program on every network. This tool no longer makes them, and Windows has no such rules by default.",
+    "tr": "Bu aracın önceki bir sürümü, Call of Duty bağlantı noktalarını her ağda her program için açan güvenlik duvarı kuralları ekledi. Bu araç artık onları oluşturmuyor ve Windows'ta varsayılan olarak böyle kurallar yoktur."
+  },
+  "fixed": {
+    "en": "The firewall rules the earlier version added are gone, so those ports are no longer open for every program.",
+    "tr": "Önceki sürümün eklediği güvenlik duvarı kuralları kaldırıldı, bu yüzden o bağlantı noktaları artık her program için açık değil."
+  },
+  "risk": "low",
+  "sources": [
+    "https://learn.microsoft.com/en-us/powershell/module/netsecurity/get-netfirewallportfilter",
+    "https://github.com/sungurerdim/fpstune/blob/29aed8a4ec805e34ca89de82b7b8df7ee899cdcb/src/fpstune/settings/executors/powershell_actions.py"
+  ],
+  "gain": [
+    "security"
+  ],
+  "restart": "none",
+  "detect": "$udp = '27000-27036,28950,3074,4380'; $tcp = '27015-27030,27036-27037,3074,3075'; $want = @(('1|UDP|' + $udp + '|Any'), ('2|UDP|Any|' + $udp), ('1|TCP|' + $tcp + '|Any'), ('2|TCP|Any|' + $tcp)); $old = @(foreach ($f in @(Get-NetFirewallPortFilter -Protocol UDP, TCP -PolicyStore PersistentStore -ErrorAction Stop)) { $sig = [string]$f.Protocol + '|' + ((@($f.LocalPort) | Sort-Object) -join ',') + '|' + ((@($f.RemotePort) | Sort-Object) -join ','); if (@($want | Where-Object { $_.Substring(2) -ceq $sig }).Count -eq 0) { continue }; foreach ($r in @(Get-NetFirewallRule -AssociatedNetFirewallPortFilter $f -PolicyStore PersistentStore -ErrorAction Stop)) { if ($want -ccontains ([string][int]$r.Direction + '|' + $sig) -and [int]$r.Action -eq 2 -and [int]$r.Profile -eq 0 -and @(Get-NetFirewallApplicationFilter -AssociatedNetFirewallRule $r -PolicyStore PersistentStore -ErrorAction Stop | Where-Object { [string]$_.Program -cne 'Any' }).Count -eq 0) { $r } } }); $old.Count",
+  "target": {
+    "value": 0
+  },
+  "apply": "$udp = '27000-27036,28950,3074,4380'; $tcp = '27015-27030,27036-27037,3074,3075'; $want = @(('1|UDP|' + $udp + '|Any'), ('2|UDP|Any|' + $udp), ('1|TCP|' + $tcp + '|Any'), ('2|TCP|Any|' + $tcp)); $old = @(foreach ($f in @(Get-NetFirewallPortFilter -Protocol UDP, TCP -PolicyStore PersistentStore -ErrorAction Stop)) { $sig = [string]$f.Protocol + '|' + ((@($f.LocalPort) | Sort-Object) -join ',') + '|' + ((@($f.RemotePort) | Sort-Object) -join ','); if (@($want | Where-Object { $_.Substring(2) -ceq $sig }).Count -eq 0) { continue }; foreach ($r in @(Get-NetFirewallRule -AssociatedNetFirewallPortFilter $f -PolicyStore PersistentStore -ErrorAction Stop)) { if ($want -ccontains ([string][int]$r.Direction + '|' + $sig) -and [int]$r.Action -eq 2 -and [int]$r.Profile -eq 0 -and @(Get-NetFirewallApplicationFilter -AssociatedNetFirewallRule $r -PolicyStore PersistentStore -ErrorAction Stop | Where-Object { [string]$_.Program -cne 'Any' }).Count -eq 0) { $r } } }); foreach ($r in $old) { Remove-NetFirewallRule -Name ([string]$r.Name) -PolicyStore PersistentStore -ErrorAction Stop }"
+}

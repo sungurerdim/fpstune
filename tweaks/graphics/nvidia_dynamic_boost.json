@@ -1,0 +1,43 @@
+{
+  "kind": "manual",
+  "title": {
+    "en": "Turn on NVIDIA Dynamic Boost",
+    "tr": "NVIDIA Dynamic Boost özelliğini aç"
+  },
+  "why": {
+    "en": "Dynamic Boost lets the laptop shift power between the CPU and the graphics card as a game needs it. With it off both stay at their default power levels, and NVIDIA says performance could be reduced.",
+    "tr": "Dynamic Boost, dizüstünün gücü oyunun ihtiyacına göre işlemci ile ekran kartı arasında kaydırmasını sağlar. Kapalıyken ikisi de varsayılan güç düzeyinde kalır ve NVIDIA performansın düşebileceğini söyler."
+  },
+  "steps": {
+    "en": [
+      "Open NVIDIA Control Panel and select Manage 3D settings.",
+      "On the Global Settings tab, find Dynamic Boost in the list of features.",
+      "Set it to On, which is the driver default, and apply the change.",
+      "If the list has no Dynamic Boost entry, this laptop does not offer it and there is nothing to change."
+    ],
+    "tr": [
+      "NVIDIA Control Panel uygulamasını açın ve Manage 3D settings sayfasını seçin.",
+      "Global Settings sekmesindeki özellik listesinde Dynamic Boost satırını bulun.",
+      "Sürücü varsayılanı olan On değerini seçin ve değişikliği uygulayın.",
+      "Listede Dynamic Boost satırı yoksa bu dizüstü özelliği sunmuyordur ve değiştirilecek bir şey yoktur."
+    ]
+  },
+  "risk": "low",
+  "sources": [
+    "https://www.nvidia.com/content/Control-Panel-Help/vLatest/en-gb/mergedProjects/nv3dENG/Manage_3D_Settings_(reference).htm",
+    "https://download.nvidia.com/XFree86/Linux-x86_64/595.84/README/dynamicboost.html"
+  ],
+  "gain": [
+    "fps"
+  ],
+  "vendor": "nvidia",
+  "siblings": {
+    "amd": {
+      "gap": "No AMD row ships for this: the AMD map (scripts/port_map/gpu_amd.json, unit V4 of #129) records no such setting, and no AMD page on it was read."
+    },
+    "intel": {
+      "gap": "No Intel row ships (scripts/port_map/gpu_intel.json, unit V5 of #129): no such setting is named on the Intel pages read."
+    }
+  },
+  "applicable": "(@(Get-CimInstance -ClassName Win32_Battery -ErrorAction SilentlyContinue).Count -gt 0) -and (Test-FpsRenderingVendor -Vendor 'nvidia')"
+}

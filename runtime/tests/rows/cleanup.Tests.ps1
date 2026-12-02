@@ -383,6 +383,18 @@ Describe 'cleanup: cache folders' {
                 Delete = @('ProgramData/Blizzard Entertainment/Battle.net/Cache/a1/b2.cache', 'APPDATA/Battle.net/Cache/f_0001')
                 Keep = @('ProgramData/Battle.net/Agent/product.db', 'APPDATA/Battle.net/Battle.net.config')
             }
+            @{ Id = 'cleanup:maven_cache'
+                Delete = @('USERPROFILE/.m2/repository/org/x/1.0/x-1.0.jar')
+                Keep = @('USERPROFILE/.m2/settings.xml')
+            }
+            @{ Id = 'cleanup:gradle_cache'
+                Delete = @('USERPROFILE/.gradle/caches/modules-2/files-2.1/a.jar')
+                Keep = @('USERPROFILE/.gradle/gradle.properties', 'USERPROFILE/.gradle/wrapper/dists/gradle-8-bin/gradle.zip')
+            }
+            @{ Id = 'cleanup:cargo_cache'
+                Delete = @('USERPROFILE/.cargo/registry/cache/index.crates.io-1/serde-1.0.crate', 'USERPROFILE/.cargo/registry/src/index.crates.io-1/serde-1.0/lib.rs')
+                Keep = @('USERPROFILE/.cargo/registry/index/index.crates.io-1/cache/se/rd/serde', 'USERPROFILE/.cargo/bin/cargo.exe', 'USERPROFILE/.cargo/config.toml')
+            }
         )
     }
 
@@ -440,6 +452,19 @@ Describe 'cleanup: cache folders' {
         $r.Before | Should -Be 'not-applicable'
         Test-Path -LiteralPath $file | Should -BeTrue
     }
+
+    It 'gradle_cache and cargo_cache follow the folder their own variable names' {
+        $box = New-CleanupBox
+        $gradle = Join-Parts $box.ProgramData 'gradle-home'
+        $cargo = Join-Parts $box.ProgramData 'cargo-home'
+        $jar = New-TestFile (Join-Parts $gradle 'caches' 'a.jar') 300 2
+        $crate = New-TestFile (Join-Parts $cargo 'registry' 'cache' 'a.crate') 200 2
+        $null = New-TestFile (Join-Parts $box.USERPROFILE '.gradle' 'caches' 'b.jar') 5 2
+        $null = New-TestFile (Join-Parts $box.USERPROFILE '.cargo' 'registry' 'cache' 'b.crate') 5 2
+        $pc = New-BoxPc $box -Env @{ GRADLE_USER_HOME = $gradle; CARGO_HOME = $cargo }
+        (Test-FpsRow 'cleanup:gradle_cache' $pc).Writes | Should -Be (Get-DeleteLines @($jar))
+        (Test-FpsRow 'cleanup:cargo_cache' $pc).Writes | Should -Be (Get-DeleteLines @($crate))
+    }
 }
 
 Describe 'cleanup: tools that empty their own cache' {
@@ -450,6 +475,8 @@ Describe 'cleanup: tools that empty their own cache' {
             @{ Id = 'cleanup:yarn_cache'; Tool = 'yarn'; Line = 'tool yarn cache clean' }
             @{ Id = 'cleanup:pnpm_cache'; Tool = 'pnpm'; Line = 'tool pnpm store prune' }
             @{ Id = 'cleanup:nuget_cache'; Tool = 'dotnet'; Line = 'tool dotnet nuget locals all --clear' }
+            @{ Id = 'cleanup:docker_prune'; Tool = 'docker'; Line = 'tool docker system prune -f' }
+            @{ Id = 'cleanup:docker_prune_all'; Tool = 'docker'; Line = 'tool docker system prune -a -f' }
         )
     }
 
@@ -493,13 +520,13 @@ Describe 'cleanup: the catalogue as a whole' {
     }
 
     It 'says what is lost on every row that costs the user something' {
-        $costly = @('battlenet_cache', 'browser_cache', 'discord_cache', 'epic_cache', 'event_logs', 'thumbnail_cache', 'wer_reports')
+        $costly = @('battlenet_cache', 'browser_cache', 'discord_cache', 'docker_prune', 'docker_prune_all', 'epic_cache', 'event_logs', 'gradle_cache', 'maven_cache', 'thumbnail_cache', 'wer_reports')
         foreach ($row in $script:cleanupRows) {
             if ($costly -ccontains $row.Name -or $row.Data.PSObject.Properties['caution']) {
                 $row.Data.PSObject.Properties['riskNote'] | Should -Not -BeNullOrEmpty -Because "$($row.Name) costs the user something"
             }
         }
         @($script:cleanupRows | Where-Object { $_.Data.PSObject.Properties['caution'] } | ForEach-Object { $_.Name } | Sort-Object) |
-            Should -Be @('event_logs', 'wer_reports')
+            Should -Be @('docker_prune', 'docker_prune_all', 'event_logs', 'maven_cache', 'wer_reports')
     }
 }

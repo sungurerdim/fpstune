@@ -1,0 +1,29 @@
+{
+  "kind": "cleanup",
+  "title": {
+    "en": "Remove all unused Docker images",
+    "tr": "Kullanılmayan tüm Docker imajlarını kaldır"
+  },
+  "why": {
+    "en": "Besides stopped containers and build cache, this step removes every image that no container uses. Volumes are not touched.",
+    "tr": "Bu adım, durdurulmuş kapsayıcılar ve derleme önbelleğinin yanında hiçbir kapsayıcının kullanmadığı her imajı da kaldırır. Birimlere dokunulmaz."
+  },
+  "risk": "low",
+  "riskNote": {
+    "en": "Stopped containers and their data are deleted, and removed images must be downloaded or built again.",
+    "tr": "Durdurulmuş kapsayıcılar ve verileri silinir; kaldırılan imajların yeniden indirilmesi ya da derlenmesi gerekir."
+  },
+  "sources": [
+    "https://docs.docker.com/reference/cli/docker/system/prune/"
+  ],
+  "gain": [
+    "disk"
+  ],
+  "default": false,
+  "group": "containers",
+  "caution": "destructive",
+  "perUser": true,
+  "applicable": "[bool](Get-Command -Name docker -CommandType Application -ErrorAction SilentlyContinue)",
+  "detect": "-1",
+  "apply": "$t = @(Get-Command -Name docker -CommandType Application -ErrorAction Stop)[0]; & $t.Source system prune -a -f | Out-Null"
+}

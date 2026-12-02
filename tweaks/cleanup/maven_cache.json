@@ -1,0 +1,29 @@
+{
+  "kind": "cleanup",
+  "title": {
+    "en": "Remove the Maven local repository",
+    "tr": "Maven yerel deposunu kaldır"
+  },
+  "why": {
+    "en": "Maven keeps every dependency it has downloaded in a local repository. Builds download what they need again.",
+    "tr": "Maven indirdiği her bağımlılığı yerel bir depoda saklar. Derlemeler ihtiyaç duyduklarını yeniden indirir."
+  },
+  "risk": "low",
+  "riskNote": {
+    "en": "Artifacts you installed from your own projects are deleted too and must be built and installed again.",
+    "tr": "Kendi projelerinizden kurduğunuz yapıtlar da silinir; yeniden derlenip kurulmaları gerekir."
+  },
+  "sources": [
+    "https://maven.apache.org/guides/introduction/introduction-to-repositories.html"
+  ],
+  "gain": [
+    "disk"
+  ],
+  "default": false,
+  "group": "developer",
+  "caution": "destructive",
+  "perUser": true,
+  "applicable": "Test-Path -LiteralPath (Join-Path $env:USERPROFILE '.m2\\repository')",
+  "detect": "$files = @(& { param($roots) $todo = [Collections.ArrayList]@($roots | Where-Object { $_ }); for ($n = 0; $n -lt $todo.Count; $n++) { foreach ($i in @(Get-ChildItem -LiteralPath $todo[$n] -Force -ErrorAction SilentlyContinue)) { if ($i.Attributes -band [IO.FileAttributes]::ReparsePoint) { continue }; if ($i.PSIsContainer) { [void]$todo.Add($i.FullName) } else { $i } } } } @(Join-Path $env:USERPROFILE '.m2\\repository')); [long]($files | Measure-Object -Property Length -Sum).Sum",
+  "apply": "$files = @(& { param($roots) $todo = [Collections.ArrayList]@($roots | Where-Object { $_ }); for ($n = 0; $n -lt $todo.Count; $n++) { foreach ($i in @(Get-ChildItem -LiteralPath $todo[$n] -Force -ErrorAction SilentlyContinue)) { if ($i.Attributes -band [IO.FileAttributes]::ReparsePoint) { continue }; if ($i.PSIsContainer) { [void]$todo.Add($i.FullName) } else { $i } } } } @(Join-Path $env:USERPROFILE '.m2\\repository')); $files | Remove-Item -Force -ErrorAction SilentlyContinue"
+}

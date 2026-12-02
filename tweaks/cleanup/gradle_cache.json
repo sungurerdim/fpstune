@@ -1,0 +1,28 @@
+{
+  "kind": "cleanup",
+  "title": {
+    "en": "Remove the Gradle caches",
+    "tr": "Gradle önbelleklerini kaldır"
+  },
+  "why": {
+    "en": "Gradle keeps downloaded dependencies and build outputs in its caches. Builds download and rebuild what they need again.",
+    "tr": "Gradle indirilen bağımlılıkları ve derleme çıktılarını önbelleklerinde saklar. Derlemeler ihtiyaç duyduklarını yeniden indirir ve yeniden oluşturur."
+  },
+  "risk": "low",
+  "riskNote": {
+    "en": "The next build of every project is much slower and needs an internet connection.",
+    "tr": "Her projenin bir sonraki derlemesi çok daha yavaş olur ve internet bağlantısı gerektirir."
+  },
+  "sources": [
+    "https://docs.gradle.org/current/userguide/directory_layout.html"
+  ],
+  "gain": [
+    "disk"
+  ],
+  "default": false,
+  "group": "developer",
+  "perUser": true,
+  "applicable": "Test-Path -LiteralPath (Join-Path $(if ($env:GRADLE_USER_HOME) { $env:GRADLE_USER_HOME } else { Join-Path $env:USERPROFILE '.gradle' }) 'caches')",
+  "detect": "$files = @(& { param($roots) $todo = [Collections.ArrayList]@($roots | Where-Object { $_ }); for ($n = 0; $n -lt $todo.Count; $n++) { foreach ($i in @(Get-ChildItem -LiteralPath $todo[$n] -Force -ErrorAction SilentlyContinue)) { if ($i.Attributes -band [IO.FileAttributes]::ReparsePoint) { continue }; if ($i.PSIsContainer) { [void]$todo.Add($i.FullName) } else { $i } } } } @(Join-Path $(if ($env:GRADLE_USER_HOME) { $env:GRADLE_USER_HOME } else { Join-Path $env:USERPROFILE '.gradle' }) 'caches')); [long]($files | Measure-Object -Property Length -Sum).Sum",
+  "apply": "$files = @(& { param($roots) $todo = [Collections.ArrayList]@($roots | Where-Object { $_ }); for ($n = 0; $n -lt $todo.Count; $n++) { foreach ($i in @(Get-ChildItem -LiteralPath $todo[$n] -Force -ErrorAction SilentlyContinue)) { if ($i.Attributes -band [IO.FileAttributes]::ReparsePoint) { continue }; if ($i.PSIsContainer) { [void]$todo.Add($i.FullName) } else { $i } } } } @(Join-Path $(if ($env:GRADLE_USER_HOME) { $env:GRADLE_USER_HOME } else { Join-Path $env:USERPROFILE '.gradle' }) 'caches')); $files | Remove-Item -Force -ErrorAction SilentlyContinue"
+}

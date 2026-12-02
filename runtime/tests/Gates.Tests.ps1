@@ -724,6 +724,37 @@ Describe 'RD1 a read field writes nothing' {
     }
 }
 
+Describe 'GD1 a revert that repeats the apply marks a guard' {
+    # A row whose apply restores the domain default has no other state to go
+    # back to. It says so with guard: true and carries no revert; a revert that
+    # is the apply text again would only look like a way back.
+    It 'reports the committed fixture (revert equals apply)' {
+        Assert-Finding (Invoke-Gate -Root (New-GateRoot -Overlay 'gd1')) 'GD1' 'same_revert.json'
+    }
+
+    It 'reports a revert that differs from the apply by outer white space only' {
+        $root = New-GateRoot -Overlay 'gd1'
+        Edit-GateJson $root 'tweaks/test/same_revert.json' { param($d) Set-Field $d 'revert' ("  $($d.apply) ") }
+        Assert-Finding (Invoke-Gate -Root $root) 'GD1' 'same_revert.json'
+    }
+
+    It 'reports a guard that still carries the apply text as its revert' {
+        $root = New-GateRoot -Overlay 'gd1'
+        Edit-GateJson $root 'tweaks/test/same_revert.json' { param($d) Set-Field $d 'guard' $true }
+        Assert-Finding (Invoke-Gate -Root $root) 'GD1' 'same_revert.json'
+    }
+
+    It 'allows a guard with no revert' {
+        $root = New-GateRoot -Overlay 'gd1'
+        Edit-GateJson $root 'tweaks/test/same_revert.json' {
+            param($d)
+            Set-Field $d 'guard' $true
+            $d.PSObject.Properties.Remove('revert')
+        }
+        Assert-Clean (Invoke-Gate -Root $root)
+    }
+}
+
 Describe 'gate.ps1 command line' {
     It 'exits 0 and prints only the row count on the clean catalogue' {
         $result = Invoke-GateProcess -Root (New-GateRoot)

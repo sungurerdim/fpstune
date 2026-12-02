@@ -17,6 +17,8 @@
 #   C9  no machine literal
 #   C11 no number with %, ms or fps in title, why, fixed or riskNote
 #   ID1 the path forms a valid id
+#   GD1 revert never repeats apply; a row that restores the default is a
+#       guard (guard: true) with no revert
 #   FS1 the runtime writes no file (cmdlet, .NET method by type or by name,
 #       writer, redirection)
 #   AS1 every .ps1 below runtime/ is plain ASCII without a byte order mark
@@ -513,6 +515,13 @@ function Invoke-GateRules {
                 # ID1
                 if ($row.Id -cnotmatch '^[a-z0-9_]+:[a-z0-9_]+$') {
                     Add-Finding 'ID1' $file "path gives the id '$($row.Id)', which is not <category>:<name> in lower case letters, digits and underscore"
+                }
+
+                # GD1
+                $apply = $data.PSObject.Properties['apply']
+                $revert = $data.PSObject.Properties['revert']
+                if ($apply -and $revert -and $apply.Value -is [string] -and $revert.Value -is [string] -and $apply.Value.Trim() -ceq $revert.Value.Trim()) {
+                    Add-Finding 'GD1' $file 'revert repeats apply: a row that restores the default says guard: true and carries no revert'
                 }
 
                 # C4 outside tr fields

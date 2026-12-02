@@ -19,9 +19,9 @@
   ],
   "gain": ["network", "experience"],
   "restart": "none",
+  "guard": true,
   "applicable": "[bool](Get-NetTeredoConfiguration -ErrorAction SilentlyContinue)",
   "detect": "[string](Get-NetTeredoConfiguration -ErrorAction Stop).Type -cne 'Disabled'",
   "target": { "value": true },
-  "apply": "Set-NetTeredoConfiguration -Type Default -ErrorAction Stop",
-  "revert": "Set-NetTeredoConfiguration -Type Default -ErrorAction Stop"
+  "apply": "Set-NetTeredoConfiguration -Type Default -ErrorAction Stop"
 }

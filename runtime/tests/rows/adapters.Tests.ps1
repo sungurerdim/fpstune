@@ -229,3 +229,83 @@ Describe 'adapters:<Name>' -ForEach @(
         (Test-FpsRow "adapters:$Name" $pc).Before | Should -Be 'not-applicable'
     }
 }
+
+Describe 'adapters:speed_duplex' {
+    It 'writes auto-negotiation over a forced mode and has no way back to one' {
+        $pc = New-NicPc @(
+            @{ Name = 'Ethernet'; Id = 'PCI\VEN_10EC&DEV_8125\1'; Props = @{ '*SpeedDuplex' = @{ Value = 6; Valid = @('0', '1', '2', '3', '4', '6', '2500'); Default = '0' } } }
+            @{ Name = 'Ethernet 2'; Id = 'PCI\VEN_8086&DEV_15F3\2'; Props = @{ '*SpeedDuplex' = @{ Value = 0; Valid = @('0', '4', '6'); Default = '0' } } })
+        $r = @(Test-FpsRow 'adapters:speed_duplex' $pc)
+        $r[0].Before | Should -Be 'will-fix'
+        $r[0].Current | Should -Be '6'
+        $r[0].Writes | Should -Be @("$set 0")
+        $r[0].After | Should -Be 'already-right'
+        $r[0].Reverted | Should -Be 'skipped'
+        Get-NicValue $pc '*SpeedDuplex' | Should -Be '0'
+        $r[1].Before | Should -Be 'already-right'
+        $r[1].Writes.Count | Should -Be 0
+    }
+
+    It 'does not apply when the driver has no such keyword or does not list 0' {
+        $pc = New-NicPc @(
+            @{ Name = 'Wi-Fi'; Id = 'PCI\VEN_8086&DEV_2725\1'; Medium = 9; Props = @{} }
+            @{ Name = 'Ethernet'; Id = 'PCI\VEN_14E4&DEV_16B1\2'; Props = @{ '*SpeedDuplex' = @{ Value = 7; Valid = @('7'); Default = '7' } } })
+        (Test-FpsRow 'adapters:speed_duplex' $pc).Before | Should -Be 'not-applicable'
+    }
+}
+
+Describe 'adapters:link_capability' {
+    It 'is shown when a cable link is slower than the fastest mode the driver lists: <Case>' -ForEach @(
+        @{ Case = 'a vendor value in megabits'; Valid = @('0', '1', '2', '3', '4', '6', '2500'); Speed = 1000000000 }
+        @{ Case = 'the standardized values'; Valid = @('0', '2', '4', '6'); Speed = 100000000 }
+        @{ Case = 'the ten gigabit value'; Valid = @('0', '6', '7'); Speed = 1000000000 }
+    ) {
+        $pc = New-NicPc @(@{ Name = 'Ethernet'; Id = 'PCI\VEN_10EC&DEV_8125\1'; Speed = $Speed; Props = @{ '*SpeedDuplex' = @{ Value = 0; Valid = $Valid; Default = '0' } } })
+        $r = Test-FpsRow 'adapters:link_capability' $pc
+        $r.Before | Should -Be 'manual'
+        $pc.Log.Count | Should -Be 0
+    }
+
+    It 'is hidden for <Case>' -ForEach @(
+        @{ Case = 'a link at the fastest mode'; Nic = @{ Speed = 2500000000; Valid = @('0', '4', '6', '2500') } }
+        @{ Case = 'a cable that is not plugged in'; Nic = @{ Speed = 100000000; Valid = @('0', '4', '6'); Connected = $false } }
+        @{ Case = 'a Wi-Fi adapter'; Nic = @{ Speed = 100000000; Valid = @('0', '4', '6'); Medium = 9 } }
+        @{ Case = 'a value the keyword list does not define'; Nic = @{ Speed = 100000000; Valid = @('0', '4', '6', '11') } }
+        @{ Case = 'a driver that lists only auto-negotiation'; Nic = @{ Speed = 100000000; Valid = @('0') } }
+        @{ Case = 'a driver without the keyword'; Nic = @{ Speed = 100000000 } }
+    ) {
+        $props = @{}
+        if ($Nic.Valid) { $props['*SpeedDuplex'] = @{ Value = 0; Valid = $Nic.Valid; Default = '0' } }
+        $pc = New-NicPc @(@{ Name = 'Ethernet'; Id = 'PCI\VEN_10EC&DEV_8125\1'; Speed = $Nic.Speed; Medium = $Nic.Medium; Connected = $Nic.Connected; Props = $props })
+        (Test-FpsRow 'adapters:link_capability' $pc).Before | Should -Be 'not-applicable'
+    }
+}
+
+Describe 'adapters:wake_on_lan' {
+    It 'writes 0 to each wake keyword that is on and resets both to the driver default' {
+        $pc = New-NicPc @(
+            @{ Name = 'Ethernet'; Id = 'PCI\VEN_10EC&DEV_8125\1'; Props = @{
+                    '*WakeOnMagicPacket' = @{ Value = 1; Valid = @('0', '1'); Default = '1' }
+                    '*WakeOnPattern'     = @{ Value = 0; Valid = @('0', '1'); Default = '1' }
+                    '*PMARPOffload'      = @{ Value = 1; Valid = @('0', '1'); Default = '1' } } }
+            @{ Name = 'Wi-Fi'; Id = 'PCI\VEN_8086&DEV_2725\2'; Medium = 9; Props = @{ '*WakeOnPattern' = @{ Value = 0; Valid = @('0', '1'); Default = '1' } } })
+        $r = @(Test-FpsRow 'adapters:wake_on_lan' $pc)
+        $r.Count | Should -Be 2
+        $r[0].Before | Should -Be 'will-fix'
+        $r[0].Current | Should -Be '1'
+        $r[0].Writes | Should -Be @("$set 0")
+        $r[0].After | Should -Be 'already-right'
+        $r[0].RevertWrites | Should -Be @($reset, $reset)
+        $r[0].Final | Should -Be 'will-fix'
+        Get-NicValue $pc '*WakeOnMagicPacket' | Should -Be '1'
+        Get-NicValue $pc '*WakeOnPattern' | Should -Be '1'
+        Get-NicValue $pc '*PMARPOffload' | Should -Be '1'
+        $r[1].Before | Should -Be 'already-right'
+        $r[1].Writes.Count | Should -Be 0
+    }
+
+    It 'does not apply when no adapter has a wake keyword' {
+        $pc = New-NicPc @(@{ Name = 'Ethernet'; Id = 'PCI\VEN_14E4&DEV_16B1\1'; Props = @{ '*PMARPOffload' = @{ Value = 1; Valid = @('0', '1'); Default = '1' } } })
+        (Test-FpsRow 'adapters:wake_on_lan' $pc).Before | Should -Be 'not-applicable'
+    }
+}

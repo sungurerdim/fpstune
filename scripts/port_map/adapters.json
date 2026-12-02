@@ -14,6 +14,12 @@
     {"id": "network:<adapter>:checksum_offload", "state": "ported", "row": "adapters:checksum_offload", "unit": "S3b"},
     {"id": "network:<adapter>:interrupt_moderation", "state": "ported", "row": "adapters:interrupt_moderation", "unit": "S3b"},
     {"id": "network:<adapter>:receive_buffers", "state": "ported", "row": "adapters:receive_buffers", "unit": "S3b"},
-    {"id": "network:<adapter>:transmit_buffers", "state": "ported", "row": "adapters:transmit_buffers", "unit": "S3b"}
+    {"id": "network:<adapter>:transmit_buffers", "state": "ported", "row": "adapters:transmit_buffers", "unit": "S3b"},
+    {"id": "network:<adapter>:speed_duplex", "state": "ported", "row": "adapters:speed_duplex", "unit": "S3c"},
+    {"id": "network:<adapter>:link_capability", "state": "ported", "row": "adapters:link_capability", "unit": "S3c"},
+    {"id": "network:<adapter>:wake_on_lan", "state": "ported", "row": "adapters:wake_on_lan", "unit": "S3c"},
+    {"id": "network:<adapter>:flow_control", "state": "dropped", "unit": "S3c", "reason": "No primary source supports the value: Microsoft Learn documents *FlowControl with Rx and Tx enabled as the client default, and its network adapter tuning page does not mention flow control at all. Neither state is a documented harm, so there is no guard either."},
+    {"id": "network:<adapter>:rss_base_processor", "state": "dropped", "unit": "S3c", "reason": "No primary source supports moving the base off CPU 0 on a client PC (Microsoft Learn only defines *RssBaseProcNumber with default 0), and the old target of CPU 2 is safe only when the P-core layout is known, which no read field can derive without the native module."},
+    {"id": "network:<adapter>:msi_mode", "state": "pending", "unit": "S3c", "note": "Blocked outside the adapters lane: the plan requires revert to write the value the device's driver INF installs, and a row command cannot resolve an INF install section safely. It needs a runtime reader for INF defaults (the old tree's settings/inf_defaults.py) and a test on hardware; until then nothing may write MSISupported (C1)."}
   ]
 }

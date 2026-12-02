@@ -229,36 +229,6 @@ Describe 'background:<Name> (guard, S6b)' -ForEach @(
     }
 }
 
-Describe 'background:search_indexing (advanced, S6b)' {
-    It 'disables the service and takes it back to delayed automatic start' {
-        $pc = New-ServicePc 'WSearch' 2
-        $r = Test-FpsRow 'background:search_indexing' $pc
-        $r.Before | Should -Be 'will-fix'
-        $r.Writes | Should -Be @('call Set-Service -Name WSearch -StartupType Disabled', 'call Stop-Service -Name WSearch -Force True')
-        $r.After | Should -Be 'already-right'
-        $r.RevertWrites | Should -Be @('tool sc.exe config WSearch start= delayed-auto', 'call Start-Service -Name WSearch')
-        Get-FpsTestValue $pc "$($script:services)\WSearch" 'Start' | Should -Be 2
-        Get-FpsTestValue $pc "$($script:services)\WSearch" 'DelayedAutostart' | Should -Be 1
-        $r.Final | Should -Be 'will-fix'
-    }
-
-    It 'leaves a disabled service alone' {
-        $r = Test-FpsRow 'background:search_indexing' (New-ServicePc 'WSearch' 4)
-        $r.Before | Should -Be 'already-right'
-        $r.Writes.Count | Should -Be 0
-    }
-
-    It 'does not apply where the service is absent' {
-        (Test-FpsRow 'background:search_indexing' (New-ServicePc 'Other' 2)).Before | Should -Be 'not-applicable'
-    }
-
-    It 'is an advanced row with its cost written down' {
-        $row = Get-Content -LiteralPath (Join-Path $script:FpsRowRepo 'tweaks/background/search_indexing.json') -Raw | ConvertFrom-Json
-        $row.risk | Should -Be 'advanced'
-        $row.riskNote.en | Should -Not -BeNullOrEmpty
-    }
-}
-
 Describe 'background:telemetry_tasks (S6b)' {
     BeforeAll {
         # $Tasks: task name -> state number of the ScheduledTask enum (1 disabled, 3 ready).

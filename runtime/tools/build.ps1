@@ -147,7 +147,7 @@ foreach ($path in $lazyPaths) {
 }
 $inputs += $lazyPaths
 # Sampler first: it holds the state and the shapes every other doctor file uses.
-$doctorFiles = 'Sampler', 'Throttle', 'Gpu', 'Network', 'Process', 'Health', 'PresentMon'
+$doctorFiles = 'Sampler', 'Throttle', 'Gpu', 'Network', 'Process', 'Health', 'PresentMon', 'Findings'
 if ($Doctor) {
     foreach ($path in $lazyPaths) {
         if ([IO.Path]::GetFileNameWithoutExtension($path) -ceq 'Doctor') { throw "Refusing lazy module '$path': -Doctor already makes the module named Doctor." }

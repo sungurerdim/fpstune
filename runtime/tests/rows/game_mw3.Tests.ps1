@@ -150,3 +150,70 @@ Describe 'game_mw3 gamerprofile rows' {
         $pc.Log.Count | Should -Be 0
     }
 }
+
+Describe 'game_mw3 options rows' {
+    It '<Row>: is a guard that puts <Stock> back' -ForEach @(
+        @{ Row = 'dlss_frame_generation'; Key = 'DLSSFrameGeneration'; Drift = 'true'; Stock = 'false' }
+        @{ Row = 'fsr_frame_interpolation'; Key = 'FSRFrameInterpolation'; Drift = 'true'; Stock = 'false' }
+        @{ Row = 'hw_change_detection'; Key = 'DisableHWChangeDetection'; Drift = 'true'; Stock = 'false' }
+        @{ Row = 'detail_quality'; Key = 'ModelQuality'; Drift = 'Low Quality'; Stock = 'Medium Quality' }
+        @{ Row = 'persistent_effects'; Key = 'PersistentDamageLayer'; Drift = 'false'; Stock = 'true' }
+        @{ Row = 'bullet_impacts'; Key = 'BulletImpacts'; Drift = 'false'; Stock = 'true' }
+        @{ Row = 'fps_cap_out_of_focus'; Key = 'MaxFpsOutOfFocus'; Drift = '200'; Stock = '30' }
+        @{ Row = 'vsync_menu'; Key = 'VSyncInMenu'; Drift = 'disabled'; Stock = '100%' }
+    ) {
+        $pc = New-Mw3Pc -Options (New-OptionsText $Key $Drift)
+        $r = Test-FpsRow "game_mw3:$Row" $pc
+        $r.Before | Should -Be 'will-fix'
+        $r.Writes | Should -Be @("call Set-FpsGameValue -Path $($pc.State.Options) -Format cst -Key $Key -Value $Stock -Game mw3")
+        $r.After | Should -Be 'already-right'
+        $r.Reverted | Should -Be 'skipped'
+        Read-Text $pc.State.Options | Should -BeExactly (New-OptionsText $Key $Stock)
+
+        $right = New-Mw3Pc -Options (New-OptionsText $Key $Stock)
+        $r = Test-FpsRow "game_mw3:$Row" $right
+        $r.Before | Should -Be 'already-right'
+        $r.Writes.Count | Should -Be 0
+    }
+
+    It 'finds the key under whatever scope the file holds it' {
+        $pc = New-Mw3Pc -Options (New-OptionsText 'DLSSFrameGeneration' 'true' '1.1')
+        $r = Test-FpsRow 'game_mw3:dlss_frame_generation' $pc
+        $r.After | Should -Be 'already-right'
+        Read-Text $pc.State.Options | Should -BeExactly (New-OptionsText 'DLSSFrameGeneration' 'false' '1.1')
+    }
+
+    It 'is not applicable when <Case>, and never adds the key' -ForEach @(
+        @{ Case = 'the file lacks the key'; Options = "// options`r`nVSync:0.0 = `"false`"`r`n" }
+        @{ Case = 'the game is not there'; Options = $null }
+    ) {
+        $pc = New-Mw3Pc -Options $Options
+        $r = Test-FpsRow 'game_mw3:dlss_frame_generation' $pc
+        $r.Before | Should -Be 'not-applicable'
+        $pc.Log.Count | Should -Be 0
+        if ($Options) { Read-Text $pc.State.Options | Should -BeExactly $Options }
+    }
+
+    It 'reads a key held under two scopes as unreadable' {
+        $pc = New-Mw3Pc -Options "DLSSFrameGeneration:0.0 = `"true`"`r`nDLSSFrameGeneration:1.0 = `"false`"`r`n"
+        $r = Test-FpsRow 'game_mw3:dlss_frame_generation' $pc
+        $r.Before | Should -Be 'unreadable'
+        $pc.Log.Count | Should -Be 0
+    }
+
+    It 'writes nothing while the game runs' {
+        $text = New-OptionsText 'DLSSFrameGeneration' 'true'
+        $pc = New-Mw3Pc -Options $text -Running 'cod23-cod'
+        $r = Test-FpsRow 'game_mw3:dlss_frame_generation' $pc
+        $r.Before | Should -Be 'will-fix'
+        $r.Applied | Should -Be 'failed'
+        Read-Text $pc.State.Options | Should -BeExactly $text
+    }
+
+    It 'belongs to the signed-in user: another account that approved gets nothing' {
+        $pc = New-Mw3Pc -Options (New-OptionsText 'DLSSFrameGeneration' 'true')
+        $r = Test-FpsRow 'game_mw3:dlss_frame_generation' $pc -OtherUser
+        $r.Before | Should -Be 'not-applicable'
+        $r.Reason | Should -Be 'other-user'
+    }
+}

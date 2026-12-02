@@ -1,0 +1,37 @@
+{
+  "kind": "tweak",
+  "guard": true,
+  "title": {
+    "en": "Turn off FSR frame interpolation in MW3",
+    "tr": "MW3'te FSR kare enterpolasyonunu kapat"
+  },
+  "why": {
+    "en": "Frame interpolation shows invented frames between real ones, and to do that it holds each real frame back, which delays what you see of your own input. The game ships it off.",
+    "tr": "Kare enterpolasyonu gerçek karelerin arasında uydurma kareler gösterir ve bunun için her gerçek kareyi bekletir; bu da kendi girdinizi görmenizi geciktirir. Oyun bunu kapalı sunar."
+  },
+  "fixed": {
+    "en": "The game no longer holds real frames back to invent ones between them.",
+    "tr": "Oyun artık araya kare uydurmak için gerçek kareleri bekletmiyor."
+  },
+  "risk": "low",
+  "sources": [
+    {
+      "gameFile": "players/options.4.cod23.cst",
+      "quote": "FSRFrameInterpolation"
+    },
+    "https://www.charlieintel.com/call-of-duty/best-modern-warfare-3-pc-settings-279371/",
+    "https://www.dexerto.com/call-of-duty/modern-warfare-3-best-settings-on-pc-for-fps-graphics-visibility-more-2336306/",
+    "https://www.digitaltrends.com/computing/call-of-duty-modern-warfare-3-best-settings-pc-benchmarks-performance/"
+  ],
+  "gain": [
+    "latency"
+  ],
+  "perUser": true,
+  "restart": "none",
+  "applicable": "$f = Get-FpsMw3OptionsFile; if (-not $f) { $false } else { try { $null = Get-FpsGameValue -Path $f -Format cst -Key 'FSRFrameInterpolation'; $true } catch { if ($_.FullyQualifiedErrorId -cnotlike 'key-missing*' -and $_.FullyQualifiedErrorId -cnotlike 'file-missing*') { throw }; $false } }",
+  "detect": "Get-FpsGameValue -Path (Get-FpsMw3OptionsFile) -Format cst -Key 'FSRFrameInterpolation'",
+  "target": {
+    "value": "false"
+  },
+  "apply": "$null = Set-FpsGameValue -Path (Get-FpsMw3OptionsFile) -Format cst -Key 'FSRFrameInterpolation' -Value ([string]$Target) -Game 'mw3'"
+}

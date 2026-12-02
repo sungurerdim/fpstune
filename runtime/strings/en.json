@@ -1,7 +1,6 @@
 {
   "totals": "Checked {0} · already right {1} · will fix {2} · manual {3}",
   "manualHeading": "These need you to change a setting yourself:",
-  "manualSteps": "How:",
   "manualNoSteps": "No steps are available for this one yet.",
   "unreadableOne": "{0} row could not be read and will be left alone: {1}",
   "unreadableMany": "{0} rows could not be read and will be left alone: {1}",

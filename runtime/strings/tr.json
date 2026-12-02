@@ -1,7 +1,6 @@
 {
   "totals": "Denetlenen {0} · zaten doğru {1} · düzeltilecek {2} · elle yapılacak {3}",
   "manualHeading": "Bunlar için bir ayarı kendiniz değiştirmelisiniz:",
-  "manualSteps": "Nasıl:",
   "manualNoSteps": "Bunun için henüz adım yok.",
   "unreadableOne": "{0} satır okunamadı, dokunulmayacak: {1}",
   "unreadableMany": "{0} satır okunamadı, dokunulmayacak: {1}",

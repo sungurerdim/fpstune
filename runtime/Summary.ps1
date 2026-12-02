@@ -41,6 +41,60 @@ function Get-FpsLocalText {
     $null
 }
 
+function Get-FpsLocalList {
+    # The {en,tr} list (manual steps) for a language as strings. A single string is a list of one.
+    param($Pair, [string]$Language)
+    if ($null -eq $Pair) { return @() }
+    foreach ($name in @($Language, 'en')) {
+        $p = $Pair.PSObject.Properties[$name]
+        if (-not $p) { continue }
+        $items = @($p.Value | Where-Object { $null -ne $_ -and ([string]$_).Trim().Length -gt 0 } | ForEach-Object { [string]$_ })
+        if ($items.Count -gt 0) { return $items }
+    }
+    @()
+}
+
+function Format-FpsWrapped {
+    <#
+    .SYNOPSIS
+      Wraps one text on word boundaries. Pure: returns lines, prints nothing.
+    .DESCRIPTION
+      The one wrap function: every printed sentence goes through it. The first
+      line starts with Prefix; the following lines are indented by its length,
+      so the text hangs under itself. Width counts characters, so a Turkish
+      letter is one column. A word longer than the room left is split.
+    .PARAMETER Width
+      The widest line allowed, prefix included. 80 is the console default.
+    #>
+    param(
+        [AllowEmptyString()][string]$Text = '',
+        [AllowEmptyString()][string]$Prefix = '',
+        [int]$Width = 80
+    )
+    $room = [Math]::Max(1, $Width - $Prefix.Length)
+    $parts = New-Object System.Collections.Generic.List[string]
+    $current = ''
+    foreach ($item in ($Text -split '\s+')) {
+        $word = $item
+        if ($word.Length -eq 0) { continue }
+        while ($word.Length -gt $room) {
+            if ($current.Length -gt 0) { $parts.Add($current); $current = '' }
+            $parts.Add($word.Substring(0, $room))
+            $word = $word.Substring($room)
+        }
+        if ($word.Length -eq 0) { continue }
+        if ($current.Length -eq 0) { $current = $word }
+        elseif ($current.Length + 1 + $word.Length -le $room) { $current = "$current $word" }
+        else { $parts.Add($current); $current = $word }
+    }
+    if ($current.Length -gt 0 -or $parts.Count -eq 0) { $parts.Add($current) }
+
+    $pad = ' ' * $Prefix.Length
+    for ($n = 0; $n -lt $parts.Count; $n++) {
+        if ($n -eq 0) { ($Prefix + $parts[$n]).TrimEnd() } else { $pad + $parts[$n] }
+    }
+}
+
 function Get-FpsEntryField {
     # {en,tr} pair for a state: its own Title / Steps property, else the field on state.Entry.Data.
     param($State, [ValidateSet('title', 'steps')][string]$Name)
@@ -89,15 +143,16 @@ function Format-FpsSummary {
         $lines.Add($s.manualHeading)
         foreach ($row in $manual) {
             $title = Get-FpsLocalText -Pair (Get-FpsEntryField -State $row -Name 'title') -Language $Language
-            $steps = Get-FpsLocalText -Pair (Get-FpsEntryField -State $row -Name 'steps') -Language $Language
+            $steps = @(Get-FpsLocalList -Pair (Get-FpsEntryField -State $row -Name 'steps') -Language $Language)
 
             $name = if ($title) { $title } else { $row.RowId }
-            $lines.Add("- $name")
-            if ($steps) {
-                $lines.Add("  $($s.manualSteps) $steps")
+            foreach ($line in @(Format-FpsWrapped -Text $name -Prefix ' - ')) { $lines.Add($line) }
+            if ($steps.Count -eq 0) {
+                foreach ($line in @(Format-FpsWrapped -Text $s.manualNoSteps -Prefix '    ')) { $lines.Add($line) }
             }
-            else {
-                $lines.Add("  $($s.manualNoSteps)")
+            for ($n = 0; $n -lt $steps.Count; $n++) {
+                $number = ($n + 1).ToString($inv)
+                foreach ($line in @(Format-FpsWrapped -Text $steps[$n] -Prefix "    $number. ")) { $lines.Add($line) }
             }
         }
     }
@@ -109,7 +164,7 @@ function Format-FpsSummary {
             }) -join ', '
         $format = if ($unreadable.Count -eq 1) { $s.unreadableOne } else { $s.unreadableMany }
         $lines.Add('')
-        $lines.Add([string]::Format($inv, $format, $unreadable.Count, $names))
+        foreach ($line in @(Format-FpsWrapped -Text ([string]::Format($inv, $format, $unreadable.Count, $names)))) { $lines.Add($line) }
     }
 
     if ($notApplicable.Count -gt 0) {

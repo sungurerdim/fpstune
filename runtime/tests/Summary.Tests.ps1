@@ -19,14 +19,15 @@ BeforeAll {
         Id   = 'power:e'
         Data = [pscustomobject]@{ kind = 'tweak'; title = [pscustomobject]@{ en = 'Turn off the power throttle'; tr = 'G' + [char]0x00FC + [char]0x00E7 + ' k' + [char]0x0131 + 's' + [char]0x0131 + 'tlamas' + [char]0x0131 + 'n' + [char]0x0131 + ' kapat' } }
     }
-    $trSteps = 'BIOS ay' + [char]0x0131 + 'n' + [char]0x0131 + ' a' + [char]0x00E7 + '. Bellek profilini etkinle' + [char]0x015F + 'tir. Kaydet.'
+    # steps is an array per language, as in schema/tweak.schema.json (stepList).
+    $trSteps = @(('BIOS ayar' + [char]0x0131 + 'n' + [char]0x0131 + ' a' + [char]0x00E7 + '.'), ('Bellek profilini etkinle' + [char]0x015F + 'tir.'), 'Kaydet.')
     $script:catalogue = @(
         [pscustomobject]@{
             Id   = 'hardware:xmp'
             Data = [pscustomobject]@{
                 kind  = 'manual'
                 title = [pscustomobject]@{ en = 'Turn on the memory profile'; tr = 'Bellek profilini a' + [char]0x00E7 }
-                steps = [pscustomobject]@{ en = 'Open the BIOS. Enable the memory profile. Save.'; tr = $trSteps }
+                steps = [pscustomobject]@{ en = @('Open the BIOS.', 'Enable the memory profile.', 'Save.'); tr = $trSteps }
             }
         }
     )
@@ -85,6 +86,63 @@ Describe 'Strings files' {
     }
 }
 
+Describe 'Format-FpsWrapped' {
+    It 'breaks on word boundaries and never passes the width' {
+        $text = ('word ' * 40).Trim()
+        $lines = @(Format-FpsWrapped -Text $text -Width 80)
+        $lines.Count | Should -Be 3
+        foreach ($line in $lines) {
+            $line.Length | Should -BeLessOrEqual 80
+            $line | Should -MatchExactly '^word( word)*$'
+        }
+        ($lines -join ' ') | Should -BeExactly $text
+    }
+    It 'puts the prefix on the first line and indents the rest under the text' {
+        $lines = @(Format-FpsWrapped -Text 'aaaa bbbb cccc dddd' -Prefix '  1. ' -Width 14)
+        $lines | Should -Be @('  1. aaaa bbbb', '     cccc dddd')
+    }
+    It 'counts Turkish letters as one column each' {
+        $word = ([string][char]0x015F) * 10
+        $lines = @(Format-FpsWrapped -Text "$word $word $word" -Width 21)
+        $lines | Should -Be @("$word $word", $word)
+    }
+    It 'splits a word that is longer than the width' {
+        $lines = @(Format-FpsWrapped -Text ('x' * 25) -Prefix '- ' -Width 12)
+        $lines | Should -Be @('- xxxxxxxxxx', '  xxxxxxxxxx', '  xxxxx')
+    }
+    It 'returns one line for empty text' {
+        @(Format-FpsWrapped -Text '' -Prefix '- ').Count | Should -Be 1
+    }
+}
+
+Describe 'Line width with the real catalogue' {
+    BeforeAll {
+        . (Join-Path $PSScriptRoot '../Catalogue.ps1')
+        $script:real = @(Get-FpsCatalogue -Root (Join-Path $PSScriptRoot '../../tweaks'))
+        $guid = '{6F9A2C1E-0000-0000-0000-000000000000}'
+        # Every row in every class a tweak can take, so each printed shape is covered.
+        $script:realStates = @(foreach ($entry in $script:real) {
+                if ($entry.Data.kind -ceq 'manual') { New-Row $entry.Id 'manual' $null $entry }
+                else {
+                    foreach ($class in 'will-fix', 'unreadable', 'already-right', 'not-applicable') {
+                        $state = New-Row $entry.Id $class $guid $entry
+                        $state.Label = 'Intel(R) Ethernet Controller (3) I225-V'
+                        $state
+                    }
+                }
+            })
+    }
+    It 'reads the shipped rows' {
+        $script:real.Count | Should -BeGreaterThan 5
+        @($script:realStates | Where-Object { $_.Class -ceq 'manual' }).Count | Should -BeGreaterThan 0
+    }
+    It 'keeps every summary line within 80 columns (<_>)' -ForEach 'en', 'tr' {
+        $lines = @(Format-FpsSummary -Rows $script:realStates -Language $_)
+        $lines.Count | Should -BeGreaterThan 10
+        foreach ($line in $lines) { $line.Length | Should -BeLessOrEqual 80 -Because $line }
+    }
+}
+
 Describe 'Format-FpsSummary totals' {
     It 'counts every class from the rows (en)' {
         $text = Get-Text (Format-FpsSummary -Rows $script:rows -Language en)
@@ -128,20 +186,28 @@ Describe 'Format-FpsSummary totals' {
 }
 
 Describe 'Format-FpsSummary manual rows' {
-    It 'shows the steps in English' {
-        $text = Get-Text (Format-FpsSummary -Rows $script:rows -Language en)
-        $text | Should -MatchExactly 'Open the BIOS\. Enable the memory profile\. Save\.'
-        $text | Should -MatchExactly 'Turn on the memory profile'
+    It 'prints the steps as a numbered list, one step per line (en)' {
+        $lines = @(Format-FpsSummary -Rows $script:rows -Language en)
+        $at = [Array]::IndexOf($lines, '    1. Open the BIOS.')
+        $at | Should -BeGreaterThan 0
+        $lines[$at - 1] | Should -MatchExactly 'Turn on the memory profile'
+        $lines[$at + 1] | Should -BeExactly '    2. Enable the memory profile.'
+        $lines[$at + 2] | Should -BeExactly '    3. Save.'
+    }
+    It 'prints the steps as a numbered list in Turkish' {
+        $lines = @(Format-FpsSummary -Rows $script:rows -Language tr)
+        $lines | Should -Contain ('    2. Bellek profilini etkinle' + [char]0x015F + 'tir.')
+        $lines | Should -Contain '    3. Kaydet.'
+    }
+    It 'still prints steps given as one string' {
+        $row = New-Row 'hardware:xmp' 'manual' $null
+        $row | Add-Member -NotePropertyName Steps -NotePropertyValue ([pscustomobject]@{ en = 'Do the thing.'; tr = 'Yap.' })
+        @(Format-FpsSummary -Rows @($row) -Language en) | Should -Contain '    1. Do the thing.'
     }
     It 'shows the steps in Turkish and not the English text' {
         $text = Get-Text (Format-FpsSummary -Rows $script:rows -Language tr)
         $text | Should -MatchExactly ('Bellek profilini etkinle' + [char]0x015F + 'tir')
         $text | Should -Not -MatchExactly 'Open the BIOS'
-    }
-    It 'takes steps from the row when it carries them' {
-        $row = New-Row 'hardware:xmp' 'manual' $null
-        $row | Add-Member -NotePropertyName Steps -NotePropertyValue ([pscustomobject]@{ en = 'Do the thing.'; tr = 'Yap.' })
-        (Get-Text (Format-FpsSummary -Rows @($row) -Language en)) | Should -MatchExactly 'Do the thing\.'
     }
     It 'names the row id when no steps are known' {
         $text = Get-Text (Format-FpsSummary -Rows @(New-Row 'hardware:xmp' 'manual' $null) -Language en)
@@ -231,7 +297,8 @@ Describe 'Format-FpsSummary copy' {
         @{ Lang = 'en'; Title = 'Turn off the power throttle' }
         @{ Lang = 'tr'; Title = 'G' + [char]0x00FC + [char]0x00E7 + ' k' + [char]0x0131 + 's' + [char]0x0131 + 'tlamas' + [char]0x0131 + 'n' + [char]0x0131 + ' kapat' }
     ) {
-        $text = Get-Text (Format-FpsSummary -Rows $script:rows -Language $Lang)
+        # The list is wrapped, so a title and its id can sit on two lines.
+        $text = (@(Format-FpsSummary -Rows $script:rows -Language $Lang) | ForEach-Object { $_.Trim() }) -join ' '
         $text | Should -MatchExactly ([regex]::Escape("$Title (power:e)"))
         $text | Should -MatchExactly ([regex]::Escape('network:rss@eth2'))
     }

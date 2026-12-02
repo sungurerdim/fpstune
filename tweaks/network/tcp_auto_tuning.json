@@ -1,0 +1,30 @@
+{
+  "kind": "tweak",
+  "title": {
+    "en": "Restore the Windows default for receive window tuning",
+    "tr": "Alma penceresi ayarını Windows varsayılanına döndür"
+  },
+  "why": {
+    "en": "Windows grows the receive window of a download to match the line. Another tool can restrict or turn this off, which caps download speed on a fast connection and gains a game nothing.",
+    "tr": "Windows, bir indirmenin alma penceresini hatta göre büyütür. Başka bir araç bunu kısıtlayabilir ya da kapatabilir; bu, hızlı bir bağlantıda indirme hızını sınırlar ve oyuna hiçbir şey kazandırmaz."
+  },
+  "fixed": {
+    "en": "Windows sizes the receive window by itself again, so downloads can use the full line.",
+    "tr": "Windows alma penceresini yeniden kendisi boyutlandırıyor, böylece indirmeler hattın tamamını kullanabilir."
+  },
+  "risk": "low",
+  "sources": [
+    "https://learn.microsoft.com/en-us/windows-server/networking/technologies/network-subsystem/net-sub-performance-tuning-nics",
+    "https://learn.microsoft.com/en-us/windows-server/administration/windows-commands/netsh-interface"
+  ],
+  "gain": [
+    "network"
+  ],
+  "restart": "none",
+  "guard": true,
+  "detect": "[string](Get-NetTCPSetting -SettingName Internet -ErrorAction Stop).AutoTuningLevelLocal -ceq 'Normal'",
+  "target": {
+    "value": true
+  },
+  "apply": "& \"$env:SystemRoot\\System32\\netsh.exe\" interface tcp set global autotuninglevel=normal | Out-Null; if ($LASTEXITCODE -ne 0) { throw 'netsh could not change the setting.' }"
+}

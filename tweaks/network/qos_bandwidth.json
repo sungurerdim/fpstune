@@ -1,0 +1,31 @@
+{
+  "kind": "tweak",
+  "title": {
+    "en": "Remove the limit on reservable bandwidth",
+    "tr": "Ayrılabilir bant genişliği sınırını kaldır"
+  },
+  "why": {
+    "en": "Windows sets bandwidth aside only while an app such as voice chat asks for it. Another tool can set a policy limit of zero, which frees nothing and takes that reserve away from the apps that use it.",
+    "tr": "Windows, bant genişliğini yalnızca sesli sohbet gibi bir uygulama istediğinde ayırır. Başka bir araç sıfırlık bir ilke sınırı koyabilir; bu hiçbir şey kazandırmaz ve o payı kullanan uygulamalardan alır."
+  },
+  "fixed": {
+    "en": "The policy limit is gone, so Windows manages reserved bandwidth by itself again.",
+    "tr": "İlke sınırı kaldırıldı, bu yüzden Windows ayrılan bant genişliğini yeniden kendisi yönetiyor."
+  },
+  "risk": "low",
+  "sources": [
+    "https://learn.microsoft.com/en-us/windows/client-management/mdm/policy-csp-admx-qos"
+  ],
+  "gain": [
+    "network",
+    "experience"
+  ],
+  "restart": "none",
+  "guard": true,
+  "applicable": "-not [bool](Get-CimInstance -ClassName Win32_ComputerSystem -ErrorAction Stop).PartOfDomain",
+  "detect": "$p = Get-ItemProperty -Path 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\Psched' -ErrorAction SilentlyContinue; $null -eq $p -or $null -eq $p.NonBestEffortLimit",
+  "target": {
+    "value": true
+  },
+  "apply": "Remove-ItemProperty -Path 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\Psched' -Name NonBestEffortLimit -ErrorAction Stop"
+}

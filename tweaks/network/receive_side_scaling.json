@@ -1,0 +1,29 @@
+{
+  "kind": "tweak",
+  "title": {
+    "en": "Turn receive side scaling back on",
+    "tr": "Alma tarafı ölçeklendirmeyi yeniden aç"
+  },
+  "why": {
+    "en": "Windows spreads incoming network traffic over several CPU cores. Another tool can turn this off, which pushes all of it onto one core and can hold back a fast connection.",
+    "tr": "Windows gelen ağ trafiğini birkaç işlemci çekirdeğine dağıtır. Başka bir araç bunu kapatabilir; o zaman tüm trafik tek çekirdeğe yığılır ve hızlı bir bağlantıyı yavaşlatabilir."
+  },
+  "fixed": {
+    "en": "Incoming network traffic is spread over several CPU cores again.",
+    "tr": "Gelen ağ trafiği yeniden birkaç işlemci çekirdeğine dağıtılıyor."
+  },
+  "risk": "low",
+  "sources": [
+    "https://learn.microsoft.com/en-us/powershell/module/nettcpip/set-netoffloadglobalsetting"
+  ],
+  "gain": [
+    "network"
+  ],
+  "restart": "none",
+  "guard": true,
+  "detect": "[string](Get-NetOffloadGlobalSetting -ErrorAction Stop).ReceiveSideScaling -ceq 'Enabled'",
+  "target": {
+    "value": true
+  },
+  "apply": "Set-NetOffloadGlobalSetting -ReceiveSideScaling Enabled -ErrorAction Stop"
+}

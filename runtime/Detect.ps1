@@ -71,7 +71,7 @@ function Get-FpsDataText {
 function New-FpsState {
     # $Raw is @{ Value = <raw target> } once the target was read; the canonical
     # text of the same value is $Target.
-    param($Row, $Instance, $Label, [string]$Class, $Current, $Target, [hashtable]$Raw, $ErrorText, [string]$Language)
+    param($Row, $Instance, $Label, [string]$Class, $Current, $Target, [hashtable]$Raw, $ErrorText, [string]$Language, [string]$Reason)
     $data = $Row.Data
     $rowId = if ($null -ne $Instance) { "$($Row.Id)@$Instance" } else { $Row.Id }
     $restart = 'none'
@@ -89,6 +89,7 @@ function New-FpsState {
         RiskNote    = Get-FpsDataText -Data $data -Name 'riskNote' -Language $Language
         Restart     = $restart
         Error       = $ErrorText
+        Reason      = if ($Reason) { $Reason } else { $null }
         Entry       = $Row
     }
 }
@@ -103,18 +104,27 @@ function Get-FpsRowState {
       not-applicable, so an advisory that is already satisfied is not listed.
     .PARAMETER Language
       en or tr: the language of RiskNote on the state.
+    .PARAMETER OtherUser
+      Another account approved the elevation than the user who started the
+      run (Test-FpsOtherUser). A row marked perUser is then not-applicable
+      with the Reason other-user and none of its commands run: HKCU and the
+      profile here belong to the approving account (C9).
     .OUTPUTS
       RowId, Id, Instance, Label, Class, Current, Target (canonical text),
       TargetValue (the raw target, type kept), Risk, RiskNote, Restart, Error,
-      Entry.
+      Reason (a code, set only for other-user), Entry.
     #>
     [CmdletBinding()]
     param(
         [Parameter(Mandatory)]$Row,
-        [ValidateSet('en', 'tr')][string]$Language = 'en'
+        [ValidateSet('en', 'tr')][string]$Language = 'en',
+        [switch]$OtherUser
     )
 
     $data = $Row.Data
+    if ($OtherUser -and $data.PSObject.Properties['perUser'] -and $data.perUser -eq $true) {
+        return New-FpsState -Row $Row -Class 'not-applicable' -Reason 'other-user' -Language $Language
+    }
     $instances = @($null)
     $labels = @{}
     try {
@@ -199,11 +209,12 @@ function Get-FpsState {
     param(
         [string]$Root,
         [ValidateSet('en', 'tr')][string]$Language = 'en',
-        [switch]$IncludeOptionalCleanup
+        [switch]$IncludeOptionalCleanup,
+        [switch]$OtherUser
     )
     foreach ($row in @(Get-FpsCatalogue -Root $Root)) {
         if (-not $IncludeOptionalCleanup -and $row.Data.kind -ceq 'cleanup' -and -not ($row.Data.PSObject.Properties['default'] -and $row.Data.default -eq $true)) { continue }
-        Get-FpsRowState -Row $row -Language $Language
+        Get-FpsRowState -Row $row -Language $Language -OtherUser:$OtherUser
     }
 }
 

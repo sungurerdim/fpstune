@@ -567,3 +567,46 @@ Describe 'Cleanup rows (kind: cleanup)' {
         @(Get-FpsState -IncludeOptionalCleanup | ForEach-Object { $_.Id }) | Should -Be @('cleanup:in', 'cleanup:out')
     }
 }
+
+Describe 'Per-user rows when another account approved the elevation (U15)' {
+    BeforeAll {
+        function script:New-UserRow([hashtable]$Data) {
+            $base = @{ kind = 'tweak'; title = @{ en = 'Row'; tr = 'Row tr' }; risk = 'safe'; detect = '0'; target = @{ value = 1 } }
+            foreach ($key in $Data.Keys) { $base[$key] = $Data[$key] }
+            [pscustomobject]@{ Id = 'mem:user'; Category = 'mem'; Name = 'user'; Path = $null; Data = ($base | ConvertTo-Json -Depth 6 | ConvertFrom-Json) }
+        }
+    }
+    AfterEach {
+        $script:FpsEmbeddedCatalogue = $null
+        $script:FpsEmbeddedSchemaVersion = $null
+    }
+
+    It 'is not applicable, with the reason other-user, and runs none of its commands' {
+        $s = @(Get-FpsRowState -Row (New-UserRow @{ perUser = $true; applicable = 'throw "must not run"'; detect = 'throw "must not run"' }) -OtherUser)
+        $s.Count | Should -Be 1
+        $s[0].Class | Should -BeExactly 'not-applicable'
+        $s[0].Reason | Should -BeExactly 'other-user'
+    }
+
+    It 'covers a manual per-user row too' {
+        (Get-FpsRowState -Row (New-UserRow @{ kind = 'manual'; perUser = $true }) -OtherUser).Class | Should -BeExactly 'not-applicable'
+    }
+
+    It 'reads a per-user row as usual for the same account' {
+        $s = Get-FpsRowState -Row (New-UserRow @{ perUser = $true })
+        $s.Class | Should -BeExactly 'will-fix'
+        $s.Reason | Should -BeNullOrEmpty
+    }
+
+    It 'reads a row that is not per-user as usual under another account' {
+        (Get-FpsRowState -Row (New-UserRow @{}) -OtherUser).Class | Should -BeExactly 'will-fix'
+        (Get-FpsRowState -Row (New-UserRow @{ perUser = $false }) -OtherUser).Class | Should -BeExactly 'will-fix'
+    }
+
+    It 'Get-FpsState hands -OtherUser to every row' {
+        $script:FpsEmbeddedCatalogue = @(New-UserRow @{ perUser = $true })
+        $script:FpsEmbeddedSchemaVersion = $script:FpsSchemaVersion
+        (Get-FpsState -OtherUser).Class | Should -BeExactly 'not-applicable'
+        (Get-FpsState).Class | Should -BeExactly 'will-fix'
+    }
+}

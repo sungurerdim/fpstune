@@ -1,0 +1,36 @@
+{
+  "kind": "tweak",
+  "title": {
+    "en": "Turn off interrupt moderation",
+    "tr": "Kesme denetlemesini kapat"
+  },
+  "why": {
+    "en": "The adapter collects several packets before it interrupts the CPU, which saves CPU time but makes each packet wait; without it every packet is handled as soon as it arrives.",
+    "tr": "Bağdaştırıcı işlemciyi uyarmadan önce birkaç paket biriktirir; bu işlemci zamanından kazandırır ama her paketi bekletir, kapatıldığında ise her paket gelir gelmez işlenir."
+  },
+  "fixed": {
+    "en": "This adapter now hands over each packet as soon as it arrives.",
+    "tr": "Bu bağdaştırıcı artık her paketi gelir gelmez teslim ediyor."
+  },
+  "risk": "advanced",
+  "riskNote": {
+    "en": "The CPU is interrupted for every packet, so a large download during a match can take CPU time from the game. The adapter restarts briefly when the value changes.",
+    "tr": "İşlemci her paket için kesintiye uğrar, bu yüzden maç sırasındaki büyük bir indirme oyundan işlemci zamanı alabilir. Değer değişirken bağdaştırıcı kısa süre yeniden başlar."
+  },
+  "sources": [
+    "https://learn.microsoft.com/en-us/windows-server/networking/technologies/network-subsystem/net-sub-performance-tuning-nics",
+    "https://learn.microsoft.com/en-us/windows-hardware/drivers/network/enumeration-keywords"
+  ],
+  "gain": [
+    "latency",
+    "network"
+  ],
+  "restart": "none",
+  "instances": "foreach ($a in @(Get-NetAdapter -Physical -ErrorAction Stop)) { $p = @(Get-NetAdapterAdvancedProperty -Name $a.Name -ErrorAction SilentlyContinue | Where-Object { @('*InterruptModeration', 'InterruptModeration') -contains [string]$_.RegistryKeyword }); $p = $p[0]; $v = @($p.ValidRegistryValues | ForEach-Object { $n = 0; if ([int]::TryParse([string]$_, [ref]$n)) { $n } }); if ($null -ne $p -and $v -contains 0) { [pscustomobject]@{ id = $a.PnPDeviceID; label = $a.Name } } }",
+  "detect": "$a = Get-NetAdapter -Physical -ErrorAction Stop | Where-Object { $_.PnPDeviceID -ceq $Instance }; $p = @(Get-NetAdapterAdvancedProperty -Name $a.Name -ErrorAction SilentlyContinue | Where-Object { @('*InterruptModeration', 'InterruptModeration') -contains [string]$_.RegistryKeyword }); $p = $p[0]; [int]@($p.RegistryValue)[0]",
+  "target": {
+    "value": 0
+  },
+  "apply": "$a = Get-NetAdapter -Physical -ErrorAction Stop | Where-Object { $_.PnPDeviceID -ceq $Instance }; $p = @(Get-NetAdapterAdvancedProperty -Name $a.Name -ErrorAction SilentlyContinue | Where-Object { @('*InterruptModeration', 'InterruptModeration') -contains [string]$_.RegistryKeyword }); $p = $p[0]; Set-NetAdapterAdvancedProperty -InputObject $p -RegistryValue ([string]$Target) -ErrorAction Stop",
+  "revert": "$a = Get-NetAdapter -Physical -ErrorAction Stop | Where-Object { $_.PnPDeviceID -ceq $Instance }; $p = @(Get-NetAdapterAdvancedProperty -Name $a.Name -ErrorAction SilentlyContinue | Where-Object { @('*InterruptModeration', 'InterruptModeration') -contains [string]$_.RegistryKeyword }); $p = $p[0]; Reset-NetAdapterAdvancedProperty -InputObject $p -ErrorAction Stop"
+}

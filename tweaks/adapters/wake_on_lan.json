@@ -1,0 +1,35 @@
+{
+  "kind": "tweak",
+  "title": {
+    "en": "Stop the network adapter waking the PC",
+    "tr": "Ağ bağdaştırıcısının bilgisayarı uyandırmasını durdur"
+  },
+  "why": {
+    "en": "The adapter stays partly powered while the PC sleeps and wakes it when certain network packets arrive, which can wake the PC when nobody asked for it.",
+    "tr": "Bağdaştırıcı bilgisayar uykudayken kısmen açık kalır ve belirli ağ paketleri geldiğinde bilgisayarı uyandırır; bu, kimse istemeden bilgisayarın uyanmasına yol açabilir."
+  },
+  "fixed": {
+    "en": "This adapter no longer wakes the PC from sleep.",
+    "tr": "Bu bağdaştırıcı artık bilgisayarı uykudan uyandırmıyor."
+  },
+  "risk": "advanced",
+  "riskNote": {
+    "en": "The PC can no longer be woken over the network, so leave this alone if you use Wake on LAN or remote power-on.",
+    "tr": "Bilgisayar artık ağ üzerinden uyandırılamaz; ağ üzerinden uyandırma ya da uzaktan açma kullanıyorsanız buna dokunmayın."
+  },
+  "sources": [
+    "https://learn.microsoft.com/en-us/windows-hardware/drivers/network/standardized-inf-keywords-for-power-management",
+    "https://learn.microsoft.com/en-us/powershell/module/netadapter/set-netadapterpowermanagement"
+  ],
+  "gain": [
+    "experience"
+  ],
+  "restart": "none",
+  "instances": "foreach ($a in @(Get-NetAdapter -Physical -ErrorAction Stop)) { $p = @(Get-NetAdapterAdvancedProperty -Name $a.Name -ErrorAction SilentlyContinue | Where-Object { @('*WakeOnMagicPacket', '*WakeOnPattern') -contains [string]$_.RegistryKeyword }); if ($p.Count -gt 0) { [pscustomobject]@{ id = $a.PnPDeviceID; label = $a.Name } } }",
+  "detect": "$a = Get-NetAdapter -Physical -ErrorAction Stop | Where-Object { $_.PnPDeviceID -ceq $Instance }; $p = @(Get-NetAdapterAdvancedProperty -Name $a.Name -ErrorAction SilentlyContinue | Where-Object { @('*WakeOnMagicPacket', '*WakeOnPattern') -contains [string]$_.RegistryKeyword }); $on = @($p | Where-Object { [string]@($_.RegistryValue)[0] -ne '0' }); $on.Count",
+  "target": {
+    "value": 0
+  },
+  "apply": "$a = Get-NetAdapter -Physical -ErrorAction Stop | Where-Object { $_.PnPDeviceID -ceq $Instance }; $p = @(Get-NetAdapterAdvancedProperty -Name $a.Name -ErrorAction SilentlyContinue | Where-Object { @('*WakeOnMagicPacket', '*WakeOnPattern') -contains [string]$_.RegistryKeyword }); $on = @($p | Where-Object { [string]@($_.RegistryValue)[0] -ne '0' }); foreach ($x in $on) { Set-NetAdapterAdvancedProperty -InputObject $x -RegistryValue '0' -ErrorAction Stop }",
+  "revert": "$a = Get-NetAdapter -Physical -ErrorAction Stop | Where-Object { $_.PnPDeviceID -ceq $Instance }; $p = @(Get-NetAdapterAdvancedProperty -Name $a.Name -ErrorAction SilentlyContinue | Where-Object { @('*WakeOnMagicPacket', '*WakeOnPattern') -contains [string]$_.RegistryKeyword }); foreach ($x in $p) { Reset-NetAdapterAdvancedProperty -InputObject $x -ErrorAction Stop }"
+}

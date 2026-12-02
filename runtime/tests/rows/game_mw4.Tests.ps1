@@ -47,7 +47,17 @@ BeforeAll {
         'RecommendedSet@0;127;7764 = true',
         'ScreenSpaceShadowQuality@0;128;7764 = Low // one of Off, Low, High',
         'ShaderQuality@0;129;7764 = Medium // one of Default, Medium, Low',
-        'ShadowFilteringQuality@0;130;7764 = Medium // one of Low, Medium, High'
+        'ShadowFilteringQuality@0;130;7764 = Medium // one of Low, Medium, High',
+        'SSRQuality@0;133;7764 = Off // one of Off, Low, Medium, High',
+        'SSRQuality@1;134;7764 = Off // one of Off, Low, Medium, High',
+        'Tessellation@0;135;7764 = 0_Off // one of 0_Off, 1_Near, 2_All',
+        'EnableVelocityBasedBlur@0;136;7764 = true',
+        'VolumetricQuality@0;137;7764 = QUALITY_MEDIUM // one of QUALITY_LOW, QUALITY_MEDIUM, QUALITY_HIGH',
+        'VolumetricQuality@1;138;7764 = QUALITY_MEDIUM // one of QUALITY_LOW, QUALITY_MEDIUM, QUALITY_HIGH',
+        'VSyncInMenu@0;139;7764 = 100% // one of disabled, 100%, 50%, 33%, 25%',
+        'WaterCausticsMode@0;140;7764 = Off // one of Off, Low Quality, High Quality',
+        'WaterWaveWetness@0;141;7764 = false',
+        'WeaponCycleDelay@0;142;7764 = 0 // 0 to 5000'
     )
     $script:mw4Profile = @(
         'ADSTimingSensitivity@1;102;35888 = interpolated // one of immediately, interpolated, delayed',
@@ -57,7 +67,8 @@ BeforeAll {
         'MouseSmoothing@1;124;35888 = false',
         'MusicVolume@0;125;35888 = 1.000000 // 0.000000 to 1.000000',
         'Sprint Assist Delay KBM@1;131;35888 = 0 // 0 to 12750',
-        'Sprint Assist Delay Gamepad@1;132;35888 = 0 // 0 to 12750'
+        'Sprint Assist Delay Gamepad@1;132;35888 = 0 // 0 to 12750',
+        'WeaponCycleDelay@0;142;35888 = 0 // 0 to 5000'
     )
 
     function Get-Mw4Path([string]$Kind, [int]$Account = 1) {
@@ -157,7 +168,15 @@ Describe 'game_mw4 rows' {
         @{ Row = 'shader_quality'; Files = 'g'; Keys = @('ShaderQuality@0'); Guard = $false; Start = 'Medium'; Target = 'Low'; Stock = 'Medium' },
         @{ Row = 'shadow_filtering'; Files = 'g'; Keys = @('ShadowFilteringQuality@0'); Guard = $false; Start = 'Medium'; Target = 'Low'; Stock = 'Medium' },
         @{ Row = 'sprint_assist_delay'; Files = 'p'; Keys = @('Sprint Assist Delay KBM@1'); Guard = $true; Start = '250'; Target = '0'; Stock = '0' },
-        @{ Row = 'sprint_assist_delay_gamepad'; Files = 'p'; Keys = @('Sprint Assist Delay Gamepad@1'); Guard = $true; Start = '250'; Target = '0'; Stock = '0' }
+        @{ Row = 'sprint_assist_delay_gamepad'; Files = 'p'; Keys = @('Sprint Assist Delay Gamepad@1'); Guard = $true; Start = '250'; Target = '0'; Stock = '0' },
+        @{ Row = 'ssr'; Files = 'g'; Keys = @('SSRQuality@0', 'SSRQuality@1'); Guard = $true; Start = 'High'; Target = 'Off'; Stock = 'Off' },
+        @{ Row = 'tessellation'; Files = 'g'; Keys = @('Tessellation@0'); Guard = $true; Start = '2_All'; Target = '0_Off'; Stock = '0_Off' },
+        @{ Row = 'velocity_blur'; Files = 'g'; Keys = @('EnableVelocityBasedBlur@0'); Guard = $false; Start = 'true'; Target = 'false'; Stock = 'true' },
+        @{ Row = 'volumetric_quality'; Files = 'g'; Keys = @('VolumetricQuality@0', 'VolumetricQuality@1'); Guard = $false; Start = 'QUALITY_MEDIUM'; Target = 'QUALITY_LOW'; Stock = 'QUALITY_MEDIUM' },
+        @{ Row = 'vsync_menu'; Files = 'g'; Keys = @('VSyncInMenu@0'); Guard = $true; Start = 'disabled'; Target = '100%'; Stock = '100%' },
+        @{ Row = 'water_caustics'; Files = 'g'; Keys = @('WaterCausticsMode@0'); Guard = $true; Start = 'High Quality'; Target = 'Off'; Stock = 'Off' },
+        @{ Row = 'water_wave_wetness'; Files = 'g'; Keys = @('WaterWaveWetness@0'); Guard = $true; Start = 'true'; Target = 'false'; Stock = 'false' },
+        @{ Row = 'weapon_cycle_delay'; Files = 'b'; Keys = @('WeaponCycleDelay@0'); Guard = $true; Start = '150'; Target = '0'; Stock = '0' }
         )
     }
 
@@ -266,5 +285,22 @@ Describe 'game_mw4: what every row shares' {
     It 'eco_low_battery: is not applicable on a PC without a battery' {
         $pc = New-Mw4Pc -Set @{ 'UserEcoLowBatteryModeUI@0' = 'true' } -NoBattery
         (Test-FpsRow 'game_mw4:eco_low_battery' $pc).Before | Should -Be 'not-applicable'
+    }
+
+    It 'ssr: one scope off the target is enough to fix both' {
+        $pc = New-Mw4Pc -Set @{ 'SSRQuality@1' = 'Low' }
+        $r = Test-FpsRow 'game_mw4:ssr' $pc
+        $r.Before | Should -Be 'will-fix' -Because $r.Error
+        $r.Current | Should -Be 'mixed'
+        Get-Mw4Values 'g' @('SSRQuality@0', 'SSRQuality@1') | Should -Be @('Off')
+    }
+
+    It 'volumetric_quality: a file without the second scope gets no new line' {
+        $pc = New-Mw4Pc -Drop @('VolumetricQuality@1')
+        $r = Test-FpsRow 'game_mw4:volumetric_quality' $pc
+        $r.Before | Should -Be 'will-fix' -Because $r.Error
+        $r.Writes.Count | Should -Be 1
+        $r.After | Should -Be 'already-right'
+        Get-Mw4Line 'g' 'VolumetricQuality@1' | Should -BeNullOrEmpty
     }
 }

@@ -1,0 +1,31 @@
+{
+  "kind": "tweak",
+  "title": {
+    "en": "Restore the Windows default NVMe wake-up tolerance",
+    "tr": "NVMe uyanma toleransını Windows varsayılanına döndür"
+  },
+  "why": {
+    "en": "Another tool can change how slow a wake-up Windows accepts from a resting NVMe drive, so the drive either sleeps too deeply for a game or never rests and stays hot.",
+    "tr": "Başka bir araç Windows'un dinlenen NVMe sürücüden kabul ettiği uyanma süresini değiştirebilir; sürücü ya oyun için fazla derin uyur ya da hiç dinlenmez ve sıcak kalır."
+  },
+  "fixed": {
+    "en": "The NVMe wake-up tolerance is back to the Windows default.",
+    "tr": "NVMe uyanma toleransı Windows varsayılanına döndü."
+  },
+  "risk": "low",
+  "sources": [
+    "https://learn.microsoft.com/en-us/windows-hardware/design/component-guidelines/power-management-for-storage-hardware-devices-nvme"
+  ],
+  "gain": [
+    "thermal",
+    "latency"
+  ],
+  "restart": "none",
+  "guard": true,
+  "applicable": "$s = (Get-ItemProperty -Path 'HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Power\\User\\PowerSchemes' -Name ActivePowerScheme -ErrorAction Stop).ActivePowerScheme; $d = Get-ItemProperty -Path ('HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Power\\PowerSettings\\0012ee47-9041-4b5d-9b77-535fba8b1442\\fc95af4d-40e7-4b6d-835a-56d131dbc80e\\DefaultPowerSchemeValues\\' + $s) -Name ACSettingIndex -ErrorAction SilentlyContinue; [bool]($null -ne $d)",
+  "detect": "$s = (Get-ItemProperty -Path 'HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Power\\User\\PowerSchemes' -Name ActivePowerScheme -ErrorAction Stop).ActivePowerScheme; $d = Get-ItemProperty -Path ('HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Power\\PowerSettings\\0012ee47-9041-4b5d-9b77-535fba8b1442\\fc95af4d-40e7-4b6d-835a-56d131dbc80e\\DefaultPowerSchemeValues\\' + $s) -Name ACSettingIndex -ErrorAction SilentlyContinue; $u = Get-ItemProperty -Path ('HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Power\\User\\PowerSchemes\\' + $s + '\\0012ee47-9041-4b5d-9b77-535fba8b1442\\fc95af4d-40e7-4b6d-835a-56d131dbc80e') -Name ACSettingIndex -ErrorAction SilentlyContinue; $c = if ($null -ne $u) { [int]$u.ACSettingIndex } elseif ($null -ne $d) { [int]$d.ACSettingIndex } else { -1 }; $c",
+  "target": {
+    "command": "$s = (Get-ItemProperty -Path 'HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Power\\User\\PowerSchemes' -Name ActivePowerScheme -ErrorAction Stop).ActivePowerScheme; [int](Get-ItemProperty -Path ('HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Power\\PowerSettings\\0012ee47-9041-4b5d-9b77-535fba8b1442\\fc95af4d-40e7-4b6d-835a-56d131dbc80e\\DefaultPowerSchemeValues\\' + $s) -Name ACSettingIndex -ErrorAction Stop).ACSettingIndex"
+  },
+  "apply": "$s = (Get-ItemProperty -Path 'HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Power\\User\\PowerSchemes' -Name ActivePowerScheme -ErrorAction Stop).ActivePowerScheme; $exe = \"$env:SystemRoot\\System32\\powercfg.exe\"; & $exe /setacvalueindex $s 0012ee47-9041-4b5d-9b77-535fba8b1442 fc95af4d-40e7-4b6d-835a-56d131dbc80e $Target | Out-Null; if ($LASTEXITCODE -ne 0) { throw 'powercfg could not set the value.' }; & $exe /setactive $s | Out-Null; if ($LASTEXITCODE -ne 0) { throw 'powercfg could not re-activate the plan.' }"
+}

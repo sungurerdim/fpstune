@@ -134,6 +134,13 @@ Describe 'power:<Name> (plan guard)' -ForEach @(
     @{ Name = 'cpu_throttle_states'; Sub = 'cpu'; Setting = '3b04d4fd-1cc7-4f23-ab1c-d1337819c4bb'; Wrong = 0; Default = 2; Auto = $null }
     @{ Name = 'cpu_duty_cycling'; Sub = 'cpu'; Setting = '4e4450b3-6179-4e91-b8f1-5bb9938f81a1'; Wrong = 1; Default = 0; Auto = $null }
     @{ Name = 'thermal_cooling'; Sub = 'cpu'; Setting = '94d3a615-a899-4ac5-ae2b-e4d8f634367f'; Wrong = 0; Default = 1; Auto = $null }
+    @{ Name = 'hetero_policy'; Sub = 'cpu'; Setting = '7f2f5cfa-f10c-4823-b5e1-e93ae85f46b5'; Wrong = 0; Default = 4; Auto = $null }
+    @{ Name = 'scheduling_policy'; Sub = 'cpu'; Setting = '93b8b6dc-0698-4d1c-9ee4-0644e900c85d'; Wrong = 1; Default = 5; Auto = $null }
+    @{ Name = 'short_scheduling_policy'; Sub = 'cpu'; Setting = 'bae08b81-2d5e-4688-ad6a-13243356654b'; Wrong = 3; Default = 5; Auto = $null }
+    @{ Name = 'nvme_idle_timeout'; Sub = 'disk'; Setting = 'd639518a-e56d-4345-8af2-b9f32fb26109'; Wrong = 0; Default = 200; Auto = $null }
+    @{ Name = 'nvme_latency_tolerance'; Sub = 'disk'; Setting = 'fc95af4d-40e7-4b6d-835a-56d131dbc80e'; Wrong = 0; Default = 15; Auto = $null }
+    @{ Name = 'idle_demote_threshold'; Sub = 'cpu'; Setting = '4b92d758-5a24-4851-a470-815d78aee119'; Wrong = 100; Default = 40; Auto = $null }
+    @{ Name = 'idle_promote_threshold'; Sub = 'cpu'; Setting = '7b224883-b3cc-4d79-819f-8374152cbe7c'; Wrong = 100; Default = 60; Auto = $null }
 ) {
     BeforeAll { $subGuid = if ($Sub -ceq 'disk') { $script:disk } else { $script:sub } }
 

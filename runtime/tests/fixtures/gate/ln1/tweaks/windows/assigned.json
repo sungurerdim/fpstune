@@ -8,6 +8,6 @@
   "gain": ["network"],
   "detect": "$state = netsh interface teredo show state; [string]$state.Count",
   "target": { "value": "1" },
-  "apply": "netsh interface teredo set state type=disabled",
-  "revert": "netsh interface teredo set state type=default"
+  "apply": "& \"$env:SystemRoot\\System32\\netsh.exe\" interface teredo set state type=disabled",
+  "revert": "& \"$env:SystemRoot\\System32\\netsh.exe\" interface teredo set state type=default"
 }

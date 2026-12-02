@@ -377,9 +377,9 @@ Describe 'C8 one registry write per tweak unless it names a compound' {
     }
 
     It 'reports apply = <Apply>' -ForEach @(
-        @{ Apply = 'reg add HKCU\Software\FpsTuneFixture /v A /t REG_DWORD /d 1 /f; reg add HKCU\Software\FpsTuneFixture /v B /t REG_DWORD /d 1 /f' }
+        @{ Apply = '& "$env:SystemRoot\System32\reg.exe" add HKCU\Software\FpsTuneFixture /v A /t REG_DWORD /d 1 /f; & "$env:SystemRoot\System32\reg.exe" add HKCU\Software\FpsTuneFixture /v B /t REG_DWORD /d 1 /f' }
         @{ Apply = 'Set-ItemProperty -Path ''HKCU:\Software\FpsTuneFixture'' -Name A -Value $Target; Set-ItemProperty -Path ''HKCU:\Software\FpsTuneFixture'' -Name B -Value $Target' }
-        @{ Apply = 'Set-ItemProperty -Path ''HKCU:\Software\FpsTuneFixture'' -Name A -Value $Target; reg add HKCU\Software\FpsTuneFixture /v B /t REG_DWORD /d 1 /f' }
+        @{ Apply = 'Set-ItemProperty -Path ''HKCU:\Software\FpsTuneFixture'' -Name A -Value $Target; $reg = "$env:SystemRoot\System32\reg.exe"; & $reg add HKCU\Software\FpsTuneFixture /v B /t REG_DWORD /d 1 /f' }
     ) {
         $root = New-GateRoot -Overlay 'c8'
         Edit-GateJson $root 'tweaks/windows/two_writes.json' { param($d) Set-Field $d 'apply' $Apply }
@@ -634,7 +634,7 @@ Describe 'LN5 a read field runs only commands named in its text' {
     It 'allows <Field> = <Command>' -ForEach @(
         @{ Field = 'detect'; Command = '[string](& { (Get-ItemProperty -Path ''HKCU:\Software\FpsTuneFixture'' -Name Value -ErrorAction Stop).Value })' }
         @{ Field = 'detect'; Command = '[string](& ''Get-ItemProperty'' -Path ''HKCU:\Software\FpsTuneFixture'' -Name Value -ErrorAction Stop).Value' }
-        @{ Field = 'apply'; Command = '$tool = Join-Path $env:SystemRoot ''System32\powercfg.exe''; & $tool /setactive $Target' }
+        @{ Field = 'apply'; Command = '$tool = "$env:SystemRoot\System32\powercfg.exe"; & $tool /setactive $Target' }
     ) {
         $root = New-GateRoot -Overlay 'ln5'
         Edit-GateJson $root 'tweaks/windows/dynamic.json' {
@@ -982,6 +982,225 @@ Describe 'CP16 every category has a display name in en and tr' {
     It 'holds on the shipped tables' {
         $result = Invoke-Gate -Root $script:repoRoot
         @($result.Findings | Where-Object { $_.Rule -eq 'CP16' -or $_.Rule -eq 'CP15' }).Count | Should -Be 0 -Because $result.Text
+    }
+}
+
+Describe 'AT1 no compiled or imported native code' {
+    BeforeAll {
+        $script:at1Row = 'tweaks/windows/type_definition.json'
+        # Spelled in parts so this file never holds the words the rule looks for.
+        $script:w = @{ Import = 'Dll' + 'Import'; Pinvoke = 'DefinePInvoke' + 'Method'; Calli = 'Emit' + 'Calli'; Dynamic = 'Dynamic' + 'Method' }
+    }
+
+    It 'reports the committed fixture (Add-Type -TypeDefinition in apply)' {
+        Assert-Finding (Invoke-Gate -Root (New-GateRoot -Overlay 'at1')) 'AT1' 'type_definition.json'
+    }
+
+    It 'reports <Field> = <Command>' -ForEach @(
+        @{ Field = 'apply'; Command = 'Add-Type -MemberDefinition $d -Name N -Namespace W' }
+        @{ Field = 'apply'; Command = 'Add-Type $source' }
+        @{ Field = 'apply'; Command = 'Add-Type -Path $file' }
+        @{ Field = 'revert'; Command = 'add-type -typedef $source' }
+        @{ Field = 'detect'; Command = "[string]('[' + 'IMPORT' + ']').Length" }
+        @{ Field = 'apply'; Command = '$m = $type.PINVOKE($name)' }
+        @{ Field = 'apply'; Command = '$il.CALLI($a)' }
+        @{ Field = 'apply'; Command = '$m = New-Object Reflection.Emit.DYNAMIC($n)' }
+    ) {
+        $text = $Command.Replace('IMPORT', $script:w.Import).Replace('PINVOKE', $script:w.Pinvoke).Replace('CALLI', $script:w.Calli).Replace('DYNAMIC', $script:w.Dynamic)
+        $root = New-GateRoot -Overlay 'at1'
+        Edit-GateJson $root $script:at1Row { param($d) Set-Field $d 'apply' 'Set-ItemProperty -Path ''HKLM:\SOFTWARE\FpsTuneFixture'' -Name Value -Value 1'; Set-Field $d $Field $text }
+        Assert-Finding (Invoke-Gate -Root $root) 'AT1' 'type_definition.json'
+    }
+
+    It 'allows loading an assembly that ships with Windows by name' {
+        $root = New-GateRoot -Overlay 'at1'
+        Edit-GateJson $root $script:at1Row { param($d) Set-Field $d 'apply' 'Add-Type -AssemblyName System.Windows.Forms; Set-ItemProperty -Path ''HKLM:\SOFTWARE\FpsTuneFixture'' -Name Value -Value 1' }
+        Assert-Clean (Invoke-Gate -Root $root)
+    }
+
+    It 'reports runtime/<File> holding <Word>' -ForEach @(
+        @{ File = 'Helper.ps1'; Word = 'Import' }
+        @{ File = 'Helper.ps1'; Word = 'Pinvoke' }
+        @{ File = 'Helper.ps1'; Word = 'Calli' }
+        @{ File = 'tools/helper.ps1'; Word = 'Dynamic' }
+        @{ File = 'Native.ps1'; Word = 'Import' }
+    ) {
+        $root = New-GateRoot -Files @{ "runtime/$File" = "function Get-Fixture { 'x' }`n# $($script:w[$Word])`n" }
+        Assert-Finding (Invoke-Gate -Root $root) 'AT1' (Split-Path -Leaf $File)
+    }
+
+    It 'reports Add-Type with a type definition in a runtime file' {
+        $root = New-GateRoot -Files @{ 'runtime/Helper.ps1' = "function Get-Fixture { Add-Type -TypeDefinition 'class X { }' }`n" }
+        Assert-Finding (Invoke-Gate -Root $root) 'AT1' 'Helper.ps1'
+    }
+
+    It 'allows the in-memory call words in runtime/Native.ps1 only' {
+        $root = New-GateRoot -Files @{ 'runtime/Native.ps1' = "function Get-Fixture { 'x' }`n# $($script:w.Calli) $($script:w.Dynamic)`n" }
+        Assert-Clean (Invoke-Gate -Root $root)
+    }
+
+    It 'does not read the test folder' {
+        $root = New-GateRoot -Files @{ 'runtime/tests/Some.Tests.ps1' = "# $($script:w.Import)`n" }
+        Assert-Clean (Invoke-Gate -Root $root)
+    }
+}
+
+Describe 'NX1 a native tool is called by its full System32 path' {
+    BeforeAll {
+        $script:nx1Row = 'tweaks/windows/bare_exe.json'
+        $script:nx1Write = 'Set-ItemProperty -Path ''HKLM:\SOFTWARE\FpsTuneFixture'' -Name Value -Value 1'
+    }
+
+    It 'reports the committed fixture (powercfg.exe in apply)' {
+        Assert-Finding (Invoke-Gate -Root (New-GateRoot -Overlay 'nx1')) 'NX1' 'bare_exe.json'
+    }
+
+    It 'reports <Field> = <Command>' -ForEach @(
+        @{ Field = 'apply'; Command = 'powercfg /hibernate off' }
+        @{ Field = 'apply'; Command = '& powercfg.exe /hibernate off' }
+        @{ Field = 'apply'; Command = '& "powercfg.exe" /hibernate off' }
+        @{ Field = 'apply'; Command = '& "$env:windir\system32\powercfg.exe" /hibernate off' }
+        @{ Field = 'apply'; Command = '& "$env:SystemRoot\System32\..\powercfg.exe" /hibernate off' }
+        @{ Field = 'apply'; Command = '& ''C:\Windows\System32\powercfg.exe'' /hibernate off' }
+        @{ Field = 'apply'; Command = '$x = ''powercfg.exe''; & $x /hibernate off' }
+        @{ Field = 'apply'; Command = '& $Target /hibernate off' }
+        @{ Field = 'apply'; Command = 'Start-Process powercfg.exe -ArgumentList ''/hibernate off'' -Wait' }
+        @{ Field = 'apply'; Command = 'Start-Process -FilePath $Target -Wait' }
+        @{ Field = 'apply'; Command = '$t = Get-Command docker -ErrorAction Stop; & $t.Source system prune -f' }
+        @{ Field = 'revert'; Command = 'bcdedit /deletevalue numproc' }
+    ) {
+        $root = New-GateRoot -Overlay 'nx1'
+        Edit-GateJson $root $script:nx1Row { param($d) Set-Field $d 'apply' $script:nx1Write; Set-Field $d $Field $Command }
+        Assert-Finding (Invoke-Gate -Root $root) 'NX1' 'bare_exe.json'
+    }
+
+    It 'allows apply = <Command>' -ForEach @(
+        @{ Command = '& "$env:SystemRoot\System32\powercfg.exe" /hibernate off' }
+        @{ Command = '$exe = "$env:SystemRoot\System32\powercfg.exe"; & $exe /hibernate off; if ($LASTEXITCODE -ne 0) { throw ''failed'' }' }
+        @{ Command = 'Start-Process -FilePath "$env:SystemRoot\System32\powercfg.exe" -ArgumentList ''/hibernate off'' -Wait' }
+        @{ Command = '& { Set-ItemProperty -Path ''HKLM:\SOFTWARE\FpsTuneFixture'' -Name Value -Value 1 }' }
+    ) {
+        $root = New-GateRoot -Overlay 'nx1'
+        Edit-GateJson $root $script:nx1Row { param($d) Set-Field $d 'apply' $Command }
+        Assert-Clean (Invoke-Gate -Root $root)
+    }
+
+    Context 'a cleanup row may call a tool it found with Get-Command' {
+        BeforeAll {
+            function script:Invoke-ToolCleanupGate([string]$Applicable, [string]$Apply) {
+                $row = [ordered]@{
+                    kind = 'cleanup'; title = @{ en = 'Remove unused container data'; tr = 'Kullanilmayan kapsayici verisini kaldir' }
+                    why = @{ en = 'Fixture for a tool cleanup.'; tr = 'Arac temizligi icin fikstur.' }
+                    risk = 'safe'; sources = @('https://docs.docker.com/reference/cli/docker/system/prune/'); gain = @('disk')
+                    default = $false; group = 'containers'; detect = '-1'; apply = $Apply
+                }
+                if ($Applicable) { $row['applicable'] = $Applicable }
+                Invoke-Gate -Root (New-GateRoot -Files @{ 'tweaks/cleanup/tool.json' = ($row | ConvertTo-Json -Depth 5) })
+            }
+        }
+
+        It 'allows it when applicable looks the tool up too' {
+            Assert-Clean (Invoke-ToolCleanupGate '[bool](Get-Command docker -ErrorAction SilentlyContinue)' '$t = Get-Command docker -ErrorAction Stop; & $t.Source system prune -f')
+        }
+
+        It 'reports it when the row has no applicable that looks the tool up' {
+            Assert-Finding (Invoke-ToolCleanupGate '' '$t = Get-Command docker -ErrorAction Stop; & $t.Source system prune -f') 'NX1' 'tool.json'
+            Assert-Finding (Invoke-ToolCleanupGate '$true' '$t = Get-Command docker -ErrorAction Stop; & $t.Source system prune -f') 'NX1' 'tool.json'
+        }
+
+        It 'still reports a bare tool name' {
+            Assert-Finding (Invoke-ToolCleanupGate '[bool](Get-Command docker -ErrorAction SilentlyContinue)' 'docker system prune -f') 'NX1' 'tool.json'
+        }
+    }
+}
+
+Describe 'PU1 a row on the user''s own state is marked perUser' {
+    BeforeAll { $script:pu1Row = 'tweaks/windows/unmarked_user.json' }
+
+    It 'reports the committed fixture (HKCU in detect)' {
+        Assert-Finding (Invoke-Gate -Root (New-GateRoot -Overlay 'pu1')) 'PU1' 'unmarked_user.json'
+    }
+
+    It 'reports <Field> = <Command>' -ForEach @(
+        @{ Field = 'apply'; Command = 'Set-ItemProperty -Path ''hkcu:\Software\FpsTuneFixture'' -Name Value -Value 1' }
+        @{ Field = 'revert'; Command = 'Remove-ItemProperty -Path ''Registry::HKEY_CURRENT_USER\Software\FpsTuneFixture'' -Name Value' }
+        @{ Field = 'detect'; Command = '[string](Test-Path -LiteralPath (Join-Path $env:LOCALAPPDATA ''FpsTuneFixture''))' }
+        @{ Field = 'detect'; Command = '[string](Test-Path -LiteralPath (Join-Path $env:APPDATA ''FpsTuneFixture''))' }
+        @{ Field = 'detect'; Command = '[string](Test-Path -LiteralPath "$env:USERPROFILE\FpsTuneFixture")' }
+        @{ Field = 'detect'; Command = '[string](Test-Path -LiteralPath "$HOME\FpsTuneFixture")' }
+        @{ Field = 'detect'; Command = '[string](Test-Path -LiteralPath (Join-Path $env:TEMP ''FpsTuneFixture''))' }
+        @{ Field = 'detect'; Command = '[string](Test-Path -LiteralPath ([Environment]::GetFolderPath(''MyDocuments'')))' }
+    ) {
+        $root = New-GateRoot -Overlay 'pu1'
+        Edit-GateJson $root $script:pu1Row {
+            param($d)
+            Set-Field $d 'detect' '[string](Get-ItemProperty -Path ''HKLM:\SOFTWARE\FpsTuneFixture'' -Name Value -ErrorAction Stop).Value'
+            Set-Field $d $Field $Command
+        }
+        Assert-Finding (Invoke-Gate -Root $root) 'PU1' 'unmarked_user.json'
+    }
+
+    It 'reports perUser: false on such a row' {
+        $root = New-GateRoot -Overlay 'pu1'
+        Edit-GateJson $root $script:pu1Row { param($d) Set-Field $d 'perUser' $false }
+        Assert-Finding (Invoke-Gate -Root $root) 'PU1' 'unmarked_user.json'
+    }
+
+    It 'is clean once the row says perUser: true' {
+        $root = New-GateRoot -Overlay 'pu1'
+        Edit-GateJson $root $script:pu1Row { param($d) Set-Field $d 'perUser' $true }
+        Assert-Clean (Invoke-Gate -Root $root)
+    }
+
+    It 'leaves applicable alone: looking for an installed app is not the user''s setting' {
+        $root = New-GateRoot -Overlay 'pu1'
+        Edit-GateJson $root $script:pu1Row {
+            param($d)
+            Set-Field $d 'detect' '[string](Get-ItemProperty -Path ''HKLM:\SOFTWARE\FpsTuneFixture'' -Name Value -ErrorAction Stop).Value'
+            Set-Field $d 'applicable' '[bool](Test-Path -LiteralPath ''HKCU:\Software\FpsTuneFixture'')'
+        }
+        Assert-Clean (Invoke-Gate -Root $root)
+    }
+}
+
+Describe 'IN1 instances are keyed by a stable id (C5)' {
+    BeforeAll { $script:in1Row = 'tweaks/adapters/by_guid.json' }
+
+    It 'reports the committed fixture (an adapter keyed by InterfaceGuid)' {
+        Assert-Finding (Invoke-Gate -Root (New-GateRoot -Overlay 'in1')) 'IN1' 'by_guid.json'
+    }
+
+    It 'reports an adapter row with instances = <Command>' -ForEach @(
+        @{ Command = 'Get-NetAdapter -Physical | ForEach-Object { [pscustomobject]@{ id = $_.Name; label = $_.Name } }' }
+        @{ Command = 'Get-NetAdapter -Physical | ForEach-Object { [pscustomobject]@{ id = [string]$_.ifIndex; label = $_.Name } }' }
+        @{ Command = 'Get-NetAdapter -Physical | ForEach-Object { @{ id = $_.InterfaceIndex; label = $_.Name } }' }
+        @{ Command = 'Get-NetAdapter -Physical | Select-Object @{ n = ''id''; e = { $_.DeviceID } }, @{ n = ''label''; e = { $_.Name } }' }
+    ) {
+        $root = New-GateRoot -Overlay 'in1'
+        Edit-GateJson $root $script:in1Row { param($d) Set-Field $d 'instances' $Command }
+        Assert-Finding (Invoke-Gate -Root $root) 'IN1' 'by_guid.json'
+    }
+
+    It 'is clean when the adapter is keyed by its PnP device id' {
+        $root = New-GateRoot -Overlay 'in1'
+        Edit-GateJson $root $script:in1Row { param($d) Set-Field $d 'instances' 'Get-NetAdapter -Physical -ErrorAction Stop | ForEach-Object { [pscustomobject]@{ id = $_.PnPDeviceID; label = $_.Name } }' }
+        Assert-Clean (Invoke-Gate -Root $root)
+    }
+
+    It 'reports an order-dependent id in any category (<Member>)' -ForEach @(
+        @{ Member = 'Index' }, @{ Member = 'Number' }, @{ Member = 'DiskNumber' }, @{ Member = 'ifIndex' }, @{ Member = 'InterfaceIndex' }
+    ) {
+        $root = New-GateRoot -Overlay 'pu1' -Remove @('tweaks/windows/unmarked_user.json') -Files @{
+            'tweaks/storage/by_number.json' = [IO.File]::ReadAllText((Join-Path $script:fixtures 'in1/tweaks/adapters/by_guid.json'), $script:utf8)
+        }
+        Edit-GateJson $root 'tweaks/storage/by_number.json' { param($d) Set-Field $d 'instances' "Get-Disk | ForEach-Object { [pscustomobject]@{ id = `$_.$Member; label = `$_.Model } }" }
+        Assert-Finding (Invoke-Gate -Root $root) 'IN1' 'by_number.json'
+    }
+
+    It 'allows a stable id outside the adapter folder' {
+        $root = New-GateRoot -Files @{ 'tweaks/storage/by_number.json' = [IO.File]::ReadAllText((Join-Path $script:fixtures 'in1/tweaks/adapters/by_guid.json'), $script:utf8) }
+        Edit-GateJson $root 'tweaks/storage/by_number.json' { param($d) Set-Field $d 'instances' 'Get-PhysicalDisk | ForEach-Object { [pscustomobject]@{ id = $_.UniqueId; label = $_.Model } }' }
+        Assert-Clean (Invoke-Gate -Root $root)
     }
 }
 

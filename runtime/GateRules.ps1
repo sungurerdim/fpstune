@@ -41,6 +41,16 @@
 #   RK1 an advanced risk carries riskNote in en and tr
 #   SR1 a game-file source sits under tweaks/game_<title> and names a path
 #       inside the game's own folders
+#   AT1 no compiled or imported native code in tweaks/ or runtime/: Add-Type
+#       only as -AssemblyName; no P/Invoke declaration words anywhere; the
+#       in-memory call words only in runtime/Native.ps1
+#   NX1 apply and revert call a native tool only by its full
+#       "$env:SystemRoot\System32\<name>.exe" path; a cleanup row may also call
+#       a tool it found with Get-Command when its applicable looks it up too
+#   PU1 a row whose detect, target, instances, apply or revert names the
+#       user's own state (HKCU, the profile folders) says perUser: true
+#   IN1 an instance id is not an order-dependent number or a name, and an
+#       adapter row is keyed by PnPDeviceID (C5)
 #   FS1 the runtime writes no file (cmdlet, .NET method by type or by name,
 #       writer, redirection)
 #   AS1 every .ps1 below runtime/ is plain ASCII without a byte order mark
@@ -99,6 +109,18 @@ $script:fileWriteCmdRe = '^(set-content|add-content|out-file|new-item|copy-item|
 $script:fileTypeRe = '^(system\.)?io\.(file|directory|streamwriter|binarywriter|filestream)$'
 $script:fileStaticWriteRe = '^(write|append|create|copy|move|replace|delete|openwrite|encrypt|decrypt|set)'
 $script:instanceWriteRe = '^(save|saveas|writealltext|writeallbytes|writealllines|appendalltext|appendalllines|createtext|appendtext|moveto)$'
+
+# AT1 words, joined from parts so this file never holds them. The first two
+# declare a P/Invoke; the last two call a native export in memory (D-24).
+$script:at1Declare = @(@('Dll', 'Import'), @('DefinePInvoke', 'Method')) | ForEach-Object { -join $_ }
+$script:at1Call = @(@('Emit', 'Calli'), @('Dynamic', 'Method')) | ForEach-Object { -join $_ }
+$script:nativeModule = 'runtime/Native.ps1'
+# NX1: the one accepted spelling of a native tool.
+$script:system32Re = '^\$env:SystemRoot\\System32\\[A-Za-z0-9_-]+\.exe$'
+# PU1: the signed-in user's own registry hive and profile folders.
+$script:perUserRe = '(?i)\bHKCU:|HKEY_CURRENT_USER|\$env:(USERPROFILE|APPDATA|LOCALAPPDATA|TEMP|TMP|HOMEPATH|OneDrive)\b|\$HOME\b|GetFolderPath'
+# IN1: properties that change with enumeration order or with a rename.
+$script:unstableIds = 'Index', 'Number', 'DiskNumber', 'DeviceNumber', 'ifIndex', 'InterfaceIndex', 'Name', 'InterfaceAlias', 'FriendlyName'
 
 function Add-Finding([string]$Rule, [string]$File, [string]$Reason) {
     $oneLine = ($Reason -replace '\s+', ' ').Trim()
@@ -264,9 +286,21 @@ function Test-TextWhereObject($Command) {
 
 function Get-RegistryWriteCount($Ast) {
     $count = 0
+    # reg.exe by its full path (NX1), directly or through a variable.
+    $regVariables = @{}
+    foreach ($assign in (Find-Ast $Ast ([Management.Automation.Language.AssignmentStatementAst]))) {
+        if ($assign.Left -is [Management.Automation.Language.VariableExpressionAst] -and $assign.Right.Extent.Text -cmatch '\\reg\.exe"\s*$') {
+            $regVariables[$assign.Left.VariablePath.UserPath.ToLowerInvariant()] = $true
+        }
+    }
     foreach ($command in (Find-Ast $Ast ([Management.Automation.Language.CommandAst]))) {
         $name = $command.GetCommandName()
-        if (-not $name) { continue }
+        if (-not $name) {
+            $first = $command.CommandElements[0]
+            if ($first -is [Management.Automation.Language.ExpandableStringExpressionAst] -and $first.Value -cmatch '\\reg\.exe$') { $name = 'reg.exe' }
+            elseif ($first -is [Management.Automation.Language.VariableExpressionAst] -and $regVariables.ContainsKey($first.VariablePath.UserPath.ToLowerInvariant())) { $name = 'reg.exe' }
+            else { continue }
+        }
         if ($name.ToLowerInvariant() -cmatch '^(set-itemproperty|new-itemproperty|sp)$') { $count++ }
         elseif ($name.ToLowerInvariant() -cmatch '^reg(\.exe)?$' -and $command.CommandElements.Count -gt 1) {
             $verb = $command.CommandElements[1]
@@ -391,6 +425,105 @@ function Get-CopyFindings($Data) {
         $out.Add("CP7|why has $($sentences.en) sentences in en and $($sentences.tr) in tr")
     }
     $out.ToArray()
+}
+
+# AT1: the reasons a script compiles or imports native code. $Ast may be $null
+# (text that does not parse is still searched for the words).
+function Get-NativeCodeFindings([string]$Text, $Ast, [bool]$NativeModule) {
+    $reasons = New-Object Collections.Generic.List[string]
+    foreach ($word in $at1Declare) {
+        if ($Text.IndexOf($word, [StringComparison]::OrdinalIgnoreCase) -ge 0) { $reasons.Add("declares a native import ($word)") }
+    }
+    if (-not $NativeModule) {
+        foreach ($word in $at1Call) {
+            if ($Text.IndexOf($word, [StringComparison]::OrdinalIgnoreCase) -ge 0) { $reasons.Add("calls native code in memory ($word); only $nativeModule may") }
+        }
+    }
+    if ($Ast) {
+        foreach ($command in (Find-Ast $Ast ([Management.Automation.Language.CommandAst]))) {
+            if ((Get-LowerName $command) -cne 'add-type') { continue }
+            $byName = $false
+            $other = $false
+            $elements = @($command.CommandElements)
+            for ($i = 1; $i -lt $elements.Count; $i++) {
+                $element = $elements[$i]
+                if ($element -isnot [Management.Automation.Language.CommandParameterAst]) { $other = $true; continue }
+                if ('assemblyname'.StartsWith($element.ParameterName.ToLowerInvariant(), [StringComparison]::Ordinal)) {
+                    $byName = $true
+                    if (-not $element.Argument) { $i++ }
+                }
+                else { $other = $true }
+            }
+            if (-not $byName -or $other) { $reasons.Add('Add-Type compiles or loads code; only Add-Type -AssemblyName <name> is allowed') }
+        }
+    }
+    @($reasons | Select-Object -Unique)
+}
+
+# NX1: true when the node is the full System32 path, or a variable (or a member
+# of one) that the script assigned such a path or, in a cleanup row, the result
+# of Get-Command.
+function Test-TrustedTool($Node, $Trusted) {
+    if ($Node -is [Management.Automation.Language.ExpandableStringExpressionAst]) { return ($Node.Value -cmatch $system32Re) }
+    if ($Node -is [Management.Automation.Language.MemberExpressionAst] -and $Node -isnot [Management.Automation.Language.InvokeMemberExpressionAst]) { $Node = $Node.Expression }
+    if ($Node -is [Management.Automation.Language.VariableExpressionAst]) { return $Trusted.ContainsKey($Node.VariablePath.UserPath.ToLowerInvariant()) }
+    $false
+}
+
+# NX1: the reasons an apply or revert command starts a native tool some other way.
+function Get-NativeCallFindings($Ast, [bool]$ToolLookup) {
+    $reasons = New-Object Collections.Generic.List[string]
+    $trusted = @{}
+    foreach ($assign in (Find-Ast $Ast ([Management.Automation.Language.AssignmentStatementAst]))) {
+        if ($assign.Left -isnot [Management.Automation.Language.VariableExpressionAst]) { continue }
+        $key = $assign.Left.VariablePath.UserPath.ToLowerInvariant()
+        $right = $assign.Right
+        if ($right -is [Management.Automation.Language.CommandExpressionAst] -and (Test-TrustedTool $right.Expression @{})) { $trusted[$key] = $true }
+        elseif ($ToolLookup -and $right.Extent.Text -cmatch '\bGet-Command\b') { $trusted[$key] = $true }
+    }
+    $how = 'call it as & "$env:SystemRoot\System32\<name>.exe"'
+    foreach ($command in (Find-Ast $Ast ([Management.Automation.Language.CommandAst]))) {
+        $elements = @($command.CommandElements)
+        $name = $command.GetCommandName()
+        if (-not $name) {
+            if ($elements[0] -is [Management.Automation.Language.ScriptBlockExpressionAst]) { continue }
+            if (-not (Test-TrustedTool $elements[0] $trusted)) { $reasons.Add("runs $($elements[0].Extent.Text), which is not a full System32 path; $how") }
+            continue
+        }
+        if (Test-Native $name) { $reasons.Add("calls the native tool '$name' by a bare name or a fixed path; $how"); continue }
+        if ($name.ToLowerInvariant() -cnotmatch '^(start-process|saps|start)$') { continue }
+        $file = $null
+        for ($i = 1; $i -lt $elements.Count -and $null -eq $file; $i++) {
+            $element = $elements[$i]
+            if ($element -is [Management.Automation.Language.CommandParameterAst]) {
+                if ('filepath'.StartsWith($element.ParameterName.ToLowerInvariant(), [StringComparison]::Ordinal)) {
+                    if ($element.Argument) { $file = $element.Argument } elseif ($i + 1 -lt $elements.Count) { $file = $elements[$i + 1] }
+                }
+                continue
+            }
+            if ($i -eq 1) { $file = $element }
+        }
+        if ($null -eq $file -or -not (Test-TrustedTool $file $trusted)) { $reasons.Add("Start-Process does not name its file as a full System32 path; pass -FilePath `"`$env:SystemRoot\System32\<name>.exe`"") }
+    }
+    @($reasons | Select-Object -Unique)
+}
+
+# IN1: the reasons the instances command keys its devices by something unstable.
+function Get-InstanceIdFindings($Ast, [bool]$Adapter) {
+    $reasons = New-Object Collections.Generic.List[string]
+    $pnp = $false
+    foreach ($table in (Find-Ast $Ast ([Management.Automation.Language.HashtableAst]))) {
+        foreach ($pair in @($table.KeyValuePairs)) {
+            if ($pair.Item1 -isnot [Management.Automation.Language.StringConstantExpressionAst] -or $pair.Item1.Value -cne 'id') { continue }
+            foreach ($member in (Find-Ast $pair.Item2 ([Management.Automation.Language.MemberExpressionAst]))) {
+                if ($member.Member -isnot [Management.Automation.Language.StringConstantExpressionAst]) { continue }
+                if ($unstableIds -contains $member.Member.Value) { $reasons.Add("keys an instance by $($member.Member.Value), which changes with the order or with a rename") }
+                if ($member.Member.Value -ceq 'PnPDeviceID') { $pnp = $true }
+            }
+        }
+    }
+    if ($Adapter -and -not $pnp) { $reasons.Add('an adapter row keys its instances by id = <adapter>.PnPDeviceID (C5)') }
+    @($reasons | Select-Object -Unique)
 }
 
 # LN5: the reasons a read field runs something its text does not name.
@@ -729,9 +862,15 @@ function Invoke-GateRules {
 
                 # command rules
                 $registryWrites = 0
+                $isCleanup = [string]$data.kind -ceq 'cleanup'
+                $applicableText = if ($data.PSObject.Properties['applicable']) { [string]$data.applicable } else { '' }
+                $toolLookup = $isCleanup -and $applicableText -cmatch '\bGet-Command\b'
+                $userFields = @()
                 foreach ($item in @(Get-CommandFields $data)) {
                     $field = $item.Field
                     $text = $item.Text
+
+                    if ($field -cne 'applicable' -and $text -match $perUserRe) { $userFields += $field }
 
                     if ($text -cmatch $turkishRe) { Add-Finding 'C4' $file "Turkish letters in $field" }
                     if ($text -match $c9Re -or $text -cmatch $c9ProfileRe -or $text -match $c9DriveRe) {
@@ -741,9 +880,18 @@ function Invoke-GateRules {
                     $parsed = Read-Script $text
                     if ($parsed.Errors.Count -gt 0) {
                         Add-Finding 'LN3' $file "$field does not parse: $($parsed.Errors[0].Message)"
+                        foreach ($reason in @(Get-NativeCodeFindings $text $null $false)) { Add-Finding 'AT1' $file "$field $reason" }
                         continue
                     }
                     $ast = $parsed.Ast
+
+                    foreach ($reason in @(Get-NativeCodeFindings $text $ast $false)) { Add-Finding 'AT1' $file "$field $reason" }
+                    if ($field -ceq 'apply' -or $field -ceq 'revert') {
+                        foreach ($reason in @(Get-NativeCallFindings $ast $toolLookup)) { Add-Finding 'NX1' $file "$field $reason" }
+                    }
+                    if ($field -ceq 'instances') {
+                        foreach ($reason in @(Get-InstanceIdFindings $ast ($row.Category -ceq 'adapters'))) { Add-Finding 'IN1' $file "instances $reason" }
+                    }
 
                     if ($field -in 'applicable', 'instances', 'detect', 'target.command') {
                         foreach ($command in (Find-Ast $ast ([Management.Automation.Language.CommandAst]))) {
@@ -772,6 +920,11 @@ function Invoke-GateRules {
                     foreach ($reason in @(Get-CaseFoldFindings $ast)) { Add-Finding 'LN4' $file "$field $reason" }
 
                     if ($field -eq 'apply') { $registryWrites = Get-RegistryWriteCount $ast }
+                }
+
+                # PU1
+                if ($userFields.Count -gt 0 -and -not ($data.PSObject.Properties['perUser'] -and $data.perUser -eq $true)) {
+                    Add-Finding 'PU1' $file "$($userFields -join ', ') names the user's own state (HKCU or a profile folder), so the row says perUser: true"
                 }
 
                 # C8
@@ -817,6 +970,13 @@ function Invoke-GateRules {
             $scripts = [string[]]@(Get-ChildItem -LiteralPath $runtimeRoot -Filter '*.ps1' -File -Recurse | ForEach-Object { Get-Rel $_.FullName } | Where-Object { $_ -cnotmatch '/\.' })
             [Array]::Sort($scripts, [StringComparer]::Ordinal)
             foreach ($file in $scripts) {
+                # AT1 on the same files, except the tests: a test names the words it checks.
+                if ($file -cnotmatch '^runtime/tests/') {
+                    $text = Read-Utf8 (Join-Path $rootFull $file)
+                    $parsed = Read-Script $text
+                    $ast = if ($parsed.Errors.Count -eq 0) { $parsed.Ast } else { $null }
+                    foreach ($reason in @(Get-NativeCodeFindings $text $ast ($file -ceq $nativeModule))) { Add-Finding 'AT1' $file $reason }
+                }
                 $bytes = [IO.File]::ReadAllBytes((Join-Path $rootFull $file))
                 if ($bytes.Length -ge 3 -and $bytes[0] -eq 0xEF -and $bytes[1] -eq 0xBB -and $bytes[2] -eq 0xBF) {
                     Add-Finding 'AS1' $file 'starts with a UTF-8 byte order mark'

@@ -12,6 +12,6 @@
   "restart": "none",
   "detect": "[string](Get-ItemProperty -Path 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\TCPIP\\v6Transition' -Name Teredo_State -ErrorAction Stop).Teredo_State",
   "target": { "value": "Disabled" },
-  "apply": "netsh interface teredo set state type=disabled",
-  "revert": "netsh interface teredo set state type=default"
+  "apply": "& \"$env:SystemRoot\\System32\\netsh.exe\" interface teredo set state type=disabled",
+  "revert": "& \"$env:SystemRoot\\System32\\netsh.exe\" interface teredo set state type=default"
 }

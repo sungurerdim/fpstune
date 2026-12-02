@@ -325,11 +325,11 @@ Describe 'Invoke-FpsMain' {
         }
 
         It 'says before the question which game runs, from the same states it hands to Apply' {
-            Mock Get-FpsRunningGames { 'mw4' }
-            $script:states = @((New-State 'game_mw4:a'), (New-State 'power:b'))
+            Mock Get-FpsRunningGames { 'abc' }
+            $script:states = @((New-State 'game_abc:a'), (New-State 'power:b'))
             $script:answers.Enqueue('')
             Invoke-FpsMain
-            $line = Find-Event 'LINE mw4 is running*'
+            $line = Find-Event 'LINE abc is running*'
             $line | Should -BeGreaterThan -1
             $line | Should -BeLessThan (Find-Event 'PROMPT *')
         }

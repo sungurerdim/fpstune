@@ -374,8 +374,8 @@ Describe 'Preflight: a running game or launcher (#113)' {
     BeforeAll {
         $steam = [pscustomobject]@{ Id = 'background:steam_x'; Data = [pscustomobject]@{ kind = 'tweak'; game = 'steam'; title = [pscustomobject]@{ en = 'Steam x'; tr = 'Steam x' } } }
         $script:gameRows = @(
-            (New-FixRow 'game_mw4:a' 'A')
-            (New-FixRow 'game_mw4:b' 'B')
+            (New-FixRow 'game_abc:a' 'A')
+            (New-FixRow 'game_abc:b' 'B')
             (New-FixRow 'game_hots:c' 'C')
             (New-Row 'game_cs2:d' 'already-right' $null)
             (New-Row 'background:steam_x' 'will-fix' $null $steam)
@@ -384,19 +384,25 @@ Describe 'Preflight: a running game or launcher (#113)' {
     }
 
     It 'names the game of a state: the folder title, else the game field, else nothing' {
-        ($script:gameRows | ForEach-Object { [string](Get-FpsRowGame -State $_) }) -join ',' | Should -BeExactly 'mw4,mw4,hots,cs2,steam,'
+        ($script:gameRows | ForEach-Object { [string](Get-FpsRowGame -State $_) }) -join ',' | Should -BeExactly 'abc,abc,hots,cs2,steam,'
     }
 
     It 'prints one line per running game or launcher that has a setting to fix (<_>)' -ForEach @('en', 'tr') {
         $s = Read-Strings $_
         $start = { param($name) ([string]::Format($s.'summary.gameRunning', $name, 0)).Split('(')[0] }
-        $lines = @(Format-FpsSummary -Rows $script:gameRows -Language $_ -RunningGames @('mw4', 'steam', 'cs2', 'mw4'))
+        $lines = @(Format-FpsSummary -Rows $script:gameRows -Language $_ -RunningGames @('abc', 'steam', 'cs2', 'abc'))
         $text = Get-Text $lines
-        @($lines | Where-Object { $_.StartsWith('mw4 ', [StringComparison]::Ordinal) }).Count | Should -Be 1
+        @($lines | Where-Object { $_.StartsWith('abc ', [StringComparison]::Ordinal) }).Count | Should -Be 1
         @($lines | Where-Object { $_.StartsWith('steam ', [StringComparison]::Ordinal) }).Count | Should -Be 1
         @($lines | Where-Object { $_.StartsWith('cs2 ', [StringComparison]::Ordinal) -or $_.StartsWith('hots ', [StringComparison]::Ordinal) }).Count | Should -Be 0
-        ($text -replace '\s+', ' ') | Should -BeLike ('*' + ([string]::Format($s.'summary.gameRunning', 'mw4', 2)) + '*')
+        ($text -replace '\s+', ' ') | Should -BeLike ('*' + ([string]::Format($s.'summary.gameRunning', 'abc', 2)) + '*')
         @($lines | Where-Object { $_.Length -gt 80 }).Count | Should -Be 0
+    }
+
+    It 'names the game by its display name when the strings carry one' {
+        $s = Read-Strings 'en'
+        $lines = @(Format-FpsSummary -Rows @(New-FixRow 'game_mw4:a' 'A') -Language en -RunningGames @('mw4'))
+        @($lines | Where-Object { $_.StartsWith("$($s.'category.game_mw4') is running", [StringComparison]::Ordinal) }).Count | Should -Be 1
     }
 
     It 'prints no such line when no game runs' {

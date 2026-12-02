@@ -1,0 +1,32 @@
+{
+  "kind": "tweak",
+  "title": {
+    "en": "Change the timer the scheduler uses",
+    "tr": "Zamanlayıcının kullandığı saati değiştir"
+  },
+  "why": {
+    "en": "Fixture for the end-to-end screen test; it reads and writes memory only.",
+    "tr": "Uçtan uca ekran testi için örnek; yalnızca belleği okur ve yazar."
+  },
+  "risk": "advanced",
+  "sources": [
+    "https://learn.microsoft.com/powershell/"
+  ],
+  "gain": [
+    "experience"
+  ],
+  "detect": "[int]$global:FpsE2E['advanced']",
+  "target": {
+    "value": 1
+  },
+  "apply": "$global:FpsE2E['advanced'] = $Target",
+  "revert": "$global:FpsE2E['advanced'] = 0",
+  "fixed": {
+    "en": "The scheduler timer is changed.",
+    "tr": "Zamanlayıcı saati değiştirildi."
+  },
+  "riskNote": {
+    "en": "The effect depends on the hardware and is not measured on this PC. On some machines it makes frame pacing worse.",
+    "tr": "Etkisi donanıma göre değişir ve bu bilgisayarda ölçülmedi. Bazı makinelerde kare zamanlamasını kötüleştirir."
+  }
+}

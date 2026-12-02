@@ -339,7 +339,7 @@ Describe 'tools/build.ps1 -LazyModule (a module kept apart from the rest)' {
                 Again   = Import-FpsLazyModule -Name Dummy
                 Value   = Get-FpsDummy
                 Missing = Import-FpsLazyModule -Name NoSuchModule
-                Rest    = (Get-FpsStrings -Language en).totals
+                Rest    = (Get-FpsStrings -Language en).applyCancelled
                 Rows    = @(Get-FpsCatalogue).Count
             }
         }
@@ -795,5 +795,121 @@ $captured | ForEach-Object { 'CAPTURED: ' + $_ }
         $joined | Should -Match 'CAPTURED: .*Windows PowerShell 5\.1'
         $joined | Should -Not -Match 'STARTED'
         $joined | Should -Match 'AFTER-IEX CODE=[1-9]'
+    }
+}
+
+# The whole flow, as a user sees it: a bundle built by build.ps1 runs in a clean
+# process, Enter is fed, and the printed screen is read. The fixture catalogue
+# (fixtures/e2e) reads and writes memory only, so this needs no registry. The
+# two things that need Windows are replaced in the child: the restore point
+# (Confirm-FpsRestorePoint, Get-FpsRestoreCapability) and the keyboard.
+Describe 'End to end: the bundle prints the whole screen' {
+    BeforeAll {
+        # build.ps1 takes only a committed, clean tweak tree: commit a copy of the fixture.
+        $repo = Join-Path $TestDrive 'e2e-tweaks'
+        New-Item -ItemType Directory -Path $repo | Out-Null
+        Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'fixtures/e2e/tweaks') -Destination $repo -Recurse
+        Invoke-Git $repo @('init', '-q')
+        Invoke-Git $repo @('add', '-A')
+        Invoke-Git $repo @('commit', '-q', '-m', 'e2e tweaks')
+        $script:e2eBundle = Join-Path $TestDrive 'e2e-bundle.ps1'
+        $r = Invoke-FpsBuildAt (Join-Path $repo 'tweaks') $script:e2eBundle
+        $r.ExitCode | Should -Be 0 -Because ($r.Output -join "`n")
+
+        $script:e2eChild = @'
+$ErrorActionPreference = 'Stop'
+$utf8 = New-Object System.Text.UTF8Encoding($false)
+$text = $utf8.GetString([IO.File]::ReadAllBytes($env:FPSTUNE_TEST_BUNDLE))
+. ([scriptblock]::Create($text)) -NoMain
+$global:FpsE2E = @{}
+$answers = New-Object 'Collections.Generic.Queue[string]'
+foreach ($answer in $env:FPSTUNE_TEST_ANSWERS.Split('|')) { $answers.Enqueue($answer) }
+function Get-FpsLanguage { $env:FPSTUNE_TEST_LANG }
+function Get-FpsRestoreCapability { 'enabled' }
+function Confirm-FpsRestorePoint { [pscustomobject]@{ Ok = $true; Reason = $null; Reused = $false; Sequence = 7; Time = (Get-Date) } }
+function Read-Host { param($Prompt) Write-Host "${Prompt}: $($answers.Peek())"; $answers.Dequeue() }
+$lines = @(& { Invoke-FpsMain } 6>&1 | ForEach-Object { "$_" })
+$state = @($global:FpsE2E.Keys | Sort-Object | ForEach-Object { "$_=$($global:FpsE2E[$_])" }) -join ';'
+[Convert]::ToBase64String($utf8.GetBytes((ConvertTo-Json -Compress -InputObject @{ Lines = $lines; State = $state; Left = $answers.Count })))
+'@
+        # Runs the bundle's main flow in a clean process; returns Lines, State, Left.
+        function script:Invoke-E2E([string]$Language, [string[]]$Answers) {
+            $enc = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($script:e2eChild))
+            $env:FPSTUNE_TEST_BUNDLE = $script:e2eBundle
+            $env:FPSTUNE_TEST_LANG = $Language
+            $env:FPSTUNE_TEST_ANSWERS = $Answers -join '|'
+            $saved = $env:FPSTUNE_USER_SID
+            Remove-Item Env:\FPSTUNE_USER_SID -ErrorAction SilentlyContinue
+            try { $out = @(& powershell -NoProfile -ExecutionPolicy Bypass -EncodedCommand $enc 2>&1 | ForEach-Object { "$_" }); $code = $LASTEXITCODE }
+            finally {
+                Remove-Item Env:\FPSTUNE_TEST_BUNDLE, Env:\FPSTUNE_TEST_LANG, Env:\FPSTUNE_TEST_ANSWERS -ErrorAction SilentlyContinue
+                if ($null -ne $saved) { $env:FPSTUNE_USER_SID = $saved }
+            }
+            $code | Should -Be 0 -Because ($out -join "`n")
+            $script:utf8.GetString([Convert]::FromBase64String($out[-1])) | ConvertFrom-Json
+        }
+        function script:Read-E2EJson([string]$Path) { [IO.File]::ReadAllText($Path, $script:utf8Strict) | ConvertFrom-Json }
+        function script:Format-E2E([string]$Text, [object[]]$Values) { [string]::Format([Globalization.CultureInfo]::InvariantCulture, $Text, $Values) }
+    }
+
+    It 'prints header, summary, question, a line per row and the closing, at most 80 columns (<_>)' -ForEach @('en', 'tr') {
+        $lang = $_
+        $s = Read-E2EJson (Join-Path $script:runtimeRoot "strings/$lang.json")
+        $row = @{}
+        foreach ($name in 'fix_a', 'fix_b', 'fix_c', 'adapter', 'advanced', 'manual') {
+            $row[$name] = Read-E2EJson (Join-Path $PSScriptRoot "fixtures/e2e/tweaks/sample/$name.json")
+        }
+        $r = Invoke-E2E $lang @('', $s.'main.advancedWord')
+        $lines = @($r.Lines)
+        $r.Left | Should -Be 0 -Because 'both questions were asked'
+        $r.State | Should -BeExactly 'adapter:{4D36E972-0001}=1;advanced=1;fix_a=1;fix_b=1' -Because 'fix_c writes nothing, by design of the fixture'
+
+        foreach ($line in $lines) { $line.Length | Should -BeLessOrEqual 80 -Because $line }
+
+        # Each of these appears, in this order. A long sentence is matched by its start: it wraps.
+        $expected = @(
+            'fpstune*'
+            $s.'header.checking'
+            (Format-E2E $s.'summary.checkedMany' 8)
+            (Format-E2E $s.'summary.fixHeading' 4)
+            "*$($row.adapter.title.$lang) - Ethernet 2"
+            "*$($row.fix_b.title.$lang) $([WildcardPattern]::Escape($s.'summary.restartTag'))"
+            (Format-E2E $s.'summary.advancedHeading' 1)
+            "*$($row.advanced.title.$lang)"
+            "*! $($row.advanced.riskNote.$lang.Substring(0, 40))*"
+            (Format-E2E $s.'summary.manualHeading' 1)
+            " - $($row.manual.title.$lang)"
+            "    3. $($row.manual.steps.$lang[2])"
+            "$((Format-E2E $s.applyPrompt 4).Substring(0, 40))*"
+            $s.'progress.restoreTaking'
+            $s.'progress.restoreDone'
+            " ``[1/4``] $($s.statusFixed) * $($row.adapter.title.$lang) - Ethernet 2"
+            " ``[2/4``] $($s.statusFixed) * $($row.fix_a.fixed.$lang)"
+            " ``[3/4``] $($s.statusFixed) * $($row.fix_b.fixed.$lang)"
+            " ``[4/4``] $($s.statusFailed) * $($row.fix_c.title.$lang.Substring(0, 30))*"
+            "* $($s.'apply.reason.not-verified'.Substring(0, 30))*"
+            (Format-E2E $s.'summary.advancedHeading' 1)
+            "*: $($s.'main.advancedWord')"
+            " ``[1/1``] $($s.statusFixed) * $($row.advanced.fixed.$lang)"
+            (Format-E2E $s.'closing.done' 4, 1)
+            "$((Format-E2E $s.'closing.failedName' $row.fix_c.title.$lang).Substring(0, 40))*"
+            $s.applyReboot
+            $s.'closing.undoNoSite'
+        )
+        $at = -1
+        foreach ($like in $expected) {
+            $next = -1
+            for ($n = $at + 1; $n -lt $lines.Count; $n++) { if ($lines[$n] -clike $like) { $next = $n; break } }
+            $next | Should -BeGreaterThan $at -Because "'$like' comes after line $at of:`n$($lines -join "`n")"
+            $at = $next
+        }
+        $at | Should -Be ($lines.Count - 1) -Because 'the undo line is the last one'
+    }
+
+    It 'typing anything at the first question changes nothing' {
+        $s = Read-E2EJson (Join-Path $script:runtimeRoot 'strings/en.json')
+        $r = Invoke-E2E 'en' @('n')
+        $r.State | Should -BeExactly ''
+        @($r.Lines)[-1] | Should -BeExactly $s.applyCancelled
     }
 }

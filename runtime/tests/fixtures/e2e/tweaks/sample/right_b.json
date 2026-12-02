@@ -1,0 +1,24 @@
+{
+  "kind": "tweak",
+  "title": {
+    "en": "Pointer acceleration off",
+    "tr": "İşaretçi ivmesi kapalı"
+  },
+  "why": {
+    "en": "Fixture for the end-to-end screen test; it reads and writes memory only.",
+    "tr": "Uçtan uca ekran testi için örnek; yalnızca belleği okur ve yazar."
+  },
+  "risk": "safe",
+  "sources": [
+    "https://learn.microsoft.com/powershell/"
+  ],
+  "gain": [
+    "experience"
+  ],
+  "detect": "1",
+  "target": {
+    "value": 1
+  },
+  "apply": "$global:FpsE2E['right_b'] = $Target",
+  "revert": "$global:FpsE2E['right_b'] = 0"
+}

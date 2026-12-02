@@ -1,0 +1,25 @@
+{
+  "kind": "tweak",
+  "title": {
+    "en": "Turn off energy saving on the network adapter",
+    "tr": "Ağ bağdaştırıcısında enerji tasarrufunu kapat"
+  },
+  "why": {
+    "en": "Fixture for the end-to-end screen test; it reads and writes memory only.",
+    "tr": "Uçtan uca ekran testi için örnek; yalnızca belleği okur ve yazar."
+  },
+  "risk": "low",
+  "sources": [
+    "https://learn.microsoft.com/powershell/"
+  ],
+  "gain": [
+    "experience"
+  ],
+  "detect": "[int]$global:FpsE2E[\"adapter:$Instance\"]",
+  "target": {
+    "value": 1
+  },
+  "apply": "$global:FpsE2E[\"adapter:$Instance\"] = $Target",
+  "revert": "$global:FpsE2E[\"adapter:$Instance\"] = 0",
+  "instances": "[pscustomobject]@{ id = '{4D36E972-0001}'; label = 'Ethernet 2' }"
+}

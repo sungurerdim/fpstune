@@ -1,0 +1,28 @@
+{
+  "kind": "tweak",
+  "title": {
+    "en": "Turn off background recording",
+    "tr": "Arka plan kaydını kapat"
+  },
+  "why": {
+    "en": "Fixture for the end-to-end screen test; it reads and writes memory only.",
+    "tr": "Uçtan uca ekran testi için örnek; yalnızca belleği okur ve yazar."
+  },
+  "risk": "low",
+  "sources": [
+    "https://learn.microsoft.com/powershell/"
+  ],
+  "gain": [
+    "experience"
+  ],
+  "detect": "[int]$global:FpsE2E['fix_a']",
+  "target": {
+    "value": 1
+  },
+  "apply": "$global:FpsE2E['fix_a'] = $Target",
+  "revert": "$global:FpsE2E['fix_a'] = 0",
+  "fixed": {
+    "en": "Background recording is off.",
+    "tr": "Arka plan kaydı kapatıldı."
+  }
+}

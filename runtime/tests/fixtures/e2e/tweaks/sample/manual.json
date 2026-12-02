@@ -1,0 +1,30 @@
+{
+  "kind": "manual",
+  "title": {
+    "en": "Turn on the memory profile in the BIOS",
+    "tr": "BIOS'ta bellek profilini aç"
+  },
+  "why": {
+    "en": "Fixture for the end-to-end screen test.",
+    "tr": "Uçtan uca ekran testi için örnek."
+  },
+  "risk": "low",
+  "sources": [
+    "https://learn.microsoft.com/powershell/"
+  ],
+  "gain": [
+    "experience"
+  ],
+  "steps": {
+    "en": [
+      "Restart the PC and open the BIOS setup.",
+      "Find the memory profile setting (XMP, EXPO or DOCP) and turn it on.",
+      "Save and restart."
+    ],
+    "tr": [
+      "Bilgisayarı yeniden başlatın ve BIOS kurulumunu açın.",
+      "Bellek profili ayarını (XMP, EXPO ya da DOCP) bulun ve açın.",
+      "Kaydedip yeniden başlatın."
+    ]
+  }
+}

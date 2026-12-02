@@ -1,0 +1,29 @@
+{
+  "kind": "tweak",
+  "title": {
+    "en": "Let idle cores clock down",
+    "tr": "Boştaki çekirdeklerin yavaşlamasına izin ver"
+  },
+  "why": {
+    "en": "Fixture for the end-to-end screen test; it reads and writes memory only.",
+    "tr": "Uçtan uca ekran testi için örnek; yalnızca belleği okur ve yazar."
+  },
+  "risk": "safe",
+  "sources": [
+    "https://learn.microsoft.com/powershell/"
+  ],
+  "gain": [
+    "experience"
+  ],
+  "detect": "[int]$global:FpsE2E['fix_b']",
+  "target": {
+    "value": 1
+  },
+  "apply": "$global:FpsE2E['fix_b'] = $Target",
+  "revert": "$global:FpsE2E['fix_b'] = 0",
+  "fixed": {
+    "en": "Idle cores can clock down again.",
+    "tr": "Boştaki çekirdekler yeniden yavaşlayabiliyor."
+  },
+  "restart": "reboot"
+}

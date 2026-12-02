@@ -1,0 +1,24 @@
+{
+  "kind": "tweak",
+  "title": {
+    "en": "Put the power plan timer back to its default",
+    "tr": "Güç planı zamanlayıcısını varsayılanına döndür"
+  },
+  "why": {
+    "en": "Fixture for the end-to-end screen test; it reads and writes memory only.",
+    "tr": "Uçtan uca ekran testi için örnek; yalnızca belleği okur ve yazar."
+  },
+  "risk": "moderate",
+  "sources": [
+    "https://learn.microsoft.com/powershell/"
+  ],
+  "gain": [
+    "experience"
+  ],
+  "detect": "[int]$global:FpsE2E['fix_c']",
+  "target": {
+    "value": 1
+  },
+  "apply": "$null = $Target",
+  "revert": "$global:FpsE2E['fix_c'] = 0"
+}

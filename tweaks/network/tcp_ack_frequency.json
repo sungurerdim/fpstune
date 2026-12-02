@@ -1,0 +1,29 @@
+{
+  "kind": "tweak",
+  "title": {
+    "en": "Restore the Windows default for TCP acknowledgments",
+    "tr": "TCP onaylarını Windows varsayılanına döndür"
+  },
+  "why": {
+    "en": "Another tool can make Windows acknowledge every TCP packet on its own. That sends more packets and can slow downloads, and most online games do not use TCP, so they gain nothing.",
+    "tr": "Başka bir araç, Windows'un her TCP paketini ayrı ayrı onaylamasına yol açabilir. Bu daha çok paket gönderir ve indirmeleri yavaşlatabilir; çevrimiçi oyunların çoğu TCP kullanmadığı için hiçbir şey kazanmaz."
+  },
+  "fixed": {
+    "en": "Windows acknowledges TCP packets in its own way again on every network connection.",
+    "tr": "Windows, her ağ bağlantısında TCP paketlerini yeniden kendi yöntemiyle onaylıyor."
+  },
+  "risk": "low",
+  "sources": [
+    "https://learn.microsoft.com/en-us/troubleshoot/windows-server/networking/registry-entry-control-tcp-acknowledgment-behavior"
+  ],
+  "gain": [
+    "network"
+  ],
+  "restart": "reboot",
+  "guard": true,
+  "detect": "@(Get-ChildItem -Path 'HKLM:\\SYSTEM\\CurrentControlSet\\Services\\Tcpip\\Parameters\\Interfaces' -ErrorAction Stop | Where-Object { $v = (Get-ItemProperty -Path $_.PSPath -Name TcpAckFrequency -ErrorAction SilentlyContinue).TcpAckFrequency; $null -ne $v -and [int]$v -ne 2 }).Count -eq 0",
+  "target": {
+    "value": true
+  },
+  "apply": "Get-ChildItem -Path 'HKLM:\\SYSTEM\\CurrentControlSet\\Services\\Tcpip\\Parameters\\Interfaces' -ErrorAction Stop | Where-Object { $v = (Get-ItemProperty -Path $_.PSPath -Name TcpAckFrequency -ErrorAction SilentlyContinue).TcpAckFrequency; $null -ne $v -and [int]$v -ne 2 } | ForEach-Object { Remove-ItemProperty -Path $_.PSPath -Name TcpAckFrequency -ErrorAction Stop }"
+}

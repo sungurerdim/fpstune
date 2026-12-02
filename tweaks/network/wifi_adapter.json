@@ -1,0 +1,36 @@
+{
+  "kind": "tweak",
+  "title": {
+    "en": "Turn a disabled Wi-Fi adapter back on",
+    "tr": "Devre dışı Wi-Fi bağdaştırıcısını yeniden aç"
+  },
+  "why": {
+    "en": "Another tool can switch the Wi-Fi adapter off while a cable is connected. Unplug the cable later and the PC has no network, with nothing saying why.",
+    "tr": "Başka bir araç, kablo takılıyken Wi-Fi bağdaştırıcısını kapatabilir. Kablo sonradan çıkarılırsa bilgisayar ağsız kalır ve nedenini gösteren hiçbir şey olmaz."
+  },
+  "fixed": {
+    "en": "This Wi-Fi adapter is on again, so the PC still has a network when the cable is unplugged.",
+    "tr": "Bu Wi-Fi bağdaştırıcısı yeniden açık, bu yüzden kablo çıkarıldığında bilgisayar ağsız kalmaz."
+  },
+  "risk": "advanced",
+  "riskNote": {
+    "en": "If you turned this adapter off yourself, skip this step; it turns the adapter on again.",
+    "tr": "Bu bağdaştırıcıyı kendiniz kapattıysanız bu adımı atlayın; adım bağdaştırıcıyı yeniden açar."
+  },
+  "sources": [
+    "https://learn.microsoft.com/en-us/powershell/module/netadapter/enable-netadapter",
+    "https://learn.microsoft.com/en-us/windows/win32/fwp/wmi/netadaptercimprov/msft-netadapter"
+  ],
+  "gain": [
+    "network",
+    "experience"
+  ],
+  "restart": "none",
+  "guard": true,
+  "instances": "Get-NetAdapter -ErrorAction Stop | Where-Object { [int]$_.NdisPhysicalMedium -eq 9 -and -not $_.Virtual -and $_.HardwareInterface } | ForEach-Object { [pscustomobject]@{ id = $_.PnPDeviceID; label = $_.Name } }",
+  "detect": "$a = Get-NetAdapter -ErrorAction Stop | Where-Object { $_.PnPDeviceID -ceq $Instance }; [int]$a.InterfaceAdminStatus -ne 2",
+  "target": {
+    "value": true
+  },
+  "apply": "$a = Get-NetAdapter -ErrorAction Stop | Where-Object { $_.PnPDeviceID -ceq $Instance }; Enable-NetAdapter -Name $a.Name -Confirm:$false -ErrorAction Stop"
+}

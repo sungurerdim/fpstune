@@ -1,0 +1,29 @@
+{
+  "kind": "tweak",
+  "title": {
+    "en": "Turn receive segment coalescing back on",
+    "tr": "Alma kesimi birleştirmeyi yeniden aç"
+  },
+  "why": {
+    "en": "Windows merges the small packets of a download into larger ones before the CPU handles them. Another tool can turn this off, which makes every download cost more CPU time without helping a game.",
+    "tr": "Windows, bir indirmenin küçük paketlerini işlemci işlemeden önce daha büyük paketlerde birleştirir. Başka bir araç bunu kapatabilir; o zaman her indirme oyuna yarar sağlamadan daha çok işlemci zamanı harcar."
+  },
+  "fixed": {
+    "en": "Windows merges incoming download packets again, so downloads cost less CPU time.",
+    "tr": "Windows gelen indirme paketlerini yeniden birleştiriyor, böylece indirmeler daha az işlemci zamanı harcıyor."
+  },
+  "risk": "low",
+  "sources": [
+    "https://learn.microsoft.com/en-us/powershell/module/nettcpip/set-netoffloadglobalsetting"
+  ],
+  "gain": [
+    "network"
+  ],
+  "restart": "none",
+  "guard": true,
+  "detect": "[string](Get-NetOffloadGlobalSetting -ErrorAction Stop).ReceiveSegmentCoalescing -ceq 'Enabled'",
+  "target": {
+    "value": true
+  },
+  "apply": "Set-NetOffloadGlobalSetting -ReceiveSegmentCoalescing Enabled -ErrorAction Stop"
+}

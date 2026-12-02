@@ -1,0 +1,29 @@
+{
+  "kind": "tweak",
+  "title": {
+    "en": "Restore random IPv6 interface identifiers",
+    "tr": "Rastgele IPv6 arabirim kimliklerini geri getir"
+  },
+  "why": {
+    "en": "Windows builds its IPv6 address from a random number instead of the network adapter's hardware address. Another tool can turn this off, which lets the same hardware fingerprint follow the PC onto every network.",
+    "tr": "Windows, IPv6 adresini ağ bağdaştırıcısının donanım adresi yerine rastgele bir sayıdan üretir. Başka bir araç bunu kapatabilir; o zaman aynı donanım izi bilgisayarı her ağda takip eder."
+  },
+  "fixed": {
+    "en": "IPv6 addresses are built from a random number again, not from the hardware address.",
+    "tr": "IPv6 adresleri yeniden donanım adresinden değil, rastgele bir sayıdan üretiliyor."
+  },
+  "risk": "low",
+  "sources": [
+    "https://learn.microsoft.com/en-us/powershell/module/nettcpip/set-netipv6protocol"
+  ],
+  "gain": [
+    "privacy"
+  ],
+  "restart": "none",
+  "guard": true,
+  "detect": "[string](Get-NetIPv6Protocol -ErrorAction Stop).RandomizeIdentifiers -ceq 'Enabled'",
+  "target": {
+    "value": true
+  },
+  "apply": "Set-NetIPv6Protocol -RandomizeIdentifiers Enabled -ErrorAction Stop"
+}

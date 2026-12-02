@@ -73,3 +73,88 @@ Describe 'windows:gpu_tdr_delay (guard)' {
         $pc.Log.Count | Should -Be 0
     }
 }
+
+Describe 'windows:win32_priority_separation (guard)' {
+    BeforeAll { $script:priority = 'HKLM:\SYSTEM\CurrentControlSet\Control\PriorityControl' }
+
+    It 'puts <Wrong> back to the Windows default' -ForEach @(@{ Wrong = 24 }, @{ Wrong = 42 }, @{ Wrong = 26 }) {
+        $pc = New-FpsTestPc -Registry @{ $script:priority = @{ Win32PrioritySeparation = $Wrong } }
+        $r = Test-FpsRow 'windows:win32_priority_separation' $pc
+        $r.Before | Should -Be 'will-fix'
+        $r.Current | Should -Be ([string]$Wrong)
+        $r.Writes | Should -Be @("set $($script:priority) Win32PrioritySeparation=2 (DWord)")
+        $r.After | Should -Be 'already-right'
+        $r.Reverted | Should -Be 'skipped'
+    }
+
+    It 'leaves <Case> alone' -ForEach @(
+        @{ Case = 'the default'; Values = @{ Win32PrioritySeparation = 2 } }
+        @{ Case = 'the same setting as the Performance Options dialog writes it'; Values = @{ Win32PrioritySeparation = 38 } }
+        @{ Case = 'an absent value'; Values = @{} }
+    ) {
+        $pc = New-FpsTestPc -Registry @{ $script:priority = $Values }
+        $r = Test-FpsRow 'windows:win32_priority_separation' $pc
+        $r.Before | Should -Be 'already-right'
+        $pc.Log.Count | Should -Be 0
+    }
+}
+
+Describe 'windows:game_mode (guard)' {
+    BeforeAll { $script:gameBar = 'HKCU:\Software\Microsoft\GameBar' }
+
+    It 'turns Game Mode back on' {
+        $pc = New-FpsTestPc -Registry @{ $script:gameBar = @{ AutoGameModeEnabled = 0 } }
+        $r = Test-FpsRow 'windows:game_mode' $pc
+        $r.Before | Should -Be 'will-fix'
+        $r.Writes | Should -Be @("set $($script:gameBar) AutoGameModeEnabled=1 (DWord)")
+        $r.After | Should -Be 'already-right'
+        $r.Reverted | Should -Be 'skipped'
+    }
+
+    It 'leaves <Case> alone' -ForEach @(
+        @{ Case = 'an absent value (on by default)'; Registry = @{ 'HKCU:\Software\Microsoft' = @{} } }
+        @{ Case = 'Game Mode that is on'; Registry = @{ 'HKCU:\Software\Microsoft\GameBar' = @{ AutoGameModeEnabled = 1 } } }
+    ) {
+        $pc = New-FpsTestPc -Registry $Registry
+        $r = Test-FpsRow 'windows:game_mode' $pc
+        $r.Before | Should -Be 'already-right'
+        $pc.Log.Count | Should -Be 0
+    }
+
+    It 'is not applicable when another account approved the elevation' {
+        $pc = New-FpsTestPc -Registry @{ $script:gameBar = @{ AutoGameModeEnabled = 0 } }
+        (Test-FpsRow 'windows:game_mode' $pc -OtherUser).Before | Should -Be 'not-applicable'
+        $pc.Log.Count | Should -Be 0
+    }
+}
+
+Describe 'windows:widgets (advanced, policy)' {
+    BeforeAll {
+        $script:dsh = 'HKLM:\SOFTWARE\Policies\Microsoft\Dsh'
+        $script:version = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion'
+    }
+
+    It 'writes the policy on a Pro PC and removes it again' {
+        $pc = New-FpsTestPc -Registry @{ $script:version = @{ EditionID = 'Professional' }; 'HKLM:\SOFTWARE\Policies\Microsoft' = @{} }
+        $r = Test-FpsRow 'windows:widgets' $pc
+        $r.Before | Should -Be 'will-fix'
+        $r.Writes | Should -Be @("new-key $($script:dsh)", "set $($script:dsh) AllowNewsAndInterests=0 (DWord)")
+        $r.After | Should -Be 'already-right'
+        $r.Reverted | Should -Be 'reverted'
+        $r.RevertWrites | Should -Be @("remove $($script:dsh) AllowNewsAndInterests")
+        $r.Final | Should -Be 'will-fix'
+    }
+
+    It 'keeps the other values of a policy key that exists' {
+        $pc = New-FpsTestPc -Registry @{ $script:version = @{ EditionID = 'Enterprise' }; $script:dsh = @{ AllowNewsAndInterests = 1; Other = 7 } }
+        $r = Test-FpsRow 'windows:widgets' $pc
+        $r.Writes | Should -Be @("set $($script:dsh) AllowNewsAndInterests=0 (DWord)")
+        Get-FpsTestValue $pc $script:dsh 'Other' | Should -Be 7
+    }
+
+    It 'does not apply on <Edition>, where the policy is not supported' -ForEach @(@{ Edition = 'Core' }, @{ Edition = 'CoreSingleLanguage' }) {
+        $pc = New-FpsTestPc -Registry @{ $script:version = @{ EditionID = $Edition } }
+        (Test-FpsRow 'windows:widgets' $pc).Before | Should -Be 'not-applicable'
+        $pc.Log.Count | Should -Be 0
+    }
+}

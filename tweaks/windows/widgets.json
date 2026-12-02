@@ -1,0 +1,35 @@
+{
+  "kind": "tweak",
+  "title": {
+    "en": "Turn off Widgets",
+    "tr": "Pencere Öğeleri'ni kapat"
+  },
+  "why": {
+    "en": "The Widgets board keeps a web process loaded in the background to refresh news and weather, which holds memory a game could use.",
+    "tr": "Pencere Öğeleri panosu, haberleri ve hava durumunu yenilemek için arka planda bir web işlemini yüklü tutar; bu da oyunun kullanabileceği belleği meşgul eder."
+  },
+  "fixed": {
+    "en": "Widgets are now off, so their background process no longer holds memory.",
+    "tr": "Pencere Öğeleri artık kapalı, bu yüzden arka plan işlemi artık bellek tutmuyor."
+  },
+  "risk": "advanced",
+  "riskNote": {
+    "en": "The Widgets button and board disappear for every account on this PC, and Settings shows the option as managed by your organization.",
+    "tr": "Pencere Öğeleri düğmesi ve panosu bu bilgisayardaki tüm hesaplarda kaybolur ve Ayarlar bu seçeneği kuruluşunuz tarafından yönetiliyor olarak gösterir."
+  },
+  "sources": [
+    "https://learn.microsoft.com/en-us/windows/client-management/mdm/policy-csp-newsandinterests",
+    "https://learn.microsoft.com/en-us/windows/configuration/taskbar/policy-settings"
+  ],
+  "gain": [
+    "ram"
+  ],
+  "restart": "reboot",
+  "applicable": "[string](Get-ItemProperty -Path 'HKLM:\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion' -Name EditionID -ErrorAction Stop).EditionID -cnotlike 'Core*'",
+  "detect": "$p = Get-ItemProperty -Path 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Dsh' -Name AllowNewsAndInterests -ErrorAction SilentlyContinue; if ($null -eq $p) { 1 } else { [int]$p.AllowNewsAndInterests }",
+  "target": {
+    "value": 0
+  },
+  "apply": "$k = 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Dsh'; if (-not (Test-Path -LiteralPath $k)) { New-Item -Path $k -Force | Out-Null }; Set-ItemProperty -LiteralPath $k -Name AllowNewsAndInterests -Value ([int]$Target) -Type DWord -ErrorAction Stop",
+  "revert": "Remove-ItemProperty -Path 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Dsh' -Name AllowNewsAndInterests -ErrorAction SilentlyContinue"
+}

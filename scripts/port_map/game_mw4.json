@@ -107,7 +107,7 @@
     {"id": "game_config:mw4:water_caustics", "state": "ported", "row": "game_mw4:water_caustics", "unit": "G8"},
     {"id": "game_config:mw4:water_wave_wetness", "state": "ported", "row": "game_mw4:water_wave_wetness", "unit": "G8"},
     {"id": "game_config:mw4:weapon_cycle_delay", "state": "ported", "row": "game_mw4:weapon_cycle_delay", "unit": "G8"},
-    {"id": "game_config:mw4:weapon_motion_blur", "state": "pending", "unit": "G8"},
+    {"id": "game_config:mw4:weapon_motion_blur", "state": "ported", "row": "game_mw4:weapon_motion_blur", "unit": "G8"},
     {"id": "game_config:mw4:weather_grid", "state": "dropped", "unit": "G8", "reason": "Held (#129 port notes): sources split."},
     {"id": "game_config:mw4:world_streaming", "state": "dropped", "unit": "G8", "reason": "No source for the value; a guard at High would cost frames."},
     {"id": "game_config:mw4:xess_quality", "state": "pending", "unit": "G8", "note": "Vendor row: waits for the rendering-GPU helper (#129 N2) and the C10 sibling field (N3). Target on record: Balanced."}

@@ -57,7 +57,8 @@ BeforeAll {
         'VSyncInMenu@0;139;7764 = 100% // one of disabled, 100%, 50%, 33%, 25%',
         'WaterCausticsMode@0;140;7764 = Off // one of Off, Low Quality, High Quality',
         'WaterWaveWetness@0;141;7764 = false',
-        'WeaponCycleDelay@0;142;7764 = 0 // 0 to 5000'
+        'WeaponCycleDelay@0;142;7764 = 0 // 0 to 5000',
+        'WeaponMotionBlur@0;143;7764 = true'
     )
     $script:mw4Profile = @(
         'ADSTimingSensitivity@1;102;35888 = interpolated // one of immediately, interpolated, delayed',
@@ -176,7 +177,8 @@ Describe 'game_mw4 rows' {
         @{ Row = 'vsync_menu'; Files = 'g'; Keys = @('VSyncInMenu@0'); Guard = $true; Start = 'disabled'; Target = '100%'; Stock = '100%' },
         @{ Row = 'water_caustics'; Files = 'g'; Keys = @('WaterCausticsMode@0'); Guard = $true; Start = 'High Quality'; Target = 'Off'; Stock = 'Off' },
         @{ Row = 'water_wave_wetness'; Files = 'g'; Keys = @('WaterWaveWetness@0'); Guard = $true; Start = 'true'; Target = 'false'; Stock = 'false' },
-        @{ Row = 'weapon_cycle_delay'; Files = 'b'; Keys = @('WeaponCycleDelay@0'); Guard = $true; Start = '150'; Target = '0'; Stock = '0' }
+        @{ Row = 'weapon_cycle_delay'; Files = 'b'; Keys = @('WeaponCycleDelay@0'); Guard = $true; Start = '150'; Target = '0'; Stock = '0' },
+        @{ Row = 'weapon_motion_blur'; Files = 'g'; Keys = @('WeaponMotionBlur@0'); Guard = $false; Start = 'true'; Target = 'false'; Stock = 'true' }
         )
     }
 

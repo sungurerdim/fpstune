@@ -22,6 +22,9 @@
   ],
   "restart": "none",
   "guard": true,
+  "gateNote": {
+    "LN6": "Get-NetTCPSetting documents CongestionProvider only by name (CUBIC, Default); no numeric value is documented."
+  },
   "detect": "@('CUBIC', 'Default') -ccontains [string](Get-NetTCPSetting -SettingName Internet -ErrorAction Stop).CongestionProvider",
   "target": {
     "value": true

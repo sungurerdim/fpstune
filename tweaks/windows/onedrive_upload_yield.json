@@ -25,6 +25,9 @@
     "latency"
   ],
   "restart": "none",
+  "gateNote": {
+    "ED1": "The OneDrive sync app reads its own policy key on every Windows edition; this is not a Windows group policy."
+  },
   "applicable": "[bool]((Test-Path -LiteralPath 'HKLM:\\SOFTWARE\\Microsoft\\OneDrive') -or (Test-Path -LiteralPath 'HKLM:\\SOFTWARE\\WOW6432Node\\Microsoft\\OneDrive'))",
   "detect": "$p = Get-ItemProperty -Path 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\OneDrive' -Name EnableAutomaticUploadBandwidthManagement -ErrorAction SilentlyContinue; if ($null -eq $p) { 0 } else { [int]$p.EnableAutomaticUploadBandwidthManagement }",
   "target": {

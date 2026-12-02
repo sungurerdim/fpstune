@@ -35,11 +35,11 @@ Run each script as `powershell -NoProfile -ExecutionPolicy Bypass -File <script>
 - `runtime/tools/restore.ps1` restores the pinned Pester into `runtime/.modules` (once per checkout).
 - `runtime/test.ps1 [-Path <file or folder>] [-Culture en-US|tr-TR|fr-FR]` runs Pester; the exit code is the failed count.
 - `runtime/gate.ps1 [-Root <dir>]` checks the catalogue and the runtime rules: one line per finding, then `rows: <n>`; exit 1 on any finding.
-- `runtime/tools/build.ps1 -Out <bundle.ps1> [-RunOut <run.ps1> -Tag <tag> -BundleUrl <url>]` builds the deterministic bundle and prints its SHA-256.
+- `runtime/tools/build.ps1 -Out <bundle.ps1> -LazyModule runtime/Native.ps1,runtime/Wlan.ps1 -Doctor [-RunOut <run.ps1> -Tag <tag> -BundleUrl <url>]` builds the deterministic bundle, the doctor included, and prints its SHA-256.
 - `runtime/tools/site.ps1 -Out <folder>` writes the static catalogue page (en and tr) from `tweaks/`.
 
-CI is `.github/workflows/runtime.yml` (D-26): the gate, the bundle built twice, and Pester
-under en-US, tr-TR and fr-FR on a Windows runner. STATUS.md says whether it runs today.
+CI is `.github/workflows/runtime.yml` (D-26), on a Windows runner: the gate, the bundle built twice, Pester
+under en-US, tr-TR and fr-FR, the page's markup and accessibility. STATUS.md says whether it runs today.
 
 Issues: use the owner's tool when it is present (`python3 $HOME/.agents/araclar/issue.py
 ac|guncelle`), otherwise `gh` with the same sections: Problem (first line `Severity: ... ·
@@ -238,7 +238,7 @@ runtime/
   Summary.ps1     pure Format-* functions for every screen line, 80 columns.
   Apply.ps1       restore point, apply, verify by re-detect, revert; reason codes.
   Journal.ps1     this run's record, in memory; never a setting value.
-  Main.ps1        the flow: detect, summary, Enter, advanced question, closing.
+  Main.ps1        the flow: detect, summary, Enter, advanced question, doctor offer.
   GameConfig.ps1  the one reader and writer of a game's own config file.
   Native.ps1      the one in-memory caller of a system library export (D-24); a
                   lazy module, loaded only for a row that says needs: native.
@@ -250,9 +250,14 @@ runtime/
                   global profile, through Native.ps1.
   FramePacing.ps1 VRR panels and the frame cap derived from the panel's own
                   refresh rate (D-8).
-  doctor/         the measuring half (#131): Sampler.ps1 is the shared core;
-                  Throttle, Gpu, Network, Process and Health are one signal each;
-                  PresentMon.ps1 reads frame times and is the D-36 download.
+  doctor/         the measuring half (#131), one lazy module (build.ps1 -Doctor):
+                  Sampler (shared core, the one CIM read), Throttle (processor held
+                  back by heat or power), Gpu (load, memory, temperature limits),
+                  Network (ping, jitter, loss), Process (background load, DPC, memory
+                  pressure), Health (drive heat and wear, PCIe link, hardware error
+                  events), PresentMon (frame times; the D-36 download), Findings
+                  (orders findings, asks before every fix), Repair (the Windows file
+                  repair), Report (the screen lines; in the bundle, not the module).
   GateRules.ps1   every gate rule and its list; gate.ps1 is the command line.
   run.ps1         bootstrap template: preflight, elevation, download, hash check.
   test.ps1        the one Pester entry.

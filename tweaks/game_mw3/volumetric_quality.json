@@ -1,0 +1,41 @@
+{
+  "kind": "tweak",
+  "title": {
+    "en": "Set volumetric lighting to the low tier in MW3",
+    "tr": "MW3'te hacimsel aydınlatmayı düşük kademeye al"
+  },
+  "why": {
+    "en": "Light shafts and lit fog are heavy work for the graphics card and tell you nothing about where anyone is. The low tier keeps the look of the scene at a fraction of the cost.",
+    "tr": "Işık huzmeleri ve aydınlatılmış sis ekran kartı için ağır iştir ve kimin nerede olduğu hakkında hiçbir şey söylemez. Düşük kademe, sahnenin görünümünü maliyetin küçük bir bölümüyle korur."
+  },
+  "fixed": {
+    "en": "Light shafts and fog are drawn at the cheapest tier.",
+    "tr": "Işık huzmeleri ve sis en ucuz kademede çiziliyor."
+  },
+  "risk": "advanced",
+  "riskNote": {
+    "en": "Light shafts and fog look coarser, and some scenes lose part of their atmosphere.",
+    "tr": "Işık huzmeleri ve sis daha kaba görünür, bazı sahneler atmosferinin bir kısmını yitirir."
+  },
+  "sources": [
+    {
+      "gameFile": "players/options.4.cod23.cst",
+      "quote": "VolumetricQuality"
+    },
+    "https://www.charlieintel.com/call-of-duty/best-modern-warfare-3-pc-settings-279371/",
+    "https://www.dexerto.com/call-of-duty/modern-warfare-3-best-settings-on-pc-for-fps-graphics-visibility-more-2336306/",
+    "https://www.digitaltrends.com/computing/call-of-duty-modern-warfare-3-best-settings-pc-benchmarks-performance/"
+  ],
+  "gain": [
+    "fps"
+  ],
+  "perUser": true,
+  "restart": "none",
+  "applicable": "$f = Get-FpsMw3OptionsFile; if (-not $f) { $false } else { try { $null = Get-FpsGameValue -Path $f -Format cst -Key 'VolumetricQuality'; $true } catch { if ($_.FullyQualifiedErrorId -cnotlike 'key-missing*' -and $_.FullyQualifiedErrorId -cnotlike 'file-missing*') { throw }; $false } }",
+  "detect": "Get-FpsGameValue -Path (Get-FpsMw3OptionsFile) -Format cst -Key 'VolumetricQuality'",
+  "target": {
+    "value": "QUALITY_LOW"
+  },
+  "apply": "$null = Set-FpsGameValue -Path (Get-FpsMw3OptionsFile) -Format cst -Key 'VolumetricQuality' -Value ([string]$Target) -Game 'mw3'",
+  "revert": "$null = Set-FpsGameValue -Path (Get-FpsMw3OptionsFile) -Format cst -Key 'VolumetricQuality' -Value 'QUALITY_HIGH' -Game 'mw3'"
+}

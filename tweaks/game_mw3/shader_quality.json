@@ -1,0 +1,41 @@
+{
+  "kind": "tweak",
+  "title": {
+    "en": "Set shader quality to the low tier in MW3",
+    "tr": "MW3'te gölgelendirici kalitesini düşük kademeye al"
+  },
+  "why": {
+    "en": "Shader quality decides how elaborate the surface of each material is. The low tier simplifies surfaces without touching shapes or what you can see, and shaders take less time to prepare after a driver update.",
+    "tr": "Gölgelendirici kalitesi her malzemenin yüzeyinin ne kadar ayrıntılı olacağını belirler. Düşük kademe, şekillere ve görebildiklerinize dokunmadan yüzeyleri sadeleştirir; sürücü güncellemesinden sonra hazırlanmaları da kısalır."
+  },
+  "fixed": {
+    "en": "Material surfaces are drawn in their simpler form.",
+    "tr": "Malzeme yüzeyleri daha sade biçimleriyle çiziliyor."
+  },
+  "risk": "advanced",
+  "riskNote": {
+    "en": "Surfaces such as metal, cloth and skin look simpler and less rich.",
+    "tr": "Metal, kumaş ve ten gibi yüzeyler daha sade ve daha az zengin görünür."
+  },
+  "sources": [
+    {
+      "gameFile": "players/options.4.cod23.cst",
+      "quote": "ShaderQuality"
+    },
+    "https://www.charlieintel.com/call-of-duty/best-modern-warfare-3-pc-settings-279371/",
+    "https://www.dexerto.com/call-of-duty/modern-warfare-3-best-settings-on-pc-for-fps-graphics-visibility-more-2336306/",
+    "https://www.digitaltrends.com/computing/call-of-duty-modern-warfare-3-best-settings-pc-benchmarks-performance/"
+  ],
+  "gain": [
+    "fps"
+  ],
+  "perUser": true,
+  "restart": "none",
+  "applicable": "$f = Get-FpsMw3OptionsFile; if (-not $f) { $false } else { try { $null = Get-FpsGameValue -Path $f -Format cst -Key 'ShaderQuality'; $true } catch { if ($_.FullyQualifiedErrorId -cnotlike 'key-missing*' -and $_.FullyQualifiedErrorId -cnotlike 'file-missing*') { throw }; $false } }",
+  "detect": "Get-FpsGameValue -Path (Get-FpsMw3OptionsFile) -Format cst -Key 'ShaderQuality'",
+  "target": {
+    "value": "Low"
+  },
+  "apply": "$null = Set-FpsGameValue -Path (Get-FpsMw3OptionsFile) -Format cst -Key 'ShaderQuality' -Value ([string]$Target) -Game 'mw3'",
+  "revert": "$null = Set-FpsGameValue -Path (Get-FpsMw3OptionsFile) -Format cst -Key 'ShaderQuality' -Value 'Default' -Game 'mw3'"
+}

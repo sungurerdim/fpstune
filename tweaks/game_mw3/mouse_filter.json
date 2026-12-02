@@ -1,0 +1,34 @@
+{
+  "kind": "tweak",
+  "guard": true,
+  "title": {
+    "en": "Turn off mouse filtering in MW3",
+    "tr": "MW3'te fare filtrelemesini kapat"
+  },
+  "why": {
+    "en": "Filtering averages several mouse readings, so the aim trails behind the hand, and the stronger the filter the further it trails. The game ships it off.",
+    "tr": "Filtreleme birkaç fare okumasının ortalamasını alır, bu yüzden nişan elin gerisinde kalır ve filtre güçlendikçe daha da geride kalır. Oyun bunu kapalı sunar."
+  },
+  "fixed": {
+    "en": "Every mouse reading is now used as the mouse reports it.",
+    "tr": "Her fare okuması artık farenin bildirdiği gibi kullanılıyor."
+  },
+  "risk": "low",
+  "sources": [
+    {
+      "gameFile": "players/*/gamerprofile*.cst",
+      "quote": "MouseFilter@0"
+    }
+  ],
+  "gain": [
+    "experience"
+  ],
+  "perUser": true,
+  "restart": "none",
+  "instances": "Get-FpsMw3ProfileFile | Where-Object { $f = $_; try { $null = Get-FpsGameValue -Path $f -Format line -Key 'MouseFilter@0' -ScopeOptional; $true } catch { if ($_.FullyQualifiedErrorId -cnotlike 'key-missing*' -and $_.FullyQualifiedErrorId -cnotlike 'file-missing*') { throw }; $false } } | ForEach-Object { $a = Split-Path -Path (Split-Path -Path $_ -Parent) -Leaf; [pscustomobject]@{ id = $a; label = $a } }",
+  "detect": "$f = Get-FpsMw3ProfileFile | Where-Object { (Split-Path -Path (Split-Path -Path $_ -Parent) -Leaf) -ceq $Instance }; [double]::Parse((Get-FpsGameValue -Path $f -Format line -Key 'MouseFilter@0' -ScopeOptional), [Globalization.CultureInfo]::InvariantCulture)",
+  "target": {
+    "value": 0
+  },
+  "apply": "$f = Get-FpsMw3ProfileFile | Where-Object { (Split-Path -Path (Split-Path -Path $_ -Parent) -Leaf) -ceq $Instance }; $null = Set-FpsGameValue -Path $f -Format line -Key 'MouseFilter@0' -Value ([string]$Target) -Game 'mw3' -ScopeOptional"
+}

@@ -1,0 +1,41 @@
+{
+  "kind": "tweak",
+  "guard": true,
+  "title": {
+    "en": "Turn off water light patterns in MW3",
+    "tr": "MW3'te su ışık desenlerini kapat"
+  },
+  "why": {
+    "en": "Moving light patterns thrown by water onto nearby surfaces are decoration only, and the graphics card pays for them in every frame near water. The game ships them off.",
+    "tr": "Suyun yakındaki yüzeylere düşürdüğü hareketli ışık desenleri yalnızca süstür ve ekran kartı su kenarındaki her karede bedelini öder. Oyun bunları kapalı sunar."
+  },
+  "fixed": {
+    "en": "Water no longer throws moving light patterns on nearby surfaces.",
+    "tr": "Su artık yakındaki yüzeylere hareketli ışık desenleri düşürmüyor."
+  },
+  "risk": "advanced",
+  "riskNote": {
+    "en": "If you had turned it on, the moving light patterns next to water are gone.",
+    "tr": "Bunu açtıysanız su kenarındaki hareketli ışık desenleri kalkar."
+  },
+  "sources": [
+    {
+      "gameFile": "players/options.4.cod23.cst",
+      "quote": "WaterCausticsMode"
+    },
+    "https://www.charlieintel.com/call-of-duty/best-modern-warfare-3-pc-settings-279371/",
+    "https://www.dexerto.com/call-of-duty/modern-warfare-3-best-settings-on-pc-for-fps-graphics-visibility-more-2336306/",
+    "https://www.digitaltrends.com/computing/call-of-duty-modern-warfare-3-best-settings-pc-benchmarks-performance/"
+  ],
+  "gain": [
+    "fps"
+  ],
+  "perUser": true,
+  "restart": "none",
+  "applicable": "$f = Get-FpsMw3OptionsFile; if (-not $f) { $false } else { try { $null = Get-FpsGameValue -Path $f -Format cst -Key 'WaterCausticsMode'; $true } catch { if ($_.FullyQualifiedErrorId -cnotlike 'key-missing*' -and $_.FullyQualifiedErrorId -cnotlike 'file-missing*') { throw }; $false } }",
+  "detect": "Get-FpsGameValue -Path (Get-FpsMw3OptionsFile) -Format cst -Key 'WaterCausticsMode'",
+  "target": {
+    "value": "Off"
+  },
+  "apply": "$null = Set-FpsGameValue -Path (Get-FpsMw3OptionsFile) -Format cst -Key 'WaterCausticsMode' -Value ([string]$Target) -Game 'mw3'"
+}

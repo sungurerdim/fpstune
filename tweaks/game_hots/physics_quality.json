@@ -1,0 +1,39 @@
+{
+  "kind": "tweak",
+  "title": {
+    "en": "Turn off cloth and ragdoll physics in Heroes of the Storm",
+    "tr": "Heroes of the Storm'da kumaş ve bez bebek fiziğini kapat"
+  },
+  "why": {
+    "en": "Flapping cloth and tumbling bodies are worked out by the CPU and change nothing about what happens in a match. The work peaks in a team fight, exactly when the CPU is busiest.",
+    "tr": "Dalgalanan kumaşı ve yuvarlanan bedenleri işlemci hesaplar ve bunlar maçta olan hiçbir şeyi değiştirmez. Bu iş takım savaşında, yani işlemcinin en yoğun olduğu anda zirve yapar."
+  },
+  "fixed": {
+    "en": "Cloth and falling bodies are no longer simulated during fights.",
+    "tr": "Kumaş ve düşen bedenler artık çatışmalarda hesaplanmıyor."
+  },
+  "risk": "advanced",
+  "riskNote": {
+    "en": "Capes and cloth stop flapping, and defeated units fall in a simpler way.",
+    "tr": "Pelerinler ve kumaşlar dalgalanmayı bırakır, yenilen birimler daha basit biçimde düşer."
+  },
+  "sources": [
+    {
+      "gameFile": "Heroes of the Storm/Variables.txt",
+      "quote": "GraphicsOptionPhysicsQuality"
+    },
+    "https://us.forums.blizzard.com/en/heroes/t/performance-guide/"
+  ],
+  "gain": [
+    "fps"
+  ],
+  "perUser": true,
+  "restart": "none",
+  "applicable": "$d = Get-FpsGameFolder -Name 'MyDocuments'; if (-not $d) { $false } else { $f = Join-Path -Path (Join-Path -Path $d -ChildPath 'Heroes of the Storm') -ChildPath 'Variables.txt'; try { $null = Get-FpsGameValue -Path $f -Format ini -Key 'GraphicsOptionPhysicsQuality'; $true } catch { if ($_.FullyQualifiedErrorId -cnotlike 'key-missing*' -and $_.FullyQualifiedErrorId -cnotlike 'file-missing*') { throw }; $false } }",
+  "detect": "$d = Get-FpsGameFolder -Name 'MyDocuments'; $f = Join-Path -Path (Join-Path -Path $d -ChildPath 'Heroes of the Storm') -ChildPath 'Variables.txt'; Get-FpsGameValue -Path $f -Format ini -Key 'GraphicsOptionPhysicsQuality'",
+  "target": {
+    "value": "0"
+  },
+  "apply": "$d = Get-FpsGameFolder -Name 'MyDocuments'; $f = Join-Path -Path (Join-Path -Path $d -ChildPath 'Heroes of the Storm') -ChildPath 'Variables.txt'; $null = Set-FpsGameValue -Path $f -Format ini -Key 'GraphicsOptionPhysicsQuality' -Value ([string]$Target) -Game 'hots' -Executable 'HeroesOfTheStorm_x64.exe', 'Heroes of the Storm.exe'",
+  "revert": "$d = Get-FpsGameFolder -Name 'MyDocuments'; $f = Join-Path -Path (Join-Path -Path $d -ChildPath 'Heroes of the Storm') -ChildPath 'Variables.txt'; $null = Set-FpsGameValue -Path $f -Format ini -Key 'GraphicsOptionPhysicsQuality' -Value '1' -Game 'hots' -Executable 'HeroesOfTheStorm_x64.exe', 'Heroes of the Storm.exe'"
+}

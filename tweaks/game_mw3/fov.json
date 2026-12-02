@@ -1,0 +1,35 @@
+{
+  "kind": "manual",
+  "title": {
+    "en": "Set the field of view in MW3",
+    "tr": "MW3'te görüş alanını ayarla"
+  },
+  "why": {
+    "en": "A wider view shows more of what is beside you, but it draws every target smaller and gives the graphics card a little more to render. A value between 105 and 110 is the usual middle ground; it is a preference, so the tool does not set it.",
+    "tr": "Daha geniş bir görüş yanınızda olanları daha çok gösterir, ancak her hedefi küçültür ve ekran kartına biraz daha iş çıkarır. 105 ile 110 arası bir değer alışılmış orta yoldur; doğru değer bir tercihtir, bu yüzden araç bunu ayarlamaz."
+  },
+  "risk": "low",
+  "sources": [
+    {
+      "gameFile": "players/*/gamerprofile*.cst",
+      "quote": "Fov@0"
+    }
+  ],
+  "gain": [
+    "experience"
+  ],
+  "perUser": true,
+  "applicable": "@(Get-FpsMw3ProfileFile).Count -gt 0",
+  "steps": {
+    "en": [
+      "Open the game settings and find the field of view option.",
+      "Set it to a value between 105 and 110.",
+      "Play a match and lower it a little if distant targets feel too small."
+    ],
+    "tr": [
+      "Oyun ayarlarını açın ve görüş alanı seçeneğini bulun.",
+      "Değeri 105 ile 110 arasında bir yere getirin.",
+      "Bir maç oynayın ve uzaktaki hedefler fazla küçük geliyorsa değeri biraz düşürün."
+    ]
+  }
+}

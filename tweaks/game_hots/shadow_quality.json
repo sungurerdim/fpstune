@@ -1,0 +1,39 @@
+{
+  "kind": "tweak",
+  "title": {
+    "en": "Set shadows to the lowest tier in Heroes of the Storm",
+    "tr": "Heroes of the Storm'da gölgeleri en düşük kademeye al"
+  },
+  "why": {
+    "en": "Shadows are the most expensive thing this game draws in a frame. From its fixed camera a shadow never shows an enemy who is not already on screen, so here they are decoration.",
+    "tr": "Gölgeler bu oyunun bir karede çizdiği en pahalı şeydir. Sabit kamerasından bakıldığında bir gölge, zaten ekranda olmayan bir düşmanı asla göstermez; bu yüzden burada süstürler."
+  },
+  "fixed": {
+    "en": "Shadows are drawn at the cheapest tier the game has.",
+    "tr": "Gölgeler oyunun en ucuz kademesinde çiziliyor."
+  },
+  "risk": "advanced",
+  "riskNote": {
+    "en": "Shadows look much simpler and the battleground looks flatter.",
+    "tr": "Gölgeler çok daha sade görünür ve savaş alanı daha düz görünür."
+  },
+  "sources": [
+    {
+      "gameFile": "Heroes of the Storm/Variables.txt",
+      "quote": "GraphicsOptionShadowQuality"
+    },
+    "https://us.forums.blizzard.com/en/heroes/t/performance-guide/"
+  ],
+  "gain": [
+    "fps"
+  ],
+  "perUser": true,
+  "restart": "none",
+  "applicable": "$d = Get-FpsGameFolder -Name 'MyDocuments'; if (-not $d) { $false } else { $f = Join-Path -Path (Join-Path -Path $d -ChildPath 'Heroes of the Storm') -ChildPath 'Variables.txt'; try { $null = Get-FpsGameValue -Path $f -Format ini -Key 'GraphicsOptionShadowQuality'; $true } catch { if ($_.FullyQualifiedErrorId -cnotlike 'key-missing*' -and $_.FullyQualifiedErrorId -cnotlike 'file-missing*') { throw }; $false } }",
+  "detect": "$d = Get-FpsGameFolder -Name 'MyDocuments'; $f = Join-Path -Path (Join-Path -Path $d -ChildPath 'Heroes of the Storm') -ChildPath 'Variables.txt'; Get-FpsGameValue -Path $f -Format ini -Key 'GraphicsOptionShadowQuality'",
+  "target": {
+    "value": "0"
+  },
+  "apply": "$d = Get-FpsGameFolder -Name 'MyDocuments'; $f = Join-Path -Path (Join-Path -Path $d -ChildPath 'Heroes of the Storm') -ChildPath 'Variables.txt'; $null = Set-FpsGameValue -Path $f -Format ini -Key 'GraphicsOptionShadowQuality' -Value ([string]$Target) -Game 'hots' -Executable 'HeroesOfTheStorm_x64.exe', 'Heroes of the Storm.exe'",
+  "revert": "$d = Get-FpsGameFolder -Name 'MyDocuments'; $f = Join-Path -Path (Join-Path -Path $d -ChildPath 'Heroes of the Storm') -ChildPath 'Variables.txt'; $null = Set-FpsGameValue -Path $f -Format ini -Key 'GraphicsOptionShadowQuality' -Value '2' -Game 'hots' -Executable 'HeroesOfTheStorm_x64.exe', 'Heroes of the Storm.exe'"
+}

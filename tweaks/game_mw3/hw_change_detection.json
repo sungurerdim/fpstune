@@ -1,0 +1,37 @@
+{
+  "kind": "tweak",
+  "guard": true,
+  "title": {
+    "en": "Let MW3 detect hardware changes",
+    "tr": "MW3'ün donanım değişikliklerini algılamasına izin ver"
+  },
+  "why": {
+    "en": "Some guides and an earlier fpstune release switch off the check the game runs after a hardware or driver change. With the check off, the game can keep settings that no longer fit the PC.",
+    "tr": "Bazı rehberler ve eski bir fpstune sürümü, oyunun donanım ya da sürücü değişikliğinden sonra yaptığı denetimi kapatır. Denetim kapalıyken oyun, bilgisayara artık uymayan ayarları koruyabilir."
+  },
+  "fixed": {
+    "en": "The game checks its settings again after a hardware or driver change.",
+    "tr": "Oyun, donanım ya da sürücü değişikliğinden sonra ayarlarını yeniden denetliyor."
+  },
+  "risk": "low",
+  "sources": [
+    {
+      "gameFile": "players/options.4.cod23.cst",
+      "quote": "DisableHWChangeDetection"
+    },
+    "https://www.charlieintel.com/call-of-duty/best-modern-warfare-3-pc-settings-279371/",
+    "https://www.dexerto.com/call-of-duty/modern-warfare-3-best-settings-on-pc-for-fps-graphics-visibility-more-2336306/",
+    "https://www.digitaltrends.com/computing/call-of-duty-modern-warfare-3-best-settings-pc-benchmarks-performance/"
+  ],
+  "gain": [
+    "experience"
+  ],
+  "perUser": true,
+  "restart": "none",
+  "applicable": "$f = Get-FpsMw3OptionsFile; if (-not $f) { $false } else { try { $null = Get-FpsGameValue -Path $f -Format cst -Key 'DisableHWChangeDetection'; $true } catch { if ($_.FullyQualifiedErrorId -cnotlike 'key-missing*' -and $_.FullyQualifiedErrorId -cnotlike 'file-missing*') { throw }; $false } }",
+  "detect": "Get-FpsGameValue -Path (Get-FpsMw3OptionsFile) -Format cst -Key 'DisableHWChangeDetection'",
+  "target": {
+    "value": "false"
+  },
+  "apply": "$null = Set-FpsGameValue -Path (Get-FpsMw3OptionsFile) -Format cst -Key 'DisableHWChangeDetection' -Value ([string]$Target) -Game 'mw3'"
+}

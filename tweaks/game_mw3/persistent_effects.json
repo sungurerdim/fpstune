@@ -1,0 +1,42 @@
+{
+  "kind": "tweak",
+  "guard": true,
+  "title": {
+    "en": "Restore lasting battle marks in MW3",
+    "tr": "MW3'te kalıcı çatışma izlerini geri aç"
+  },
+  "why": {
+    "en": "Scorch marks and bullet holes that stay on surfaces show where a fight just happened, which is information about where the enemy is. They cost graphics memory only, and the game ships them on.",
+    "tr": "Yüzeylerde kalan yanık izleri ve mermi delikleri az önce nerede çatışma olduğunu gösterir; bu da düşmanın yeri hakkında bilgidir. Yalnızca ekran kartı belleği harcarlar ve oyun bunları açık sunar."
+  },
+  "fixed": {
+    "en": "Marks left by recent fights stay visible on walls and floors.",
+    "tr": "Yakın zamandaki çatışmaların izleri duvarlarda ve zeminde görünür kalıyor."
+  },
+  "risk": "advanced",
+  "riskNote": {
+    "en": "Marks stay on walls and floors again, which changes how the map looks and uses some graphics memory.",
+    "tr": "İzler yeniden duvarlarda ve zeminde kalır; bu, haritanın görünümünü değiştirir ve bir miktar ekran kartı belleği kullanır."
+  },
+  "sources": [
+    {
+      "gameFile": "players/options.4.cod23.cst",
+      "quote": "PersistentDamageLayer"
+    },
+    "https://pcoptimizedsettings.com/call-off-duty-modern-warfare-3-season-6-pc-optimized-settings-every-graphics-option-benchmarked/",
+    "https://www.charlieintel.com/call-of-duty/best-modern-warfare-3-pc-settings-279371/",
+    "https://www.dexerto.com/call-of-duty/modern-warfare-3-best-settings-on-pc-for-fps-graphics-visibility-more-2336306/",
+    "https://www.digitaltrends.com/computing/call-of-duty-modern-warfare-3-best-settings-pc-benchmarks-performance/"
+  ],
+  "gain": [
+    "experience"
+  ],
+  "perUser": true,
+  "restart": "none",
+  "applicable": "$f = Get-FpsMw3OptionsFile; if (-not $f) { $false } else { try { $null = Get-FpsGameValue -Path $f -Format cst -Key 'PersistentDamageLayer'; $true } catch { if ($_.FullyQualifiedErrorId -cnotlike 'key-missing*' -and $_.FullyQualifiedErrorId -cnotlike 'file-missing*') { throw }; $false } }",
+  "detect": "Get-FpsGameValue -Path (Get-FpsMw3OptionsFile) -Format cst -Key 'PersistentDamageLayer'",
+  "target": {
+    "value": "true"
+  },
+  "apply": "$null = Set-FpsGameValue -Path (Get-FpsMw3OptionsFile) -Format cst -Key 'PersistentDamageLayer' -Value ([string]$Target) -Game 'mw3'"
+}

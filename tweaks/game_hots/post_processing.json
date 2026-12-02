@@ -1,0 +1,39 @@
+{
+  "kind": "tweak",
+  "title": {
+    "en": "Set post-processing to lowest in Heroes of the Storm",
+    "tr": "Heroes of the Storm'da son işlem efektlerini en düşüğe al"
+  },
+  "why": {
+    "en": "Glow and blur are added after the scene is drawn, each as one more pass over every pixel. Several of them also soften the board you are trying to read.",
+    "tr": "Parlama ve bulanıklık, sahne çizildikten sonra eklenir ve her biri bütün piksellerin üzerinden bir geçiş daha demektir. Bazıları okumaya çalıştığınız sahayı da yumuşatır."
+  },
+  "fixed": {
+    "en": "Glow and blur passes are at the lowest tier, so the board reads clearer.",
+    "tr": "Parlama ve bulanıklık geçişleri en düşük kademede, böylece saha daha net okunuyor."
+  },
+  "risk": "advanced",
+  "riskNote": {
+    "en": "Glow, blur and similar finishing effects are reduced, so the picture looks plainer.",
+    "tr": "Parlama, bulanıklık ve benzeri son dokunuş efektleri azalır; görüntü daha sade görünür."
+  },
+  "sources": [
+    {
+      "gameFile": "Heroes of the Storm/Variables.txt",
+      "quote": "GraphicsOptionPostProcessing"
+    },
+    "https://us.forums.blizzard.com/en/heroes/t/performance-guide/"
+  ],
+  "gain": [
+    "fps"
+  ],
+  "perUser": true,
+  "restart": "none",
+  "applicable": "$d = Get-FpsGameFolder -Name 'MyDocuments'; if (-not $d) { $false } else { $f = Join-Path -Path (Join-Path -Path $d -ChildPath 'Heroes of the Storm') -ChildPath 'Variables.txt'; try { $null = Get-FpsGameValue -Path $f -Format ini -Key 'GraphicsOptionPostProcessing'; $true } catch { if ($_.FullyQualifiedErrorId -cnotlike 'key-missing*' -and $_.FullyQualifiedErrorId -cnotlike 'file-missing*') { throw }; $false } }",
+  "detect": "$d = Get-FpsGameFolder -Name 'MyDocuments'; $f = Join-Path -Path (Join-Path -Path $d -ChildPath 'Heroes of the Storm') -ChildPath 'Variables.txt'; Get-FpsGameValue -Path $f -Format ini -Key 'GraphicsOptionPostProcessing'",
+  "target": {
+    "value": "0"
+  },
+  "apply": "$d = Get-FpsGameFolder -Name 'MyDocuments'; $f = Join-Path -Path (Join-Path -Path $d -ChildPath 'Heroes of the Storm') -ChildPath 'Variables.txt'; $null = Set-FpsGameValue -Path $f -Format ini -Key 'GraphicsOptionPostProcessing' -Value ([string]$Target) -Game 'hots' -Executable 'HeroesOfTheStorm_x64.exe', 'Heroes of the Storm.exe'",
+  "revert": "$d = Get-FpsGameFolder -Name 'MyDocuments'; $f = Join-Path -Path (Join-Path -Path $d -ChildPath 'Heroes of the Storm') -ChildPath 'Variables.txt'; $null = Set-FpsGameValue -Path $f -Format ini -Key 'GraphicsOptionPostProcessing' -Value '2' -Game 'hots' -Executable 'HeroesOfTheStorm_x64.exe', 'Heroes of the Storm.exe'"
+}

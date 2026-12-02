@@ -462,6 +462,18 @@ Describe 'run.ps1 bootstrap' {
         @(Get-ChildItem -LiteralPath $r.Cwd -Force).Count | Should -Be 0
     }
 
+    It 'the re-launch runs this same release: its address is the run.ps1 asset of the pinned tag' {
+        Mock Test-FpsElevated { $false }
+        Mock Start-Process { }
+        $run = New-FilledRun ('0' * 64)
+        $expected = "https://github.com/sungurerdim/fpstune/releases/download/$script:testTag/run.ps1"
+        $url = & { . $run *> $null; $FpsRunUrl }
+        $url | Should -BeExactly $expected
+        Should -Invoke Start-Process -Times 1 -Exactly -ParameterFilter {
+            ([string]@($ArgumentList)[-1]).EndsWith("irm $expected | iex", [StringComparison]::Ordinal)
+        }
+    }
+
     It 'hands the SID of the user who started it to the elevated process, ahead of the one-liner' {
         Mock Test-FpsElevated { $false }
         Mock Start-Process { }

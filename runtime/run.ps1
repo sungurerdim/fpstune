@@ -25,6 +25,11 @@ $FpsReleaseTag = '__FPS_RELEASE_TAG__'
 $FpsBundleUrl = '__FPS_BUNDLE_URL__'
 $FpsBundleSha256 = '__FPS_BUNDLE_SHA256__'
 
+# This file's own address, pinned to its tag: the elevated re-launch must run
+# the release the user started, never a newer one.
+$FpsReleasesUrl = 'https://github.com/sungurerdim/fpstune/releases'
+$FpsRunUrl = "$FpsReleasesUrl/download/$FpsReleaseTag/run.ps1"
+
 function Get-FpsHostFacts {
     # What the preflight judges: version numbers, enum names and booleans only.
     $mode = [string]$ExecutionContext.SessionState.LanguageMode
@@ -120,7 +125,7 @@ if ($FpsRefusal) {
 [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
 
 if (-not (Test-FpsElevated)) {
-    $oneLiner = "irm https://github.com/sungurerdim/fpstune/releases/download/$FpsReleaseTag/run.ps1 | iex"
+    $oneLiner = "irm $FpsRunUrl | iex"
     # When another account approves the elevation, HKCU and the profile there are
     # not the player's. The elevated process gets this user's SID to tell
     # (Test-FpsOtherUser in the bundle). Only a well-formed SID enters the command.

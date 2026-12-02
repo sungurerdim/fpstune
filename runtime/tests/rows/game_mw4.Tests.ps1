@@ -36,11 +36,19 @@ BeforeAll {
         'DxrMode@1;113;7764 = Off // one of Off, Low, Medium, High, Ultra',
         'DynamicSceneResolution@0;114;7764 = false',
         'UserEcoLowBatteryModeUI@0;115;7764 = false',
-        'EnableHUD@0;116;7764 = true'
+        'EnableHUD@0;116;7764 = true',
+        'MaxFpsOutOfFocus@0;117;7764 = 30 // 5 to 300',
+        'FSRFrameInterpolation@0;118;7764 = false',
+        'DisableHWChangeDetection@0;119;7764 = false',
+        'IntelXeFG@0;120;7764 = false',
+        'MotionBlur@0;121;7764 = Cinematic Only // one of Off, On, Cinematic Only'
     )
     $script:mw4Profile = @(
         'ADSTimingSensitivity@1;102;35888 = interpolated // one of immediately, interpolated, delayed',
-        'CinematicVolume@0;106;35888 = 1.000000 // 0.000000 to 1.000000'
+        'CinematicVolume@0;106;35888 = 1.000000 // 0.000000 to 1.000000',
+        'MouseAcceleration@1;122;35888 = 0.000000 // 0.000000 to 10.000000',
+        'MouseFilter@1;123;35888 = 0.000000 // 0.000000 to 10.000000',
+        'MouseSmoothing@1;124;35888 = false'
     )
 
     function Get-Mw4Path([string]$Kind, [int]$Account = 1) {
@@ -124,7 +132,15 @@ Describe 'game_mw4 rows' {
         @{ Row = 'dxr_quality'; Files = 'g'; Keys = @('DxrMode@1'); Guard = $true; Start = 'Ultra'; Target = 'Off'; Stock = 'Off' },
         @{ Row = 'dynamic_scene_resolution'; Files = 'g'; Keys = @('DynamicSceneResolution@0'); Guard = $true; Start = 'true'; Target = 'false'; Stock = 'false' },
         @{ Row = 'eco_low_battery'; Files = 'g'; Keys = @('UserEcoLowBatteryModeUI@0'); Guard = $true; Start = 'true'; Target = 'false'; Stock = 'false' },
-        @{ Row = 'enable_hud'; Files = 'g'; Keys = @('EnableHUD@0'); Guard = $true; Start = 'false'; Target = 'true'; Stock = 'true' }
+        @{ Row = 'enable_hud'; Files = 'g'; Keys = @('EnableHUD@0'); Guard = $true; Start = 'false'; Target = 'true'; Stock = 'true' },
+        @{ Row = 'fps_cap_out_of_focus'; Files = 'g'; Keys = @('MaxFpsOutOfFocus@0'); Guard = $true; Start = '120'; Target = '30'; Stock = '30' },
+        @{ Row = 'fsr_frame_interpolation'; Files = 'g'; Keys = @('FSRFrameInterpolation@0'); Guard = $true; Start = 'true'; Target = 'false'; Stock = 'false' },
+        @{ Row = 'hw_change_detection'; Files = 'g'; Keys = @('DisableHWChangeDetection@0'); Guard = $true; Start = 'true'; Target = 'false'; Stock = 'false' },
+        @{ Row = 'intel_xefg'; Files = 'g'; Keys = @('IntelXeFG@0'); Guard = $true; Start = 'true'; Target = 'false'; Stock = 'false' },
+        @{ Row = 'motion_blur'; Files = 'g'; Keys = @('MotionBlur@0'); Guard = $false; Start = 'Cinematic Only'; Target = 'Off'; Stock = 'Cinematic Only' },
+        @{ Row = 'mouse_acceleration'; Files = 'p'; Keys = @('MouseAcceleration@1'); Guard = $true; Start = '2.500000'; Target = '0.000000'; Stock = '0.000000' },
+        @{ Row = 'mouse_filter'; Files = 'p'; Keys = @('MouseFilter@1'); Guard = $true; Start = '1.000000'; Target = '0.000000'; Stock = '0.000000' },
+        @{ Row = 'mouse_smoothing'; Files = 'p'; Keys = @('MouseSmoothing@1'); Guard = $true; Start = 'true'; Target = 'false'; Stock = 'false' }
         )
     }
 
@@ -220,6 +236,14 @@ Describe 'game_mw4: what every row shares' {
         $r.Writes.Count | Should -Be 2
         $r.After | Should -Be 'already-right'
         Get-Mw4Values 'b' @($key) | Should -Be @('1.000000')
+    }
+
+    It 'fps_cap_out_of_focus: a limit below the target is left as it is' {
+        $pc = New-Mw4Pc -Set @{ 'MaxFpsOutOfFocus@0' = '10' }
+        $r = Test-FpsRow 'game_mw4:fps_cap_out_of_focus' $pc
+        $r.Before | Should -Be 'already-right'
+        $r.Writes.Count | Should -Be 0
+        Get-Mw4Values 'g' @('MaxFpsOutOfFocus@0') | Should -Be @('10')
     }
 
     It 'eco_low_battery: is not applicable on a PC without a battery' {

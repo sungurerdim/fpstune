@@ -1,0 +1,30 @@
+{
+  "kind": "tweak",
+  "title": {
+    "en": "Turn off mouse acceleration in Modern Warfare 4",
+    "tr": "Modern Warfare 4'te fare ivmesini kapat"
+  },
+  "why": {
+    "en": "Mouse acceleration turns the view further when the same distance is moved faster. A flick that worked once then misses the next time.",
+    "tr": "Fare ivmesi, aynı mesafe daha hızlı gidildiğinde görüşü daha çok döndürür. Bir kez tutan ani hareket, sonraki sefer ıskalar."
+  },
+  "fixed": {
+    "en": "The same hand movement now always turns the view by the same amount.",
+    "tr": "Aynı el hareketi artık görüşü her zaman aynı miktarda döndürüyor."
+  },
+  "risk": "low",
+  "sources": [
+    {
+      "gameFile": "players/*/g.*cod26.*.l.txt",
+      "quote": "MouseAcceleration@1"
+    }
+  ],
+  "gain": ["experience"],
+  "restart": "none",
+  "guard": true,
+  "perUser": true,
+  "applicable": "@(foreach ($f in @(Get-FpsMw4File -Kind profile)) { foreach ($k in @('MouseAcceleration@1')) { try { Get-FpsGameValue -Path $f -Format line -Key $k } catch { } } }).Count -gt 0",
+  "detect": "$v = @(@(foreach ($f in @(Get-FpsMw4File -Kind profile)) { foreach ($k in @('MouseAcceleration@1')) { try { Get-FpsGameValue -Path $f -Format line -Key $k } catch { } } }) | ForEach-Object { [double]::Parse([string]$_, [Globalization.CultureInfo]::InvariantCulture) } | Select-Object -Unique); if ($v.Count -eq 0) { throw 'The key was not read.' }; if ($v.Count -eq 1) { $v[0] } else { 'mixed' }",
+  "target": { "value": 0 },
+  "apply": "foreach ($f in @(Get-FpsMw4File -Kind profile)) { foreach ($k in @('MouseAcceleration@1')) { $has = $true; try { [void](Get-FpsGameValue -Path $f -Format line -Key $k) } catch { $has = $false }; if ($has) { [void](Set-FpsGameValue -Path $f -Format line -Key $k -Value ([string]$Target) -Game mw4) } } }"
+}

@@ -1,0 +1,8 @@
+[
+  {
+    "PnpDeviceId": "ROOT\\BASICDISPLAY\\0000",
+    "Service": "BasicDisplay",
+    "Working": true,
+    "DedicatedBytes": 0
+  }
+]

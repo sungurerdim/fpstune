@@ -1,0 +1,14 @@
+[
+  {
+    "PnpDeviceId": "PCI\\VEN_1002&DEV_1638&SUBSYS_00000000&REV_C1\\6&2B3C4D5E&0&00000019",
+    "Service": "amdwddmg",
+    "Working": true,
+    "DedicatedBytes": 536870912
+  },
+  {
+    "PnpDeviceId": "PCI\\VEN_10DE&DEV_2520&SUBSYS_00000000&REV_A1\\4&1A2B3C4D&0&0008",
+    "Service": "nvlddmkm",
+    "Working": false,
+    "DedicatedBytes": 6442450944
+  }
+]

@@ -1,0 +1,8 @@
+[
+  {
+    "PnpDeviceId": "PCI\\VEN_1002&DEV_73BF&SUBSYS_00000000&REV_C1\\6&2B3C4D5E&0&00000019",
+    "Service": "amdwddmg",
+    "Working": true,
+    "DedicatedBytes": 17179869184
+  }
+]

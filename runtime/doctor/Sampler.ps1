@@ -35,7 +35,11 @@ function Register-FpsDoctorCimClass {
     # Puts a CIM class the doctor reads, with the properties it reads, on the list.
     param([Parameter(Mandatory)][string]$ClassName, [string]$Namespace = 'root/cimv2', [string[]]$Properties = @())
     foreach ($known in $script:FpsDoctorCimClasses) {
-        if ($known.ClassName -ceq $ClassName -and $known.Namespace -ceq $Namespace) { return }
+        if ($known.ClassName -ceq $ClassName -and $known.Namespace -ceq $Namespace) {
+            # Two signal files read the same class: the properties add up.
+            $known.Properties = [string[]]@(@($known.Properties) + @($Properties) | Select-Object -Unique)
+            return
+        }
     }
     $script:FpsDoctorCimClasses.Add([pscustomobject]@{ Namespace = $Namespace; ClassName = $ClassName; Properties = [string[]]$Properties })
 }

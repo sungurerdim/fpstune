@@ -58,6 +58,10 @@ Describe 'Doctor sampler' {
             Register-FpsDoctorCimClass -ClassName 'Win32_Here' -Properties 'A', 'B'
             Register-FpsDoctorCimClass -ClassName 'Win32_Here' -Properties 'A', 'B'
             $script:FpsDoctorCimClasses.Count | Should -Be ($before + 1)
+            Register-FpsDoctorCimClass -ClassName 'Win32_Twice' -Properties 'A'
+            Register-FpsDoctorCimClass -ClassName 'Win32_Twice' -Properties 'A', 'C'
+            @($script:FpsDoctorCimClasses | Where-Object { $_.ClassName -ceq 'Win32_Twice' })[0].Properties | Should -Be @('A', 'C')
+            $script:FpsDoctorCimClasses.RemoveAt($script:FpsDoctorCimClasses.Count - 1)
             Mock Get-CimClass { [pscustomobject]@{ CimClassProperties = @([pscustomobject]@{ Name = 'Name' }, [pscustomobject]@{ Name = 'UtilizationPercentage' }, [pscustomobject]@{ Name = 'ProcessId' }, [pscustomobject]@{ Name = 'A' }) } }
             $missing = @(Test-FpsDoctorCimClasses)
             $missing.Count | Should -Be 1

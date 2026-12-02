@@ -130,7 +130,9 @@ function Invoke-FpsMainApply {
     }
 
     Write-FpsLine ''
-    if (-not $Run.NoPointOk -and -not $Run.PointSaid) {
+    # A cleanup needs no restore point: a deleted file is not in one.
+    $needsPoint = @($Rows | Where-Object { $_.Class -cne 'cleanup' }).Count -gt 0
+    if ($needsPoint -and -not $Run.NoPointOk -and -not $Run.PointSaid) {
         Write-FpsLine (Format-FpsRestorePoint -Stage taking -Language $Language)
         $Run.PointSaid = $true
         $fpsMainProgress.SayPoint = $true
@@ -188,7 +190,8 @@ function Invoke-FpsMain {
     Write-FpsLine ''
     Write-FpsLine (Format-FpsSummary -Rows $states -Language $language)
 
-    $split = Split-FpsByRisk -Rows @($states | Where-Object { $_.Class -ceq 'will-fix' })
+    # Detect hands over cleanup rows of the default set only (decision D-22).
+    $split = Split-FpsByRisk -Rows @($states | Where-Object { $_.Class -ceq 'will-fix' -or $_.Class -ceq 'cleanup' })
     if (($split.Default.Count + $split.Advanced.Count) -eq 0) {
         Write-FpsLine (Format-FpsClosing -Language $language)
         return

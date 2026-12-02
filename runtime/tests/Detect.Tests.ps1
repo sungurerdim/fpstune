@@ -519,3 +519,51 @@ Describe 'Detect classification of in-memory rows' {
         }
     }
 }
+
+Describe 'Cleanup rows (kind: cleanup)' {
+    BeforeAll {
+        function script:New-CleanRow([string]$Name, [hashtable]$Data) {
+            $base = @{ kind = 'cleanup'; title = @{ en = "Clean $Name"; tr = "Temizle $Name" }; risk = 'safe'; default = $true; apply = '$unused = 1' }
+            foreach ($key in $Data.Keys) { $base[$key] = $Data[$key] }
+            [pscustomobject]@{ Id = "cleanup:$Name"; Category = 'cleanup'; Name = $Name; Path = $null; Data = ($base | ConvertTo-Json -Depth 6 | ConvertFrom-Json) }
+        }
+    }
+    AfterEach {
+        $script:FpsEmbeddedCatalogue = $null
+        $script:FpsEmbeddedSchemaVersion = $null
+    }
+
+    It 'has its own class and carries the measured bytes, never will-fix' {
+        $s = @(Get-FpsRowState -Row (New-CleanRow a @{ detect = '2048' }))
+        $s.Count | Should -Be 1
+        $s[0].Class | Should -BeExactly 'cleanup'
+        $s[0].Current | Should -BeExactly '2048'
+    }
+
+    It 'takes the sum a Measure-Object returns (a double)' {
+        (Get-FpsRowState -Row (New-CleanRow a @{ detect = '[double]3221225472' })).Current | Should -BeExactly '3221225472'
+    }
+
+    It 'is already right with nothing to delete' {
+        (Get-FpsRowState -Row (New-CleanRow a @{ detect = '0' })).Class | Should -BeExactly 'already-right'
+    }
+
+    It 'stays a cleanup when the size is not known beforehand (-1)' {
+        (Get-FpsRowState -Row (New-CleanRow a @{ detect = '-1' })).Class | Should -BeExactly 'cleanup'
+    }
+
+    It 'is unreadable when detect returns <_>' -ForEach @("'much'", '1.5', 'throw "x"') {
+        (Get-FpsRowState -Row (New-CleanRow a @{ detect = $_ })).Class | Should -BeExactly 'unreadable'
+    }
+
+    It 'is not applicable when applicable is false' {
+        (Get-FpsRowState -Row (New-CleanRow a @{ detect = '5'; applicable = '$false' })).Class | Should -BeExactly 'not-applicable'
+    }
+
+    It 'Get-FpsState leaves out a cleanup row outside the default set, unless asked' {
+        $script:FpsEmbeddedCatalogue = @((New-CleanRow in @{ detect = '5' }), (New-CleanRow out @{ detect = '5'; default = $false }))
+        $script:FpsEmbeddedSchemaVersion = $script:FpsSchemaVersion
+        @(Get-FpsState | ForEach-Object { $_.Id }) | Should -Be @('cleanup:in')
+        @(Get-FpsState -IncludeOptionalCleanup | ForEach-Object { $_.Id }) | Should -Be @('cleanup:in', 'cleanup:out')
+    }
+}

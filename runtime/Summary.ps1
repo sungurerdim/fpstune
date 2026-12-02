@@ -147,6 +147,20 @@ function Split-FpsByRisk {
     [pscustomobject]@{ Default = $default; Advanced = $advanced }
 }
 
+function Format-FpsSize {
+    <#
+    .SYNOPSIS
+      A measured byte count as text: GB with one decimal, whole MB, or 'under
+      1 MB'. Invariant digits, so it reads the same under every culture.
+    #>
+    param([Parameter(Mandatory)][long]$Bytes, [ValidateSet('en', 'tr')][string]$Language = 'en')
+    $s = Get-FpsStrings -Language $Language
+    $inv = [Globalization.CultureInfo]::InvariantCulture
+    if ($Bytes -ge 1GB) { return [string]::Format($inv, $s.'size.gb', ($Bytes / 1GB).ToString('0.0', $inv)) }
+    if ($Bytes -ge 1MB) { return [string]::Format($inv, $s.'size.mb', [Math]::Floor($Bytes / 1MB).ToString('0', $inv)) }
+    [string]$s.'size.small'
+}
+
 function Format-FpsFixList {
     # The numbered list of settings to fix: title, a restart tag, and the risk note under it.
     param([object[]]$Rows, $Strings, [string]$Language)
@@ -156,6 +170,11 @@ function Format-FpsFixList {
         $row = $Rows[$n]
         $name = Get-FpsRowName -Row $row -Language $Language
         if ([string](Get-FpsEntryField -State $row -Name 'restart') -ceq 'reboot') { $name = "$name $($Strings.'summary.restartTag')" }
+        # A cleanup shows the size its detect measured; none when it is not known.
+        $bytes = [long]0
+        if ($row.Class -ceq 'cleanup' -and [long]::TryParse([string]$row.Current, [ref]$bytes) -and $bytes -gt 0) {
+            $name = "$name ($(Format-FpsSize -Bytes $bytes -Language $Language))"
+        }
         $prefix = ($n + 1).ToString($inv).PadLeft($width) + '. '
         Format-FpsWrapped -Text $name -Prefix $prefix
         $note = Get-FpsLocalText -Pair (Get-FpsEntryField -State $row -Name 'riskNote') -Language $Language
@@ -186,14 +205,15 @@ function Format-FpsSummary {
 
     # Every state lands in exactly one list, so the counts always add up.
     $right = @($Rows | Where-Object { $_.Class -eq 'already-right' })
-    $willFix = @($Rows | Where-Object { $_.Class -eq 'will-fix' })
+    # A cleanup of the default set is fixed by the same Enter, so it is listed with them.
+    $willFix = @($Rows | Where-Object { $_.Class -ceq 'will-fix' -or $_.Class -ceq 'cleanup' })
     $byRisk = Split-FpsByRisk -Rows $willFix
     $advanced = @($byRisk.Advanced)
     $fix = @($byRisk.Default)
     $manual = @($Rows | Where-Object { $_.Class -eq 'manual' })
     $unreadable = @($Rows | Where-Object { $_.Class -eq 'unreadable' })
     $notApplicable = @($Rows | Where-Object { $_.Class -eq 'not-applicable' })
-    $unreadable += @($Rows | Where-Object { @('already-right', 'will-fix', 'manual', 'unreadable', 'not-applicable') -cnotcontains [string]$_.Class })
+    $unreadable += @($Rows | Where-Object { @('already-right', 'will-fix', 'cleanup', 'manual', 'unreadable', 'not-applicable') -cnotcontains [string]$_.Class })
 
     $lines = New-Object System.Collections.Generic.List[string]
     $checked = if ($Rows.Count -eq 1) { $s.'summary.checkedOne' } else { $s.'summary.checkedMany' }

@@ -95,6 +95,31 @@ Describe 'Invoke-FpsMain' {
         }
     }
 
+    Context 'cleanup rows of the default set' {
+        It 'runs them on the first Enter, with the settings to fix' {
+            $clean = New-State 'cleanup:temp' 'cleanup' 'safe'
+            $script:states = @((New-State 'a:fix'), $clean)
+            $script:answers.Enqueue('')
+            Invoke-FpsMain
+            Get-Applied | Should -Be @('APPLY a:fix,cleanup:temp lang=en allow=False')
+            (Find-Question (Format-One 'applyPrompt' 2)) | Should -BeGreaterThan -1
+        }
+
+        It 'does not announce a restore point when only cleanup rows run' {
+            $script:states = @(New-State 'cleanup:temp' 'cleanup' 'safe')
+            $script:answers.Enqueue('')
+            Invoke-FpsMain
+            (Get-Applied).Count | Should -Be 1
+            Get-Screen | Should -Not -Match ([regex]::Escape($script:s.'progress.restoreTaking'))
+        }
+
+        It 'asks Detect for the default set only' {
+            $script:states = @()
+            Invoke-FpsMain
+            Should -Invoke Get-FpsState -Times 1 -Exactly -ParameterFilter { -not $IncludeOptionalCleanup }
+        }
+    }
+
     Context 'the first Enter' {
         It 'applies exactly the will-fix rows that are not advanced, in the UI language' {
             $script:states = @((New-State 'a:fix'), (New-State 'a:right' 'already-right'), (New-State 'a:manual' 'manual'), (New-State 'b:fix' 'will-fix' 'moderate'), (New-State 'c:adv' 'will-fix' 'advanced' 'NOTE'))

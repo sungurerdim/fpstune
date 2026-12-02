@@ -7,6 +7,7 @@
   },
   "fixed": { "en": "The fixture switch is now off.", "tr": "Fikstur anahtari artik kapali." },
   "risk": "moderate",
+  "perUser": true,
   "riskNote": { "en": "The switch saves a little power while it is on.", "tr": "Anahtar acikken biraz guc tasarrufu saglar." },
   "sources": [
     "https://learn.microsoft.com/powershell/module/microsoft.powershell.management/set-itemproperty",

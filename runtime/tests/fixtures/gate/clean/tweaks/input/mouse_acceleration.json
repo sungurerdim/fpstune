@@ -7,6 +7,7 @@
   },
   "fixed": { "en": "Mouse acceleration is now off.", "tr": "Fare ivmesi artik kapali." },
   "risk": "safe",
+  "perUser": true,
   "sources": ["https://learn.microsoft.com/windows/win32/api/winuser/nf-winuser-systemparametersinfoa"],
   "gain": ["experience"],
   "restart": "none",

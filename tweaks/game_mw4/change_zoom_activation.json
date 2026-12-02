@@ -1,0 +1,39 @@
+{
+  "kind": "manual",
+  "title": {
+    "en": "Set the zoom change key in Modern Warfare 4",
+    "tr": "Modern Warfare 4'te yakınlaştırma değiştirme tuşunu seç"
+  },
+  "why": {
+    "en": "Some scopes have two zoom levels, and this option decides which key switches between them. The game offers Melee or the key shared with Sprint and Focus; pick the one you do not press while aiming.",
+    "tr": "Bazı dürbünlerin iki yakınlaştırma düzeyi vardır ve aralarında hangi tuşun geçiş yapacağını bu seçenek belirler. Oyun Yakın Dövüş tuşunu ya da Koşu ve Odaklanma ile ortak tuşu sunar; nişan alırken basmadığın tuşu seç."
+  },
+  "risk": "low",
+  "sources": [
+    "https://www.dexerto.com/wikis/modern-warfare-4/mouse-keyboard-settings/",
+    "https://www.dexerto.com/wikis/modern-warfare-4/best-controller-settings/",
+    "https://tech.yahoo.com/gaming/articles/best-settings-modern-warfare-4-150836634.html",
+    "https://futives.com/games/mw4"
+  ],
+  "gain": [
+    "experience"
+  ],
+  "perUser": true,
+  "applicable": "@(Get-FpsMw4File -Kind profile).Count -gt 0",
+  "steps": {
+    "en": [
+      "Open the game settings and go to Keyboard and Mouse.",
+      "Open the Combat section and its advanced settings.",
+      "Find Change Zoom Activation.",
+      "Choose Melee, or choose Sprint, Tactical Sprint and Focus.",
+      "Aim with a scope that has two zoom levels and check that the zoom changes only when you want it to."
+    ],
+    "tr": [
+      "Oyun ayarlarını aç ve Klavye ve Fare bölümüne git.",
+      "Savaş bölümünü ve gelişmiş ayarlarını aç.",
+      "Yakınlaştırma Değiştirme Etkinleştirmesi seçeneğini bul.",
+      "Yakın Dövüş değerini ya da Koşu, Taktik Koşu ve Odaklanma değerini seç.",
+      "İki yakınlaştırma düzeyi olan bir dürbünle nişan al ve yakınlaştırmanın yalnızca istediğinde değiştiğini doğrula."
+    ]
+  }
+}

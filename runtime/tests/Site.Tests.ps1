@@ -28,7 +28,15 @@ BeforeAll {
 
     $script:outA = Build 'a'
     $script:outB = Build 'b'
-    $script:names = 'index.html', 'tr/index.html', 'site.css', 'site.js'
+    $script:names = 'index.html', 'tr/index.html'
+    $script:siteRoot = Join-Path $PSScriptRoot '../tools/site'
+    $script:css = [IO.File]::ReadAllText((Join-Path $script:siteRoot 'site.css'), $script:utf8)
+    $script:js = [IO.File]::ReadAllText((Join-Path $script:siteRoot 'site.js'), $script:utf8)
+    $script:own = [IO.File]::ReadAllText((Join-Path $script:siteRoot 'strings.json'), $script:utf8)
+    $script:runtimeStrings = @{}
+    foreach ($lang in 'en', 'tr') {
+        $script:runtimeStrings[$lang] = [IO.File]::ReadAllText((Join-Path $PSScriptRoot "../strings/$lang.json"), $script:utf8) | ConvertFrom-Json
+    }
     $script:pages = @{
         en = Read-Out $script:outA 'index.html'
         tr = Read-Out $script:outA 'tr/index.html'
@@ -37,11 +45,11 @@ BeforeAll {
 }
 
 Describe 'site.ps1 output files' {
-    It 'writes the two pages, one stylesheet and one script, and nothing else' {
+    It 'writes one file per language and nothing else' {
         $root = (Resolve-Path -LiteralPath $script:outA).ProviderPath
         $found = @(Get-ChildItem -LiteralPath $root -Recurse -File | ForEach-Object { $_.FullName.Substring($root.Length + 1).Replace('\', '/') })
         [Array]::Sort($found, [StringComparer]::Ordinal)
-        ($found -join ' ') | Should -BeExactly 'index.html site.css site.js tr/index.html'
+        ($found -join ' ') | Should -BeExactly 'index.html tr/index.html'
     }
 
     It 'gives byte-identical files on a second run' {
@@ -87,10 +95,74 @@ Describe 'site.ps1 page structure' {
     }
 
     It 'links each page to its twin in the other language' {
-        $script:pages.en | Should -Match '<a href="tr/index\.html" lang="tr" hreflang="tr">'
-        $script:pages.tr | Should -Match '<a href="\.\./index\.html" lang="en" hreflang="en">'
-        $script:pages.en | Should -Match '<link rel="stylesheet" href="site\.css">'
-        $script:pages.tr | Should -Match '<link rel="stylesheet" href="\.\./site\.css">'
+        $script:pages.en | Should -Match '<a id="twin" href="tr/index\.html" lang="tr" hreflang="tr">'
+        $script:pages.tr | Should -Match '<a id="twin" href="\.\./index\.html" lang="en" hreflang="en">'
+        $script:pages.en | Should -Match '<link rel="alternate" hreflang="tr" href="tr/index\.html">'
+    }
+
+    It 'is one file: the stylesheet and the script are inside the page' {
+        foreach ($lang in $script:langs) {
+            $page = $script:pages[$lang]
+            $page | Should -Not -Match '<link[^>]*rel="stylesheet"'
+            $page | Should -Not -Match '<script[^>]*\ssrc='
+            Count $page '<style>' | Should -Be 1
+            Count $page '<script>' | Should -Be 1
+            $page.Contains($script:css.Replace("`r`n", "`n").TrimEnd()) | Should -BeTrue
+            $page.Contains($script:js.Replace("`r`n", "`n").TrimEnd()) | Should -BeTrue
+        }
+        $script:css | Should -Not -Match '</'
+        $script:js | Should -Not -Match '</'
+    }
+
+    It 'answers what it is, how to run it and whether it is safe before the list' {
+        $page = $script:pages.en
+        $page.Contains('fpstune checks 5 Windows 11 settings') | Should -BeTrue
+        $list = $page.IndexOf('<div class="layout">')
+        $run = $page.IndexOf('<h2 id="install-heading">Run it</h2>')
+        $safe = $page.IndexOf('<h2 id="safe-heading">Is it safe?</h2>')
+        $run | Should -BeGreaterThan 0
+        $safe | Should -BeGreaterThan $run
+        $list | Should -BeGreaterThan $safe
+        $intro = $page.Substring($run, $list - $run)
+        Count $intro '<li>' | Should -Be 9
+        $intro | Should -Match 'Advanced settings are listed apart'
+        $intro | Should -Match 'restore point'
+        $intro | Should -Match 'To undo, use Windows System Restore'
+    }
+
+    It 'never skips a heading level' {
+        foreach ($lang in $script:langs) {
+            $last = 0
+            foreach ($m in [regex]::Matches($script:pages[$lang], '<h([1-6])[ >]')) {
+                $level = [int]$m.Groups[1].Value
+                $level | Should -BeLessOrEqual ($last + 1)
+                $last = $level
+            }
+        }
+    }
+
+    It 'links every category from the category list, with its count' {
+        $script:pages.en.Contains('<li><a href="#cat-power"><span>Power</span> <span class="count">1</span></a></li>') | Should -BeTrue
+        foreach ($lang in $script:langs) {
+            Count $script:pages[$lang] '<a href="#cat-' | Should -Be 5
+            foreach ($m in [regex]::Matches($script:pages[$lang], '<a href="#(cat-[a-z0-9_]+)"')) {
+                Count $script:pages[$lang] (' id="' + $m.Groups[1].Value + '"') | Should -Be 1
+            }
+        }
+    }
+
+    It 'explains every label once' {
+        foreach ($lang in $script:langs) { Count $script:pages[$lang] '<dt>' | Should -Be 9 }
+        foreach ($term in 'Risk: safe', 'Risk: low', 'Risk: moderate', 'Risk: advanced', 'Automatic', 'Manual', 'Cleanup', 'Restores the default', 'Needs a restart') {
+            Count $script:pages.en ('<dt>' + $term + '</dt>') | Should -Be 1 -Because $term
+        }
+    }
+
+    It 'has a no-result state with a way out' {
+        foreach ($lang in $script:langs) {
+            $script:pages[$lang] | Should -Match '(?s)<div id="empty" hidden>.*?<button type="button" id="empty-reset">[^<]+</button>'
+            $script:pages[$lang] | Should -Match '<button type="button" id="f-reset" hidden>[^<]+</button>'
+        }
     }
 
     It 'shows the one-line install command built from -RunUrl' {
@@ -113,8 +185,9 @@ Describe 'site.ps1 page structure' {
 
     It 'leaves the search box and the copy buttons hidden until the script shows them' {
         foreach ($lang in $script:langs) {
-            $script:pages[$lang] | Should -Match '<div id="filters"[^>]* hidden>'
-            Count $script:pages[$lang] '<button\b(?![^>]* hidden)' | Should -Be 0
+            $script:pages[$lang] | Should -Match '<div id="searchbar" role="search" hidden>'
+            $script:pages[$lang] | Should -Match '<fieldset id="filters" hidden>'
+            Count $script:pages[$lang] '<button type="button" class="copy"(?! hidden)' | Should -Be 0
         }
     }
 }
@@ -149,8 +222,8 @@ Describe 'site.ps1 rows' {
             foreach ($lang in $script:langs) {
                 $other = if ($lang -ceq 'en') { 'tr' } else { 'en' }
                 $page = $script:pages[$lang]
-                $page.Contains('<h3>' + (Encode $row.Data.title.$lang) + '</h3>') | Should -BeTrue -Because "$($row.Id) title ($lang)"
-                $page.Contains('<h3>' + (Encode $row.Data.title.$other) + '</h3>') | Should -BeFalse -Because "$($row.Id) title ($other)"
+                $page.Contains('<h4>' + (Encode $row.Data.title.$lang) + '</h4>') | Should -BeTrue -Because "$($row.Id) title ($lang)"
+                $page.Contains('<h4>' + (Encode $row.Data.title.$other) + '</h4>') | Should -BeFalse -Because "$($row.Id) title ($other)"
                 $page.Contains('<p>' + (Encode $row.Data.why.$lang) + '</p>') | Should -BeTrue -Because "$($row.Id) why ($lang)"
             }
         }
@@ -178,27 +251,53 @@ Describe 'site.ps1 rows' {
     }
 
     It 'groups rows under the display name of their category' {
-        $script:pages.en | Should -Match '<h2>BIOS and UEFI <span class="count">\(1\)</span></h2>'
-        $script:pages.en | Should -Match '<h2>Game: demo <span class="count">\(1\)</span></h2>'
-        $script:pages.tr | Should -Match '<h2>Oyun: demo <span class="count">\(1\)</span></h2>'
-        Count $script:pages.en '<section class="category">' | Should -Be 5
+        foreach ($lang in $script:langs) {
+            foreach ($category in 'firmware', 'game_mw4', 'input') {
+                $name = Encode $script:runtimeStrings[$lang]."category.$category"
+                $script:pages[$lang].Contains('<h3>' + $name + ' <span class="count">(1)</span></h3>') | Should -BeTrue -Because "$category ($lang)"
+            }
+            Count $script:pages[$lang] '<section class="category" id="cat-' | Should -Be 5
+        }
+    }
+
+    It 'names the gain kinds with the words the console prints, as a filter and on the row' {
+        foreach ($lang in $script:langs) {
+            $page = $script:pages[$lang]
+            $r = $script:runtimeStrings[$lang]
+            foreach ($gain in 'fps', 'latency', 'thermal', 'disk') {
+                $page.Contains('<option value="' + $gain + '">' + (Encode $r."gain.$gain") + '</option>') | Should -BeTrue -Because "$gain ($lang)"
+            }
+            $page | Should -Not -Match '<option value="privacy">'
+            $page.Contains('<span>' + (Encode $r.'gain.fps') + ', ' + (Encode $r.'gain.thermal') + '</span>') | Should -BeTrue
+        }
+        $script:own | Should -Not -MatchExactly '"gains"|"categories"'
+    }
+
+    It 'marks a guard row and says what a reader must know before pasting' {
+        $page = $script:pages.en
+        Count $page '<span class="chip">Restores the default</span>' | Should -Be 1
+        Count $page '<li>This setting belongs to your Windows account\.' | Should -Be 1
+        Count $page '<li>Only on PCs with NVIDIA graphics\.</li>' | Should -Be 1
+        Count $page '<li>The commands below call fpstune&#39;s own helper functions' | Should -Be 1
+        Count $page '<li>What this deletes cannot be rebuilt\.' | Should -Be 1
     }
 
     It 'carries the filter facts on each row' {
-        $script:pages.en | Should -Match '<details class="row" id="power:boost" data-category="power" data-risk="low" data-kind="tweak" data-restart="reboot">'
-        $script:pages.en | Should -Match '<details class="row" id="bios:profile" data-category="bios" data-risk="low" data-kind="manual" data-restart="none">'
-        $script:pages.en | Should -Match '<option value="game_demo">Game: demo</option>'
+        $script:pages.en | Should -Match '<details class="row" id="power:boost" data-category="power" data-risk="low" data-kind="tweak" data-restart="reboot" data-gain="fps thermal">'
+        $script:pages.en | Should -Match '<details class="row" id="firmware:profile" data-category="firmware" data-risk="low" data-kind="manual" data-restart="none" data-gain="fps">'
+        $script:pages.en | Should -Match '<option value="game_mw4">Call of Duty: Modern Warfare 4</option>'
     }
 
     It 'says risk as a word and marks a restart' {
-        $script:pages.en | Should -Match '<span class="risk risk-advanced">Risk: advanced</span>'
-        Count $script:pages.en 'Needs a restart' | Should -Be 1
+        $script:pages.en | Should -Match '<span class="chip risk-advanced">Risk: advanced</span>'
+        Count $script:pages.en '<span class="chip">Needs a restart</span>' | Should -Be 1
+        $script:pages.en | Should -Match '<div class="note note-advanced">'
         $script:pages.en.Contains('<p>Changes what you see; try it in a match first.</p>') | Should -BeTrue
     }
 
     It 'shows a manual row as numbered steps' {
         $script:pages.en.Contains('<ol>' + "`n" + '<li>Open the setup &lt;F2&gt;.</li>' + "`n" + '<li>Select the profile.</li>' + "`n" + '<li>Save &amp; exit.</li>' + "`n" + '</ol>') | Should -BeTrue
-        Count $script:pages.tr '<ol>' | Should -Be 1
+        Count $script:pages.tr '<ol>' | Should -Be 2
     }
 
     It 'says there is nothing to undo for a guard row and for a cleanup' {
@@ -232,7 +331,7 @@ Describe 'site.ps1 escaping and outside references' {
 
     It 'never fills a template token that came from tweak text' {
         foreach ($lang in $script:langs) {
-            $script:pages[$lang].Contains('{{sections}}</h3>') | Should -BeTrue
+            $script:pages[$lang].Contains('{{sections}}</h4>') | Should -BeTrue
             Count $script:pages[$lang] '\{\{' | Should -Be 1
         }
     }
@@ -253,11 +352,38 @@ Describe 'site.ps1 escaping and outside references' {
                     ($allowed -ccontains $url) | Should -BeTrue -Because "only sources and the repository are linked: $url"
                 }
             }
-            $script:pages[$lang] | Should -Not -Match '<(img|iframe|object|embed|video|audio|style)\b'
+            $script:pages[$lang] | Should -Not -Match '<(img|iframe|object|embed|video|audio)\b'
             $script:pages[$lang] | Should -Not -Match '\sstyle="'
         }
-        Read-Out $script:outA 'site.css' | Should -Not -Match 'url\(|@import|@font-face|http'
-        Read-Out $script:outA 'site.js' | Should -Not -Match 'http|fetch\(|XMLHttpRequest|import\(|innerHTML|eval\('
+        $script:css | Should -Not -Match 'url\(|@import|@font-face|http'
+        $script:js | Should -Not -Match 'http|fetch\(|XMLHttpRequest|import\(|innerHTML|eval\('
+    }
+}
+
+Describe 'site.ps1 style and copy rules' {
+    It 'defines every colour as a token, in both themes' {
+        $light = [regex]::Match($script:css, '(?s)^:root \{(.*?)\}', 'Multiline').Groups[1].Value
+        $dark = [regex]::Match($script:css, '(?s)prefers-color-scheme: dark\) \{\s*:root \{(.*?)\}').Groups[1].Value
+        $defined = @([regex]::Matches($light, '(--[a-z-]+):') | ForEach-Object { $_.Groups[1].Value })
+        foreach ($m in [regex]::Matches($script:css, 'var\((--[a-z-]+)\)')) {
+            ($defined -ccontains $m.Groups[1].Value) | Should -BeTrue -Because $m.Groups[1].Value
+        }
+        $colours = @([regex]::Matches($light, '(--[a-z-]+): #') | ForEach-Object { $_.Groups[1].Value })
+        $colours.Count | Should -BeGreaterThan 6
+        foreach ($name in $colours) { $dark | Should -Match ([regex]::Escape($name) + ': #') }
+        # A colour outside the two token blocks is a colour that has no dark twin.
+        $rest = $script:css.Replace($light, '').Replace($dark, '')
+        $rest | Should -Not -Match '#[0-9a-fA-F]{3,8}\b|rgb\(|hsl\('
+    }
+
+    It 'has a print style, moves nothing and uses system fonts' {
+        $script:css | Should -Match '@media print'
+        $script:css | Should -Not -Match 'animation|transition|scroll-behavior'
+        $script:css | Should -Match 'system-ui'
+    }
+
+    It 'claims no number with a unit in its own text (C11)' {
+        $script:own | Should -Not -Match '[0-9]\s*(%|ms\b|fps\b|FPS\b)'
     }
 }
 
@@ -265,6 +391,13 @@ Describe 'site.ps1 refusals' {
     It 'refuses a -RunUrl that is not a plain https URL' {
         { & $script:site -Out (Join-Path $TestDrive 'x') -TweaksRoot $script:fixture -RunUrl 'http://example.org/run.ps1' } | Should -Throw '*-RunUrl*'
         { & $script:site -Out (Join-Path $TestDrive 'x') -TweaksRoot $script:fixture -RunUrl 'https://example.org/"><script>' } | Should -Throw '*-RunUrl*'
+    }
+
+    It 'refuses a category the console has no display name for' {
+        $odd = Join-Path $TestDrive 'odd'
+        [void][IO.Directory]::CreateDirectory((Join-Path $odd 'zzz'))
+        [IO.File]::Copy((Join-Path $script:fixture 'firmware/profile.json'), (Join-Path (Join-Path $odd 'zzz') 'a.json'))
+        { & $script:site -Out (Join-Path $TestDrive 'z') -TweaksRoot $odd } | Should -Throw '*category.zzz*'
     }
 
     It 'refuses a row whose id is not <category>:<name>' {

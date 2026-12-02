@@ -1,0 +1,10 @@
+// A cut-down copy of the shape MW4 (cod26) writes: Name@scope;hash = value // range
+TextureQuality@0;61129;7764 = 1 // 0 to 3
+ResolutionMultiplier@0;64786;30730 = 50 // 0 to 200
+AspectRatio@0;19775;7764 = auto // one of auto, standard, 5:4, wide 16:9
+DxrMode@0;1234;7764 = Off // one of Off, On
+DxrMode@1;5678;7764 = Low // one of Off, Low, Medium, High, Ultra
+MusicVolume@0;2222;7764 = 0.750000 // 0.000000 to 1.000000
+Resolution@0;4321;7764 = 2560x1440
+VoiceOutputDevice@0;2059;35888 =
+Some line the tool does not know ## 42

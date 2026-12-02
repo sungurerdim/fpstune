@@ -1,0 +1,36 @@
+{
+  "kind": "tweak",
+  "title": {
+    "en": "Let the CPU hold its clock speed through short pauses",
+    "tr": "Kısa duraklamalarda işlemci saat hızının korunmasını sağla"
+  },
+  "why": {
+    "en": "Windows can lower the CPU clock speed after a single quiet check, so a short pause between two frames drops the clock just before the next burst of work.",
+    "tr": "Windows tek bir sakin denetimden sonra işlemci saat hızını düşürebilir; iki kare arasındaki kısa bir duraklama, bir sonraki iş yükünden hemen önce saat hızını düşürür."
+  },
+  "fixed": {
+    "en": "The CPU now keeps its clock speed through short pauses instead of dropping it at once.",
+    "tr": "İşlemci artık kısa duraklamalarda saat hızını hemen düşürmek yerine koruyor."
+  },
+  "risk": "moderate",
+  "riskNote": {
+    "en": "The clock speed stays high longer after work ends, so the CPU draws more power and runs warmer. On a CPU with two kinds of cores, the second kind has its own setting, which stays as it is.",
+    "tr": "İş bitince saat hızı daha uzun süre yüksek kalır, bu yüzden işlemci daha fazla güç çeker ve daha çok ısınır. İki tür çekirdeği olan işlemcilerde ikinci türün kendi ayarı vardır ve o değişmez."
+  },
+  "sources": [
+    "https://learn.microsoft.com/en-us/windows-server/administration/performance-tuning/hardware/power/processor-power-management-tuning",
+    "https://learn.microsoft.com/en-us/windows-hardware/customize/power-settings/options-for-perf-state-engine-perfdecreasetime"
+  ],
+  "gain": [
+    "fps",
+    "latency"
+  ],
+  "restart": "none",
+  "applicable": "$s = (Get-ItemProperty -Path 'HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Power\\User\\PowerSchemes' -Name ActivePowerScheme -ErrorAction Stop).ActivePowerScheme; $d = Get-ItemProperty -Path ('HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Power\\PowerSettings\\54533251-82be-4824-96c1-47b60b740d00\\d8edeb9b-95cf-4f95-a73c-b061973693c8\\DefaultPowerSchemeValues\\' + $s) -Name ACSettingIndex -ErrorAction SilentlyContinue; $ad = Get-ItemProperty -Path ('HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Power\\PowerSettings\\54533251-82be-4824-96c1-47b60b740d00\\8baa4a8a-14c6-4451-8e8b-14bdbd197537\\DefaultPowerSchemeValues\\' + $s) -Name ACSettingIndex -ErrorAction SilentlyContinue; $au = Get-ItemProperty -Path ('HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Power\\User\\PowerSchemes\\' + $s + '\\54533251-82be-4824-96c1-47b60b740d00\\8baa4a8a-14c6-4451-8e8b-14bdbd197537') -Name ACSettingIndex -ErrorAction SilentlyContinue; $a = if ($null -ne $au) { [int]$au.ACSettingIndex } elseif ($null -ne $ad) { [int]$ad.ACSettingIndex } else { -1 }; [bool]($null -ne $d -and $a -eq 0)",
+  "detect": "$s = (Get-ItemProperty -Path 'HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Power\\User\\PowerSchemes' -Name ActivePowerScheme -ErrorAction Stop).ActivePowerScheme; $d = Get-ItemProperty -Path ('HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Power\\PowerSettings\\54533251-82be-4824-96c1-47b60b740d00\\d8edeb9b-95cf-4f95-a73c-b061973693c8\\DefaultPowerSchemeValues\\' + $s) -Name ACSettingIndex -ErrorAction SilentlyContinue; $u = Get-ItemProperty -Path ('HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Power\\User\\PowerSchemes\\' + $s + '\\54533251-82be-4824-96c1-47b60b740d00\\d8edeb9b-95cf-4f95-a73c-b061973693c8') -Name ACSettingIndex -ErrorAction SilentlyContinue; $c = if ($null -ne $u) { [int]$u.ACSettingIndex } elseif ($null -ne $d) { [int]$d.ACSettingIndex } else { -1 }; $c",
+  "target": {
+    "command": "$s = (Get-ItemProperty -Path 'HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Power\\User\\PowerSchemes' -Name ActivePowerScheme -ErrorAction Stop).ActivePowerScheme; $d = Get-ItemProperty -Path ('HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Power\\PowerSettings\\54533251-82be-4824-96c1-47b60b740d00\\d8edeb9b-95cf-4f95-a73c-b061973693c8\\DefaultPowerSchemeValues\\' + $s) -Name ACSettingIndex -ErrorAction SilentlyContinue; $u = Get-ItemProperty -Path ('HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Power\\User\\PowerSchemes\\' + $s + '\\54533251-82be-4824-96c1-47b60b740d00\\d8edeb9b-95cf-4f95-a73c-b061973693c8') -Name ACSettingIndex -ErrorAction SilentlyContinue; $c = if ($null -ne $u) { [int]$u.ACSettingIndex } elseif ($null -ne $d) { [int]$d.ACSettingIndex } else { -1 }; if ($c -ge 0 -and $c -gt 3) { $c } else { 3 }"
+  },
+  "apply": "$s = (Get-ItemProperty -Path 'HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Power\\User\\PowerSchemes' -Name ActivePowerScheme -ErrorAction Stop).ActivePowerScheme; $exe = \"$env:SystemRoot\\System32\\powercfg.exe\"; & $exe /setacvalueindex $s 54533251-82be-4824-96c1-47b60b740d00 d8edeb9b-95cf-4f95-a73c-b061973693c8 $Target | Out-Null; if ($LASTEXITCODE -ne 0) { throw 'powercfg could not set the value.' }; & $exe /setactive $s | Out-Null; if ($LASTEXITCODE -ne 0) { throw 'powercfg could not re-activate the plan.' }",
+  "revert": "$s = (Get-ItemProperty -Path 'HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Power\\User\\PowerSchemes' -Name ActivePowerScheme -ErrorAction Stop).ActivePowerScheme; $v = [int](Get-ItemProperty -Path ('HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Power\\PowerSettings\\54533251-82be-4824-96c1-47b60b740d00\\d8edeb9b-95cf-4f95-a73c-b061973693c8\\DefaultPowerSchemeValues\\' + $s) -Name ACSettingIndex -ErrorAction Stop).ACSettingIndex; $exe = \"$env:SystemRoot\\System32\\powercfg.exe\"; & $exe /setacvalueindex $s 54533251-82be-4824-96c1-47b60b740d00 d8edeb9b-95cf-4f95-a73c-b061973693c8 $v | Out-Null; if ($LASTEXITCODE -ne 0) { throw 'powercfg could not set the value.' }; & $exe /setactive $s | Out-Null; if ($LASTEXITCODE -ne 0) { throw 'powercfg could not re-activate the plan.' }"
+}

@@ -1,0 +1,28 @@
+{
+  "kind": "tweak",
+  "title": {
+    "en": "Check a policy with no edition check",
+    "tr": "Surum denetimi olmayan bir ilke"
+  },
+  "why": {
+    "en": "ED1 fixture: apply writes a machine policy and nothing says on which editions it works.",
+    "tr": "ED1 fiksturu: apply bir makine ilkesi yazar ve hangi surumlerde calistigini hicbir sey soylemez."
+  },
+  "fixed": {
+    "en": "Fixture fixed.",
+    "tr": "Fikstur duzeldi."
+  },
+  "risk": "safe",
+  "sources": [
+    "https://learn.microsoft.com/powershell/scripting/overview"
+  ],
+  "gain": [
+    "experience"
+  ],
+  "detect": "[string][int](Get-ItemProperty -Path 'HKLM:\\SOFTWARE\\Policies\\FpsTuneFixture' -Name Value -ErrorAction Stop).Value",
+  "target": {
+    "value": 1
+  },
+  "apply": "Set-ItemProperty -Path 'HKLM:\\SOFTWARE\\Policies\\FpsTuneFixture' -Name Value -Value $Target",
+  "revert": "Remove-ItemProperty -Path 'HKLM:\\SOFTWARE\\Policies\\FpsTuneFixture' -Name Value -ErrorAction SilentlyContinue"
+}

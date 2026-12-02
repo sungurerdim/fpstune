@@ -7,45 +7,88 @@
 <title>{{pageTitle}}</title>
 <meta name="description" content="{{description}}">
 <link rel="alternate" hreflang="{{otherLang}}" href="{{otherHref}}">
-<link rel="stylesheet" href="{{assets}}site.css">
-<script src="{{assets}}site.js" defer></script>
+<style>
+{{css}}</style>
 </head>
 <body>
 <a class="skip" href="#settings">{{skip}}</a>
 <header>
-<div class="top">
-<h1>{{heading}}</h1>
-<a href="{{otherHref}}" lang="{{otherLang}}" hreflang="{{otherLang}}">{{otherLanguage}}</a>
-</div>
-<p>{{intro}}</p>
-<section class="install" aria-labelledby="install-heading">
+<p class="brand">{{heading}}</p>
+<a id="twin" href="{{otherHref}}" lang="{{otherLang}}" hreflang="{{otherLang}}">{{otherLanguage}}</a>
+</header>
+<main>
+<h1>{{pageTitle}}</h1>
+<p class="lede">{{lede}}</p>
+<div class="intro">
+<section class="card" aria-labelledby="install-heading">
 <h2 id="install-heading">{{installHeading}}</h2>
 <p>{{installHint}}</p>
 <div class="code">
 <pre><code>{{installCommand}}</code></pre>
 <button type="button" class="copy" hidden aria-label="{{installCopyLabel}}">{{copy}}</button>
 </div>
+<ol>
+{{howSteps}}
+</ol>
 </section>
-</header>
-<div id="filters" role="search" aria-labelledby="filter-heading" hidden>
-<h2 id="filter-heading">{{filterHeading}}</h2>
-<div class="fields">
-<label class="wide">{{search}} <input type="search" id="f-search" autocomplete="off"></label>
+<section class="card" aria-labelledby="safe-heading">
+<h2 id="safe-heading">{{safeHeading}}</h2>
+<ul>
+{{safePoints}}
+</ul>
+</section>
+</div>
+<div class="layout">
+<nav class="cats" aria-labelledby="cats-heading">
+<h2 id="cats-heading">{{categoriesHeading}}</h2>
+<ul>
+{{categoryLinks}}
+</ul>
+</nav>
+<div class="content">
+<h2 id="list-heading">{{listHeading}} <span class="count">({{rowCount}})</span></h2>
+<div id="searchbar" role="search" hidden>
+<label for="f-search">{{search}}</label>
+<input type="search" id="f-search" autocomplete="off" placeholder="{{searchPlaceholder}}">
+<div class="bar">
+<p id="shown" role="status" data-template="{{shown}}"></p>
+<button type="button" id="f-reset" hidden>{{reset}}</button>
+<button type="button" id="f-toggle" data-open="{{expandAll}}" data-close="{{collapseAll}}">{{expandAll}}</button>
+</div>
+</div>
+<fieldset id="filters" hidden>
+<legend>{{filterHeading}}</legend>
 <label>{{category}} <select id="f-category"><option value="">{{all}}</option>
 {{categoryOptions}}</select></label>
+<label>{{gainFilter}} <select id="f-gain"><option value="">{{all}}</option>
+{{gainOptions}}</select></label>
 <label>{{risk}} <select id="f-risk"><option value="">{{all}}</option>
 {{riskOptions}}</select></label>
 <label>{{kind}} <select id="f-kind"><option value="">{{all}}</option>
 {{kindOptions}}</select></label>
 <label class="check"><input type="checkbox" id="f-restart"> {{restartOnly}}</label>
+</fieldset>
+<details class="legend">
+<summary>{{legendHeading}}</summary>
+<dl>
+{{legendItems}}
+</dl>
+</details>
+<div id="settings" tabindex="-1" data-copy="{{copy}}" data-copied="{{copied}}" data-copy-failed="{{copyFailed}}">
+{{sections}}</div>
+<div id="empty" hidden>
+<p><strong>{{emptyHeading}}</strong></p>
+<p>{{emptyHint}}</p>
+<button type="button" id="empty-reset">{{reset}}</button>
 </div>
-<p id="shown" role="status" data-template="{{shown}}"></p>
 </div>
-<main id="settings" tabindex="-1" data-copy="{{copy}}" data-copied="{{copied}}" data-copy-failed="{{copyFailed}}">
-{{sections}}</main>
+</div>
+</main>
 <p id="announce" class="visually-hidden" role="status"></p>
 <footer>
 <p>{{footer}} <a href="{{repoUrl}}">{{repoUrl}}</a></p>
 </footer>
+<script>
+{{js}}</script>
 </body>
 </html>

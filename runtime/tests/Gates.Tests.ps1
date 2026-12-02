@@ -164,7 +164,7 @@ Describe 'LN1 native exe output never feeds detect/applicable/target/instances' 
 
     It 'reports detect = <Command>' -ForEach @(
         @{ Command = '$s = & netsh.exe interface teredo show state; [string]$s.Count' }
-        @{ Command = '"$(powercfg /getactivescheme)".Length.ToString()' }
+        @{ Command = '[string]"$(powercfg /getactivescheme)".Length' }
     ) {
         $root = New-GateRoot -Overlay 'ln1' -Remove @('tweaks/windows/piped.json', 'tweaks/windows/expression.json', 'tweaks/windows/instances.json')
         Edit-GateJson $root 'tweaks/windows/assigned.json' { param($d) Set-Field $d 'detect' $Command }
@@ -187,7 +187,7 @@ Describe 'LN2 human-text properties are never compared or parsed' {
         @{ Field = 'detect'; Command = '(Get-WinEvent -LogName System -MaxEvents 1).Message -replace ''\s'', ''''' }
         @{ Field = 'detect'; Command = '[string]((Get-WinEvent -LogName System -MaxEvents 1).Message | Select-String -Pattern ''error'' -Quiet)' }
         @{ Field = 'detect'; Command = '[string](Select-String -InputObject (Get-CimInstance -ClassName Win32_OperatingSystem).Caption -Pattern ''Pro'' -Quiet)' }
-        @{ Field = 'apply'; Command = '$a = Get-NetAdapter | Where-Object { $_.InterfaceDescription -match ''Realtek'' }; Set-NetAdapterRss -Name $a.Name -Enabled $true' }
+        @{ Field = 'apply'; Command = '$a = Get-NetAdapter | Where-Object { $_.InterfaceDescription -match ''Realtek'' }; Set-NetAdapterRss -Name ([WildcardPattern]::Escape($a.Name)) -Enabled $true' }
     ) {
         $root = New-GateRoot -Overlay 'ln2'
         Edit-GateJson $root 'tweaks/windows/text_compare.json' {
@@ -478,6 +478,9 @@ Describe 'FS1 the runtime writes no file' {
         @{ Write = '$doc = New-Object Xml.XmlDocument; $doc.LoadXml(''<a/>''); $doc.Save((Join-Path $env:TEMP ''fpstune-note.xml''))' }
         @{ Write = 'Copy-Item -LiteralPath $PSCommandPath -Destination (Join-Path $env:TEMP ''fpstune-copy.ps1'')' }
         @{ Write = 'Move-Item -LiteralPath (Join-Path $env:TEMP ''a.txt'') -Destination (Join-Path $env:TEMP ''b.txt'')' }
+        @{ Write = 'Invoke-WebRequest -Uri ''https://example.invalid/a.exe'' -OutFile (Join-Path $env:TEMP ''a.exe'') -UseBasicParsing' }
+        @{ Write = 'Invoke-RestMethod -Uri ''https://example.invalid/a.json'' -OutFile (Join-Path $env:TEMP ''a.json'')' }
+        @{ Write = 'Start-BitsTransfer -Source ''https://example.invalid/a.exe'' -Destination (Join-Path $env:TEMP ''a.exe'')' }
     ) {
         $text = "# Gate fixture: a runtime file that writes a file.`r`nfunction Save-FixtureNote {`r`n    $Write`r`n}`r`n"
         $root = New-GateRoot -Files @{ 'runtime/Writer.ps1' = $text }
@@ -493,6 +496,8 @@ Describe 'FS1 the runtime writes no file' {
         @{ Read = '$s = [IO.FileStream]::new($PSCommandPath, [IO.FileMode]::Open, [IO.FileAccess]::Read); $s.Dispose()' }
         @{ Read = '$s = New-Object IO.FileStream $PSCommandPath, ''Open'', ''Read''; $s.Dispose()' }
         @{ Read = '$doc = New-Object Xml.XmlDocument; $doc.LoadXml(''<a/>''); $doc.OuterXml' }
+        @{ Read = 'Remove-Item -LiteralPath (Join-Path $env:TEMP ''fpstune-note.txt'') -Force -ErrorAction SilentlyContinue' }
+        @{ Read = '(Invoke-WebRequest -Uri ''https://example.invalid/a.json'' -UseBasicParsing).StatusCode' }
     ) {
         $text = "# Gate fixture: a runtime file that only reads.`r`nfunction Read-FixtureNote {`r`n    $Read`r`n}`r`n"
         $root = New-GateRoot -Files @{ 'runtime/Reader.ps1' = $text }
@@ -522,6 +527,39 @@ Describe 'FS1 the runtime writes no file' {
         $text = [IO.File]::ReadAllText((Join-Path $script:fixtures 'fs1_scope/runtime/tools/build.ps1'), $script:utf8)
         $root = New-GateRoot -Files @{ 'runtime/Apply.ps1' = $text }
         Assert-Finding (Invoke-Gate -Root $root) 'FS1' 'Apply.ps1'
+    }
+
+    # The doctor (runtime/doctor/*.ps1) ships in the bundle and is bound like
+    # runtime/*.ps1. Decision D-36 allows one file there to write: PresentMon.ps1.
+    It 'reports a write in a doctor file other than PresentMon.ps1 (<Leaf>)' -ForEach @(
+        @{ Leaf = 'Other.ps1' }
+        @{ Leaf = 'Sampler.ps1' }
+        @{ Leaf = 'gate.ps1' }
+        @{ Leaf = 'GameConfig.ps1' }
+    ) {
+        $text = "# Gate fixture: a doctor file that downloads a file.`r`nfunction Save-FixtureTool {`r`n    Invoke-WebRequest -Uri 'https://example.invalid/a.exe' -OutFile (Join-Path `$env:TEMP 'a.exe') -UseBasicParsing`r`n}`r`n"
+        $root = New-GateRoot -Files @{ "runtime/doctor/$Leaf" = $text }
+        $result = Invoke-Gate -Root $root
+        Assert-Finding $result 'FS1' $Leaf
+        @($result.Findings | Where-Object { $_.File -ceq "runtime/doctor/$Leaf" }).Count | Should -Be 1
+    }
+
+    It 'does not report runtime/doctor/PresentMon.ps1, the one doctor file that may write (D-36)' {
+        $text = "# Gate fixture: the PresentMon download.`r`nfunction Save-FixtureTool {`r`n    New-Item -ItemType Directory -Path (Join-Path `$env:TEMP 'x') | Out-Null`r`n    Invoke-WebRequest -Uri 'https://example.invalid/a.exe' -OutFile (Join-Path `$env:TEMP 'x/a.exe') -UseBasicParsing`r`n}`r`n"
+        $root = New-GateRoot -Files @{ 'runtime/doctor/PresentMon.ps1' = $text }
+        Assert-Clean (Invoke-Gate -Root $root)
+    }
+
+    It 'reports runtime/PresentMon.ps1: the exemption is the path, not the name' {
+        $text = "# Gate fixture.`r`nfunction Save-FixtureTool {`r`n    Invoke-WebRequest -Uri 'https://example.invalid/a.exe' -OutFile (Join-Path `$env:TEMP 'a.exe')`r`n}`r`n"
+        $root = New-GateRoot -Files @{ 'runtime/PresentMon.ps1' = $text }
+        Assert-Finding (Invoke-Gate -Root $root) 'FS1' 'PresentMon.ps1'
+    }
+
+    It 'binds a doctor file with the other runtime rules too (LN4)' {
+        $text = "# Gate fixture: a case-insensitive match in a doctor file.`r`nfunction Test-FixtureName {`r`n    param([string]`$Name)`r`n    `$Name -match '^[A-Z]+`$'`r`n}`r`n"
+        $root = New-GateRoot -Files @{ 'runtime/doctor/Other.ps1' = $text }
+        Assert-Finding (Invoke-Gate -Root $root) 'LN4' 'Other.ps1'
     }
 }
 
@@ -665,7 +703,7 @@ Describe 'LN2 a human-text property is never selected by name' {
         @{ Field = 'detect'; Command = '[string]@(Get-CimInstance -ClassName Win32_NetworkAdapter | % -MemberName ''Description'')[0]' }
         @{ Field = 'applicable'; Command = '[bool](Get-WinEvent -LogName System -MaxEvents 1 | select -expand Message)' }
         @{ Field = 'instances'; Command = 'Get-NetAdapter -Physical | Select-Object @{ n = ''id''; e = { $_.InterfaceGuid } }, InterfaceDescription' }
-        @{ Field = 'apply'; Command = '$n = Get-NetAdapter | Sort-Object InterfaceDescription | Select-Object -First 1; Set-NetAdapterRss -Name $n.Name -Enabled $true' }
+        @{ Field = 'apply'; Command = '$n = Get-NetAdapter | Sort-Object InterfaceDescription | Select-Object -First 1; Set-NetAdapterRss -Name ([WildcardPattern]::Escape($n.Name)) -Enabled $true' }
     ) {
         $root = New-GateRoot -Overlay 'ln2'
         Edit-GateJson $root 'tweaks/windows/text_compare.json' {

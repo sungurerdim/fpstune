@@ -72,6 +72,16 @@
       "description": "true when the row reads or writes the signed-in user's own state (HKCU, the user profile). When another account approved the elevation, that state belongs to the approving account, so the row is not applicable (C9).",
       "type": "boolean"
     },
+    "gateNote": {
+      "description": "The row's answer to a gate rule it cannot satisfy, keyed by the rule id, with the reason. LN6: the row compares enum text because no numeric value is documented. ED1: the row writes a machine policy and does not check the edition because the policy works on Home. The gate fails a note that has nothing to excuse.",
+      "type": "object",
+      "additionalProperties": false,
+      "minProperties": 1,
+      "properties": {
+        "LN6": { "type": "string", "minLength": 20 },
+        "ED1": { "type": "string", "minLength": 20 }
+      }
+    },
     "game": {
       "description": "The game or launcher whose own file the row writes, when the folder does not say it (a Steam row under tweaks/background). A row under tweaks/game_<title> belongs to <title> and needs no game field. While it runs, the row is skipped (#113).",
       "type": "string",

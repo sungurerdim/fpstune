@@ -21,6 +21,9 @@
     "ram"
   ],
   "restart": "none",
+  "gateNote": {
+    "ED1": "The browser reads its own policy key on every Windows edition; this is not a Windows group policy."
+  },
   "applicable": "[bool]((Test-Path -LiteralPath 'HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\App Paths\\brave.exe') -or (Test-Path -LiteralPath 'HKCU:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\App Paths\\brave.exe'))",
   "detect": "$p = Get-ItemProperty -Path 'HKLM:\\SOFTWARE\\Policies\\BraveSoftware\\Brave' -ErrorAction SilentlyContinue; if ($null -eq $p -or $null -eq $p.BackgroundModeEnabled) { 1 } else { [int]$p.BackgroundModeEnabled }",
   "target": {

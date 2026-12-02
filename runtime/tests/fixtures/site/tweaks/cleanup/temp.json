@@ -11,7 +11,8 @@
   "risk": "safe",
   "sources": ["https://example.com/temp"],
   "gain": ["disk"],
-  "default": true,
+  "default": false,
+  "caution": "destructive",
   "detect": "(Get-ChildItem $env:TEMP -Recurse -File | Measure-Object Length -Sum).Sum",
   "apply": "Get-ChildItem $env:TEMP -Recurse -File | Remove-Item -Force"
 }

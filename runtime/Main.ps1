@@ -176,7 +176,24 @@ function Invoke-FpsMainApply {
 function Invoke-FpsMain {
     <#
     .SYNOPSIS
-      The whole run: detect every row, show the summary, ask, apply.
+      The whole run: the settings, then the offer to measure a game.
+    .DESCRIPTION
+      The doctor (#131) is offered once, as the last question, however the
+      settings part ended, and only by a bundle that carries it. Its word
+      starts Invoke-FpsDoctor; any other answer ends the run.
+    #>
+    Invoke-FpsMainSettings
+    if (-not (Test-FpsDoctorOffered)) { return }
+    $language = Get-FpsLanguage
+    $answer = Read-FpsAnswer -Lines (Format-FpsDoctorOffer -Language $language)
+    $word = [string](Get-FpsStrings -Language $language).'doctor.word'
+    if ([string]::Equals($answer.Trim(), $word, [StringComparison]::OrdinalIgnoreCase)) { Invoke-FpsDoctor }
+}
+
+function Invoke-FpsMainSettings {
+    <#
+    .SYNOPSIS
+      The settings part: detect every row, show the summary, ask, apply.
     .DESCRIPTION
       The first Enter applies the will-fix rows of Split-FpsByRisk's Default
       group (decision D-27). Advanced rows are applied only when the user
@@ -235,4 +252,196 @@ function Invoke-FpsMain {
 
     if (-not $run.Applied) { Write-FpsLine ''; Write-FpsLine $s.applyCancelled; return }
     Write-FpsLine (Format-FpsClosing -Fixed $run.Counts.fixed -Failed $run.Counts.failed -Skipped $run.Counts.skipped -FailedNames $run.FailedNames -FixedRows $run.FixedRows -RebootNeeded:$run.RebootNeeded -NoRestorePoint:$run.NoPoint -SiteUrl $script:FpsSiteUrl -Language $language)
+}
+
+# ---- The doctor (#131, units F1 and E1) ----
+# The measuring functions live in the lazy module Doctor (build.ps1 -Doctor);
+# the screen lines come from doctor/Report.ps1. This part is the flow only.
+
+function Test-FpsDoctorOffered {
+    # The doctor is offered only by a bundle that carries it.
+    $script:FpsLazyText.ContainsKey('Doctor')
+}
+
+function Test-FpsDoctorLoaded {
+    # True when the measuring functions are there, loading the lazy module once.
+    if (Get-Command -Name 'Invoke-FpsDoctorSampling' -CommandType Function -ErrorAction SilentlyContinue) { return $true }
+    [bool](Import-FpsLazyModule -Name 'Doctor')
+}
+
+function Wait-FpsDoctor {
+    # The one place the doctor waits: tests replace it.
+    param([int]$Seconds)
+    if ($Seconds -gt 0) { Start-Sleep -Seconds $Seconds }
+}
+
+function Read-FpsDoctorRun {
+    <#
+    .SYNOPSIS
+      Measures the running game once and judges it: Run and Results.
+    .DESCRIPTION
+      Samples every signal once a second for -Seconds with a progress line
+      every 15 seconds, then (only when -Frames) captures frame times for
+      -FrameSeconds, then reads what is read once: the firmware limit events
+      of the sampling, the drives, the error records of the last -Days days
+      and the free space. Reads only. When no game is found, Run.Ok is false
+      and there are no results.
+    #>
+    param([int]$Seconds, [int]$FrameSeconds, [int]$Days, [bool]$Frames, [string]$Language)
+    $started = Get-Date
+    # Named so that nothing in the doctor module can shadow it: the blocks below run inside it.
+    $fpsDoctorRun = @{
+        Cpu = Read-FpsDoctorCpuContext; Gpu = Read-FpsDoctorGpuContext; Pcie = Read-FpsDoctorPcieContext
+        Net = Read-FpsDoctorNetworkTargets; Waited = 0; Seconds = $Seconds; Language = $Language
+    }
+    $readers = [ordered]@{
+        cpu       = { param($Game) Read-FpsDoctorCpuSample -Game $Game }
+        gpu       = { param($Game) Read-FpsDoctorGpuSample -Game $Game -Context $fpsDoctorRun.Gpu }
+        gateway   = { param($Game) Read-FpsDoctorPingSample -Address ([string]$fpsDoctorRun.Net.Gateway) }
+        resolver  = { param($Game) Read-FpsDoctorPingSample -Address ([string]$fpsDoctorRun.Net.Resolver) }
+        processes = { param($Game) Read-FpsDoctorProcessSample -Game $Game }
+        pcie      = { param($Game) Read-FpsDoctorPcieSample -Game $Game -Context $fpsDoctorRun.Pcie }
+    }
+    $sleep = {
+        param($Duration)
+        Wait-FpsDoctor -Seconds $Duration
+        $p = $fpsDoctorRun
+        $p.Waited += [int]$Duration
+        if ($p.Waited % 15 -eq 0 -and $p.Waited -lt $p.Seconds) { Write-FpsLine (Format-FpsDoctorProgress -Elapsed $p.Waited -Total $p.Seconds -Language $p.Language) }
+    }
+    $run = Invoke-FpsDoctorSampling -Readers $readers -Seconds $Seconds -Sleep $sleep
+    if (-not $run.Ok) { return [pscustomobject]@{ Run = $run; Results = @() } }
+
+    # Frame times while the game is still being played; the answer was given before the run.
+    if ($Frames) {
+        Write-FpsLine (Format-FpsDoctorLine -Key 'doctor.framesProgress' -Values @($FrameSeconds) -Language $Language)
+        $frameResult = Invoke-FpsDoctorPresentMon -ProcessId ([int]$run.Game.ProcessId) -Seconds $FrameSeconds -Confirm { param($Pin) $true }
+    }
+    else { $frameResult = New-FpsDoctorResult -Signal 'frame_times' -Verdict 'unmeasured' -Reason 'declined' }
+
+    Write-FpsLine (Format-FpsDoctorLine -Key 'doctor.reading' -Language $Language)
+    $cpuContext = Read-FpsDoctorFirmwareLimitEvents -Context $fpsDoctorRun.Cpu -Since $started
+    $results = @(
+        (Get-FpsDoctorThrottleVerdict -Samples $run.Samples['cpu'] -Context $cpuContext)
+        (Get-FpsDoctorGpuVerdict -Samples $run.Samples['gpu'] -Context $fpsDoctorRun.Gpu)
+        $frameResult
+        (Get-FpsDoctorNetworkVerdict -Target gateway -Address ([string]$fpsDoctorRun.Net.Gateway) -Samples $run.Samples['gateway'])
+        (Get-FpsDoctorNetworkVerdict -Target resolver -Address ([string]$fpsDoctorRun.Net.Resolver) -Samples $run.Samples['resolver'])
+        (Get-FpsDoctorProcessVerdict -Samples $run.Samples['processes'] -GameProcessId ([int]$run.Game.ProcessId))
+        (Get-FpsDoctorDriveVerdict -Read (Read-FpsDoctorDrives))
+        (Get-FpsDoctorPcieVerdict -Samples $run.Samples['pcie'])
+        (Get-FpsDoctorEventVerdict -Read (Read-FpsDoctorHealthEvents -Since $started.AddDays(-$Days)))
+        (Get-FpsDoctorDiskSpaceVerdict -Read (Read-FpsDoctorFreeSpace))
+    )
+    [pscustomobject]@{ Run = $run; Results = $results }
+}
+
+function Get-FpsDoctorFixStates {
+    # The states of one catalogue row that can be fixed now; none when the row
+    # is already right, does not apply here, cannot be read or is not there.
+    param([string]$RowId, [string]$Language)
+    try {
+        $other = [bool](Test-FpsOtherUser)
+        foreach ($row in @(Get-FpsCatalogue)) {
+            if ([string]$row.Id -cne $RowId) { continue }
+            Get-FpsRowState -Row $row -Language $Language -OtherUser:$other | Where-Object { $_.Class -ceq 'will-fix' -or $_.Class -ceq 'cleanup' }
+        }
+    }
+    catch { return }
+}
+
+function Invoke-FpsDoctor {
+    <#
+    .SYNOPSIS
+      The doctor: measure the running game, show what was found, offer each fix.
+    .DESCRIPTION
+      Asks first whether the frame tool may be downloaded (decision D-36),
+      because the user is in the game afterwards. Then a lead-in wait, the
+      sampling, and the findings screen. After the screen one question per
+      fix and one per repair: a fix is a catalogue row applied through
+      Invoke-FpsMainApply (restore point, apply, verify), a repair is the
+      Windows file repair, which has its own question (decision D-13). Only
+      the exact confirmation word is a yes. With -NoFix nothing is asked
+      after the screen and nothing is changed.
+    #>
+    param([switch]$NoFix, [int]$Seconds = 60, [int]$FrameSeconds = 30, [int]$LeadSeconds = 10, [int]$Days = 7)
+    $language = Get-FpsLanguage
+    $s = Get-FpsStrings -Language $language
+    if (-not (Test-FpsDoctorLoaded)) { Write-FpsLine (Format-FpsDoctorLine -Key 'doctor.unavailable' -Language $language); return }
+
+    $word = [string]$s.'main.advancedWord'
+    $answer = Read-FpsAnswer -Lines (Format-FpsDoctorConsent -Pin (Get-FpsPresentMonPin) -Language $language)
+    $frames = [string]::Equals($answer.Trim(), $word, [StringComparison]::OrdinalIgnoreCase)
+
+    Write-FpsLine ''
+    Write-FpsLine (Format-FpsDoctorLine -Key 'doctor.start' -Values @($LeadSeconds) -Language $language)
+    Wait-FpsDoctor -Seconds $LeadSeconds
+    $measured = Read-FpsDoctorRun -Seconds $Seconds -FrameSeconds $FrameSeconds -Days $Days -Frames $frames -Language $language
+    if (-not $measured.Run.Ok) {
+        if ([string]$measured.Run.Reason -ceq 'no-game') { Write-FpsLine (Format-FpsDoctorLine -Key 'doctor.noGame' -Language $language) }
+        else { Write-FpsLine (Format-FpsDoctorLine -Key 'doctor.failed' -Values @((Get-FpsDoctorReasonText -Code ([string]$measured.Run.Reason) -Language $language)) -Language $language) }
+        return
+    }
+
+    $findings = @(Get-FpsDoctorFindings -Results $measured.Results)
+    $unmeasured = @(Get-FpsDoctorUnmeasured -Results $measured.Results)
+    # Named so that nothing in the doctor module can shadow it: the blocks below run inside it.
+    $fpsDoctorFix = @{
+        States = @{}; Language = $language; Strings = $s; Word = $word; Restore = ''
+        Run = @{
+            Applied = $false; RebootNeeded = $false; FailedNames = @(); FixedRows = @()
+            Counts = @{ fixed = 0; failed = 0; skipped = 0 }
+            NoPointOk = $false; NoPoint = $false; PointSaid = $false
+        }
+    }
+    if (-not $NoFix) {
+        # A fix is offered only when the row has something to fix on this PC.
+        foreach ($entry in $findings) {
+            $rowId = [string]$entry.Fix
+            if (-not $rowId) { continue }
+            if (-not $fpsDoctorFix.States.ContainsKey($rowId)) { $fpsDoctorFix.States[$rowId] = @(Get-FpsDoctorFixStates -RowId $rowId -Language $language) }
+            if ($fpsDoctorFix.States[$rowId].Count -eq 0) { $entry.Fix = '' }
+        }
+    }
+    Write-FpsLine (Format-FpsDoctorReport -Run $measured.Run -Results $measured.Results -Findings $findings -Unmeasured $unmeasured -Days $Days -Language $language)
+    if ($NoFix) {
+        Write-FpsLine ''
+        Write-FpsLine (Format-FpsDoctorLine -Key 'doctor.noFix' -Language $language)
+        return
+    }
+
+    $confirm = {
+        param($Entry, $Kind)
+        $p = $fpsDoctorFix
+        if ($Kind -ceq 'fix') {
+            $states = @($p.States[[string]$Entry.Fix])
+            # Said before the question, so the answer is an informed one. A cleanup needs no restore point.
+            if (-not $p.Restore -and @($states | Where-Object { $_.Class -cne 'cleanup' }).Count -gt 0) {
+                $p.Restore = [string](Get-FpsRestoreCapability)
+                if ($p.Restore -ceq 'disabled') { Write-FpsLine ''; Write-FpsLine (Format-FpsWrapped -Text $p.Strings.'main.restoreDisabled') }
+                elseif ($p.Restore -cne 'enabled') { Write-FpsLine ''; Write-FpsLine (Format-FpsWrapped -Text $p.Strings.'main.restoreUnknown') }
+            }
+            $lines = @(Format-FpsDoctorFixPrompt -Name (Get-FpsRowName -Row $states[0] -Language $p.Language) -Language $p.Language)
+        }
+        else { $lines = @(Format-FpsDoctorRepairPrompt -Code ([string]$Entry.Repair) -Language $p.Language) }
+        if ($lines.Count -eq 0) { return $false }
+        $yes = [string]::Equals((Read-FpsAnswer -Lines $lines).Trim(), $p.Word, [StringComparison]::OrdinalIgnoreCase)
+        if (-not $yes) { Write-FpsLine ([string]$p.Strings.'doctor.fix.skipped') }
+        $yes
+    }
+    $apply = {
+        param($RowId)
+        $p = $fpsDoctorFix
+        if ($p.Restore -ceq 'disabled') { $p.Run.NoPointOk = $true }
+        Invoke-FpsMainApply -Rows @($p.States[[string]$RowId]) -Run $p.Run -Strings $p.Strings -Language $p.Language
+    }
+    $repair = {
+        param($Code)
+        $p = $fpsDoctorFix
+        Write-FpsLine ''
+        Invoke-FpsDoctorRepair -Code $Code -OnStep { param($Step) Write-FpsLine (Format-FpsDoctorRepairStep -Step $Step -Language $fpsDoctorFix.Language) } | ForEach-Object {
+            Write-FpsLine (Format-FpsDoctorRepairResult -Steps @($_) -Language $p.Language)
+        }
+    }
+    $null = Invoke-FpsDoctorFixes -Findings $findings -Confirm $confirm -Apply $apply -Repair $repair
 }

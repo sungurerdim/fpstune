@@ -1,12 +1,15 @@
 // fpstune catalogue page: search, filters, copy buttons, deep links.
-// The page reads fully without this file; everything here is an addition.
+// The page reads fully without this script; everything here is an addition.
 (function () {
   'use strict';
 
-  var lang = document.documentElement.lang;
-  var main = document.getElementById('settings');
+  var root = document.documentElement;
+  var lang = root.lang;
+  var list = document.getElementById('settings');
   var announce = document.getElementById('announce');
-  var rows = Array.prototype.slice.call(main.querySelectorAll('details.row'));
+  var rows = Array.prototype.slice.call(list.querySelectorAll('details.row'));
+  var sections = Array.prototype.slice.call(list.querySelectorAll('section.category'));
+  root.className = 'js';
 
   // Copy buttons: shown only where the browser can copy.
   if (navigator.clipboard && navigator.clipboard.writeText) {
@@ -15,42 +18,47 @@
       button.addEventListener('click', function () {
         var text = button.parentNode.querySelector('code').textContent;
         navigator.clipboard.writeText(text).then(function () {
-          button.textContent = main.dataset.copied;
-          announce.textContent = main.dataset.copied;
+          button.textContent = list.dataset.copied;
+          announce.textContent = list.dataset.copied;
           setTimeout(function () {
-            button.textContent = main.dataset.copy;
+            button.textContent = list.dataset.copy;
             announce.textContent = '';
           }, 2000);
         }, function () {
-          announce.textContent = main.dataset.copyFailed;
+          announce.textContent = list.dataset.copyFailed;
         });
       });
     });
   }
 
   // Search and filters.
-  var filters = document.getElementById('filters');
   var search = document.getElementById('f-search');
-  var category = document.getElementById('f-category');
-  var risk = document.getElementById('f-risk');
-  var kind = document.getElementById('f-kind');
+  var selects = {
+    category: document.getElementById('f-category'),
+    gain: document.getElementById('f-gain'),
+    risk: document.getElementById('f-risk'),
+    kind: document.getElementById('f-kind')
+  };
   var restart = document.getElementById('f-restart');
   var shown = document.getElementById('shown');
-  var sections = Array.prototype.slice.call(main.querySelectorAll('section.category'));
+  var reset = document.getElementById('f-reset');
+  var empty = document.getElementById('empty');
   var texts = rows.map(function (row) {
     return (row.id + ' ' + row.textContent).toLocaleLowerCase(lang);
   });
 
   function filter() {
     var query = search.value.trim().toLocaleLowerCase(lang);
+    var words = query ? query.split(/\s+/) : [];
     var count = 0;
     rows.forEach(function (row, i) {
       var data = row.dataset;
-      var show = (!category.value || data.category === category.value) &&
-        (!risk.value || data.risk === risk.value) &&
-        (!kind.value || data.kind === kind.value) &&
+      var show = (!selects.category.value || data.category === selects.category.value) &&
+        (!selects.gain.value || data.gain.split(' ').indexOf(selects.gain.value) !== -1) &&
+        (!selects.risk.value || data.risk === selects.risk.value) &&
+        (!selects.kind.value || data.kind === selects.kind.value) &&
         (!restart.checked || data.restart !== 'none') &&
-        (!query || texts[i].indexOf(query) !== -1);
+        words.every(function (word) { return texts[i].indexOf(word) !== -1; });
       row.hidden = !show;
       if (show) { count += 1; }
     });
@@ -58,24 +66,55 @@
       section.hidden = !section.querySelector('details.row:not([hidden])');
     });
     shown.textContent = shown.dataset.template.replace('{0}', count).replace('{1}', rows.length);
+    reset.hidden = count === rows.length;
+    empty.hidden = count !== 0;
   }
 
-  filters.hidden = false;
-  filters.addEventListener('input', filter);
-  filters.addEventListener('change', filter);
+  function clear() {
+    search.value = '';
+    Object.keys(selects).forEach(function (name) { selects[name].value = ''; });
+    restart.checked = false;
+    filter();
+  }
+
+  document.getElementById('searchbar').hidden = false;
+  document.getElementById('filters').hidden = false;
+  [search, restart, selects.category, selects.gain, selects.risk, selects.kind].forEach(function (control) {
+    control.addEventListener('input', filter);
+    control.addEventListener('change', filter);
+  });
+  reset.addEventListener('click', function () { clear(); search.focus(); });
+  document.getElementById('empty-reset').addEventListener('click', function () { clear(); search.focus(); });
   filter();
 
-  // A deep link (#category:name) opens its row.
+  // Open all / close all: for reading on, for Ctrl+F in the commands, for print.
+  var toggle = document.getElementById('f-toggle');
+  var allOpen = false;
+  function setAll(open) {
+    allOpen = open;
+    rows.forEach(function (row) { row.open = open; });
+    toggle.textContent = open ? toggle.dataset.close : toggle.dataset.open;
+  }
+  toggle.addEventListener('click', function () { setAll(!allOpen); });
+  window.addEventListener('beforeprint', function () { setAll(true); });
+
+  // A deep link (#category:name) opens its row, also when a filter hides it.
   function openTarget() {
     var id;
     try { id = decodeURIComponent(location.hash.slice(1)); } catch (e) { return; }
-    var row = id && document.getElementById(id);
-    if (row && row.tagName === 'DETAILS' && !row.hidden) {
-      row.open = true;
-      row.scrollIntoView();
-    }
+    var target = id && document.getElementById(id);
+    if (!target || !list.contains(target)) { return; }
+    if (target.hidden || (target.parentNode && target.parentNode.hidden)) { clear(); }
+    if (target.tagName === 'DETAILS') { target.open = true; }
+    target.scrollIntoView();
   }
 
   window.addEventListener('hashchange', openTarget);
   openTarget();
+
+  // The other language opens at the same setting.
+  var twin = document.getElementById('twin');
+  twin.addEventListener('click', function () {
+    twin.href = twin.getAttribute('href').split('#')[0] + location.hash;
+  });
 })();

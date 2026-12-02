@@ -16,6 +16,7 @@
   "sources": ["https://example.com/curve"],
   "gain": ["latency"],
   "guard": true,
+  "perUser": true,
   "restart": "none",
   "detect": "(Get-ItemProperty 'HKCU:\\Control Panel\\Fixture').Curve",
   "target": { "value": 1.5 },

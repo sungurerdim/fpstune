@@ -21,7 +21,7 @@
   ],
   "restart": "none",
   "guard": true,
-  "instances": "foreach ($a in @(Get-NetAdapter -Physical -ErrorAction Stop)) { $p = @(Get-NetAdapterAdvancedProperty -Name ([WildcardPattern]::Escape($a.Name)) -ErrorAction SilentlyContinue | Where-Object { @('*SpeedDuplex') -contains [string]$_.RegistryKeyword }); $p = $p[0]; $v = @($p.ValidRegistryValues | ForEach-Object { $n = 0; if ([int]::TryParse([string]$_, [ref]$n)) { $n } }); if ($null -ne $p -and $v -contains 0) { [pscustomobject]@{ id = $a.PnPDeviceID; label = $a.Name } } }",
+  "instances": "foreach ($a in @(Get-NetAdapter -Physical -ErrorAction Stop)) { $p = @(Get-NetAdapterAdvancedProperty -Name ([WildcardPattern]::Escape($a.Name)) -ErrorAction SilentlyContinue | Where-Object { @('*SpeedDuplex') -contains [string]$_.RegistryKeyword }); $p = $p[0]; $v = @($p.ValidRegistryValues | ForEach-Object { $n = 0; if ([int]::TryParse([string]$_, [Globalization.NumberStyles]::Integer, [Globalization.CultureInfo]::InvariantCulture, [ref]$n)) { $n } }); if ($null -ne $p -and $v -contains 0) { [pscustomobject]@{ id = $a.PnPDeviceID; label = $a.Name } } }",
   "detect": "$a = Get-NetAdapter -Physical -ErrorAction Stop | Where-Object { $_.PnPDeviceID -ceq $Instance }; $p = @(Get-NetAdapterAdvancedProperty -Name ([WildcardPattern]::Escape($a.Name)) -ErrorAction SilentlyContinue | Where-Object { @('*SpeedDuplex') -contains [string]$_.RegistryKeyword }); $p = $p[0]; [int]@($p.RegistryValue)[0]",
   "target": {
     "value": 0

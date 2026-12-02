@@ -12,7 +12,7 @@
   "gain": ["experience"],
   "restart": "none",
   "compound": "mouse_acceleration",
-  "detect": "$m = Get-ItemProperty -Path 'HKCU:\\Control Panel\\Mouse' -ErrorAction Stop; '{0},{1},{2}' -f $m.MouseSpeed, $m.MouseThreshold1, $m.MouseThreshold2",
+  "detect": "$m = Get-ItemProperty -Path 'HKCU:\\Control Panel\\Mouse' -ErrorAction Stop; @([string]$m.MouseSpeed, [string]$m.MouseThreshold1, [string]$m.MouseThreshold2) -join ','",
   "target": { "value": "0,0,0" },
   "apply": "$v = $Target -split ','; Set-ItemProperty -Path 'HKCU:\\Control Panel\\Mouse' -Name MouseSpeed -Value $v[0]; Set-ItemProperty -Path 'HKCU:\\Control Panel\\Mouse' -Name MouseThreshold1 -Value $v[1]; Set-ItemProperty -Path 'HKCU:\\Control Panel\\Mouse' -Name MouseThreshold2 -Value $v[2]",
   "revert": "Set-ItemProperty -Path 'HKCU:\\Control Panel\\Mouse' -Name MouseSpeed -Value '1'; Set-ItemProperty -Path 'HKCU:\\Control Panel\\Mouse' -Name MouseThreshold1 -Value '6'; Set-ItemProperty -Path 'HKCU:\\Control Panel\\Mouse' -Name MouseThreshold2 -Value '10'"

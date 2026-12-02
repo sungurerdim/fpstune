@@ -278,3 +278,9 @@ function Invoke-FpsDoctorPresentMon {
     $result.Measured['Version'] = [string]$Pin.Version
     $result
 }
+
+function Get-FpsPresentMonPin {
+    # A copy of the pinned release, so the flow can ask for the download
+    # before the run starts.
+    $script:FpsPresentMonPin.Clone()
+}

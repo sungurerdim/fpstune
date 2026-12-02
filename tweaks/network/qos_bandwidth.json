@@ -22,6 +22,9 @@
   ],
   "restart": "none",
   "guard": true,
+  "gateNote": {
+    "ED1": "The row only removes a value another tool wrote; removing it works the same on every edition."
+  },
   "applicable": "-not [bool](Get-CimInstance -ClassName Win32_ComputerSystem -ErrorAction Stop).PartOfDomain",
   "detect": "$p = Get-ItemProperty -Path 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\Psched' -ErrorAction SilentlyContinue; $null -eq $p -or $null -eq $p.NonBestEffortLimit",
   "target": {

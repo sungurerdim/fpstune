@@ -8,15 +8,17 @@
 # It reads every tweaks/<category>/<name>.json and writes a static site:
 #   <Out>/index.html      every row, in English
 #   <Out>/tr/index.html   every row, in Turkish
-#   <Out>/site.css        the one stylesheet
-#   <Out>/site.js         search, filters and copy buttons (the pages read
-#                         fully without it)
+# Each page is one file: its stylesheet (site/site.css) and its script
+# (site/site.js: search, filters, copy buttons; the page reads fully without
+# it) are inlined, so a page opens from disk and can be saved or sent alone.
 # The pages load nothing from another host. Every value taken from a tweak
-# file or from site/strings.json is HTML-encoded. The output is deterministic:
+# file or from a strings file is HTML-encoded. The output is deterministic:
 # rows in ordinal id order, no timestamp, UTF-8 without BOM, LF line endings.
 #
-# The page text (labels, category display names) lives in site/strings.json,
-# because a .ps1 file is ASCII only and the Turkish text is not.
+# The page's own text lives in site/strings.json, because a .ps1 file is ASCII
+# only and the Turkish text is not. Category and gain names are not copied
+# there: they are read from runtime/strings/<lang>.json (category.*, gain.*),
+# so the page and the console say the same words.
 param(
     [Parameter(Mandatory)][string]$Out,
     [string]$TweaksRoot,
@@ -65,14 +67,16 @@ function Format-Text([string]$Template, $A, $B) {
     $Template.Replace('{0}', [string]$A).Replace('{1}', [string]$B)
 }
 
-function Get-CategoryName($S, [string]$Category) {
-    $name = Get-Prop $S.categories $Category
-    if ($name) { return $name }
-    if ($Category.StartsWith('game_', [StringComparison]::Ordinal)) {
-        return (Format-Text $S.gameCategory $Category.Substring(5))
+function Get-RuntimeName($S, [string]$Prefix, [string]$Key) {
+    # A display name the console also prints. A missing one stops the build.
+    $name = Get-Prop $S.runtime "$Prefix.$Key"
+    if ($name -isnot [string] -or -not $name) {
+        throw "runtime/strings has no '$Prefix.$Key' for '$($S.lang)'; the page cannot name it."
     }
-    $Category
+    $name
 }
+
+function Get-CategoryName($S, [string]$Category) { Get-RuntimeName $S 'category' $Category }
 
 function Format-Code($S, [string]$Label, [string]$Command) {
     # One command, byte for byte, with its copy button (shown by site.js).
@@ -82,8 +86,13 @@ function Format-Code($S, [string]$Label, [string]$Command) {
 
 function Format-Command($S, [string]$Label, $Command) {
     if (-not $Command) { return }
-    '<h4>' + (Esc $Label) + '</h4>'
+    '<h6>' + (Esc $Label) + '</h6>'
     Format-Code $S $Label $Command
+}
+
+function Format-Items($Items) {
+    $lines = foreach ($item in @($Items)) { '<li>' + (Esc $item) + '</li>' }
+    $lines -join $lf
 }
 
 function Format-Source($S, $Source) {
@@ -104,81 +113,112 @@ function Format-Row($S, [string]$Lang, $Row) {
     if (-not $restart) { $restart = 'none' }
     $riskText = Format-Text $S.riskLabel (Get-Prop $S.risks $risk)
     $id = Esc $Row.Id
+    $guard = (Get-Prop $d 'guard') -eq $true
+    $gainKeys = @(foreach ($g in @($d.gain)) { [string]$g })
+    $gains = @(foreach ($g in $gainKeys) { Get-RuntimeName $S 'gain' $g })
 
-    $meta = '<span class="risk risk-' + (Esc $risk) + '">' + (Esc $riskText) + '</span> &#183; ' + (Esc (Get-Prop $S.kinds $kind))
-    if ($restart -cne 'none') { $meta += ' &#183; ' + (Esc $S.restartBadge) }
+    # Risk is always a word; the colour only repeats it.
+    $meta = '<span class="chip risk-' + (Esc $risk) + '">' + (Esc $riskText) + '</span>'
+    $meta += '<span class="chip">' + (Esc (Get-Prop $S.kinds $kind)) + '</span>'
+    if ($guard) { $meta += '<span class="chip">' + (Esc $S.guardBadge) + '</span>' }
+    if ($restart -cne 'none') { $meta += '<span class="chip">' + (Esc $S.restartBadge) + '</span>' }
+    $meta += '<span>' + (Esc ($gains -join ', ')) + '</span>'
 
-    '<details class="row" id="' + $id + '" data-category="' + (Esc $Row.Category) + '" data-risk="' + (Esc $risk) + '" data-kind="' + (Esc $kind) + '" data-restart="' + (Esc $restart) + '">'
-    '<summary><h3>' + (Esc (Get-Prop $d.title $Lang)) + '</h3> <span class="meta">' + $meta + '</span></summary>'
+    '<details class="row" id="' + $id + '" data-category="' + (Esc $Row.Category) + '" data-risk="' + (Esc $risk) + '" data-kind="' + (Esc $kind) + '" data-restart="' + (Esc $restart) + '" data-gain="' + (Esc ($gainKeys -join ' ')) + '">'
+    '<summary><h4>' + (Esc (Get-Prop $d.title $Lang)) + '</h4> <span class="meta">' + $meta + '</span></summary>'
     '<div class="body">'
-    '<p class="id"><a href="#' + $id + '">' + $id + '</a></p>'
-    '<h4>' + (Esc $S.why) + '</h4>'
+    '<h5>' + (Esc $S.why) + '</h5>'
     '<p>' + (Esc (Get-Prop $d.why $Lang)) + '</p>'
     $fixed = Get-Prop (Get-Prop $d 'fixed') $Lang
     if ($fixed) {
-        '<h4>' + (Esc $S.fixed) + '</h4>'
+        '<h5>' + (Esc $S.fixed) + '</h5>'
         '<p>' + (Esc $fixed) + '</p>'
     }
     $riskNote = Get-Prop (Get-Prop $d 'riskNote') $Lang
     if ($riskNote) {
-        '<h4>' + (Esc $riskText) + '</h4>'
+        '<div class="note note-' + (Esc $risk) + '">'
+        '<h5>' + (Esc $riskText) + '</h5>'
         '<p>' + (Esc $riskNote) + '</p>'
+        '</div>'
     }
-    '<h4>' + (Esc $S.gain) + '</h4>'
-    $gains = foreach ($g in @($d.gain)) { Get-Prop $S.gains ([string]$g) }
-    '<p>' + (Esc ($gains -join ', ')) + '</p>'
 
     $steps = Get-Prop (Get-Prop $d 'steps') $Lang
     if ($steps) {
-        '<h4>' + (Esc $S.steps) + '</h4>'
+        '<h5>' + (Esc $S.steps) + '</h5>'
         '<ol>'
-        foreach ($step in @($steps)) { '<li>' + (Esc $step) + '</li>' }
+        Format-Items $steps
         '</ol>'
     }
 
-    Format-Command $S $S.applicable (Get-Prop $d 'applicable')
-    $instances = Get-Prop $d 'instances'
-    if ($instances) {
-        '<h4>' + (Esc $S.instances) + '</h4>'
-        '<p>' + (Esc $S.perDevice) + '</p>'
-        Format-Code $S $S.instances $instances
-    }
-    Format-Command $S $S.detect (Get-Prop $d 'detect')
-
-    $target = Get-Prop $d 'target'
-    if ($null -ne $target) {
-        '<h4>' + (Esc $S.target) + '</h4>'
-        $command = Get-Prop $target 'command'
-        if ($command) {
-            '<p>' + (Esc $S.targetCommandNote) + '</p>'
-            Format-Code $S $S.target $command
+    # What a reader must know before trusting or pasting the commands.
+    $notes = @(
+        $vendor = [string](Get-Prop $d 'vendor')
+        if ($vendor) {
+            $vendorName = Get-Prop $S.vendors $vendor
+            if (-not $vendorName) { $vendorName = $vendor }
+            Format-Text $S.vendor $vendorName
         }
-        else {
-            $value = Get-Prop $target 'value'
-            if ($value -is [bool]) { $value = ([string]$value).ToLowerInvariant() }
-            '<p><code>' + (Esc ([string]::Format($inv, '{0}', $value))) + '</code> ' + (Esc $S.targetValueNote) + '</p>'
-        }
+        if ((Get-Prop $d 'perUser') -eq $true) { $S.perUser }
+        $caution = [string](Get-Prop $d 'caution')
+        if ($caution -ceq 'destructive') { $S.cautionDestructive }
+        elseif ($caution -ceq 'evidence-erasing') { $S.cautionEvidence }
+        if (@(Get-Prop $d 'needs') -ccontains 'native') { $S.native }
+    )
+    if ($notes.Count -gt 0) {
+        '<h5>' + (Esc $S.notes) + '</h5>'
+        '<ul>'
+        Format-Items $notes
+        '</ul>'
     }
 
     $apply = Get-Prop $d 'apply'
-    Format-Command $S $S.apply $apply
     $revert = Get-Prop $d 'revert'
-    if ($kind -ceq 'cleanup') {
-        '<h4>' + (Esc $S.revert) + '</h4>'
-        '<p>' + (Esc $S.cleanupUndo) + '</p>'
-    }
-    elseif ((Get-Prop $d 'guard') -eq $true -and (-not $revert -or $revert -ceq $apply)) {
-        '<h4>' + (Esc $S.revert) + '</h4>'
-        '<p>' + (Esc $S.guardUndo) + '</p>'
-    }
-    else {
-        Format-Command $S $S.revert $revert
+    $target = Get-Prop $d 'target'
+    $instances = Get-Prop $d 'instances'
+    $commands = @(
+        Format-Command $S $S.applicable (Get-Prop $d 'applicable')
+        if ($instances) {
+            '<h6>' + (Esc $S.instances) + '</h6>'
+            '<p>' + (Esc $S.perDevice) + '</p>'
+            Format-Code $S $S.instances $instances
+        }
+        Format-Command $S $S.detect (Get-Prop $d 'detect')
+        if ($null -ne $target) {
+            '<h6>' + (Esc $S.target) + '</h6>'
+            $command = Get-Prop $target 'command'
+            if ($command) {
+                '<p>' + (Esc $S.targetCommandNote) + '</p>'
+                Format-Code $S $S.target $command
+            }
+            else {
+                $value = Get-Prop $target 'value'
+                if ($value -is [bool]) { $value = ([string]$value).ToLowerInvariant() }
+                '<p><code>' + (Esc ([string]::Format($inv, '{0}', $value))) + '</code> ' + (Esc $S.targetValueNote) + '</p>'
+            }
+        }
+        Format-Command $S $S.apply $apply
+        if ($kind -ceq 'cleanup') {
+            '<h6>' + (Esc $S.revert) + '</h6>'
+            '<p>' + (Esc $S.cleanupUndo) + '</p>'
+        }
+        elseif ($guard -and (-not $revert -or $revert -ceq $apply)) {
+            '<h6>' + (Esc $S.revert) + '</h6>'
+            '<p>' + (Esc $S.guardUndo) + '</p>'
+        }
+        else {
+            Format-Command $S $S.revert $revert
+        }
+    )
+    if ($commands.Count -gt 0) {
+        '<h5>' + (Esc $S.commands) + '</h5>'
+        $commands
     }
 
-    '<h4>' + (Esc $S.sources) + '</h4>'
+    '<h5>' + (Esc $S.sources) + '</h5>'
     '<ul class="sources">'
     foreach ($source in @($d.sources)) { Format-Source $S $source }
     '</ul>'
+    '<p class="id">' + (Esc $S.permalink) + ': <a href="#' + $id + '">' + $id + '</a></p>'
     '</div>'
     '</details>'
 }
@@ -188,19 +228,36 @@ function Format-Options($Map, [string[]]$Keys) {
     $lines -join $lf
 }
 
-function Format-Page([string]$Template, $S, [string]$Lang, $Rows, [string]$Assets, [string]$OtherLang, [string]$OtherHref) {
+function Format-Page([string]$Template, $S, [string]$Lang, $Rows, [string]$OtherLang, [string]$OtherHref) {
     $categories = New-Object 'System.Collections.Generic.List[string]'
     foreach ($row in $Rows) { if (-not $categories.Contains($row.Category)) { $categories.Add($row.Category) } }
 
+    $gainKeys = New-Object 'System.Collections.Generic.List[string]'
     $sections = foreach ($category in $categories) {
         $inCategory = @($Rows | Where-Object { $_.Category -ceq $category })
-        '<section class="category">'
-        '<h2>' + (Esc (Get-CategoryName $S $category)) + ' <span class="count">(' + $inCategory.Count + ')</span></h2>'
-        foreach ($row in $inCategory) { Format-Row $S $Lang $row }
+        '<section class="category" id="cat-' + (Esc $category) + '">'
+        '<h3>' + (Esc (Get-CategoryName $S $category)) + ' <span class="count">(' + $inCategory.Count + ')</span></h3>'
+        foreach ($row in $inCategory) {
+            foreach ($g in @($row.Data.gain)) { if (-not $gainKeys.Contains([string]$g)) { $gainKeys.Add([string]$g) } }
+            Format-Row $S $Lang $row
+        }
         '</section>'
     }
     $categoryOptions = foreach ($category in $categories) {
         '<option value="' + (Esc $category) + '">' + (Esc (Get-CategoryName $S $category)) + '</option>'
+    }
+    $categoryLinks = foreach ($category in $categories) {
+        $n = @($Rows | Where-Object { $_.Category -ceq $category }).Count
+        '<li><a href="#cat-' + (Esc $category) + '"><span>' + (Esc (Get-CategoryName $S $category)) + '</span> <span class="count">' + $n + '</span></a></li>'
+    }
+    # Gain kinds in the order the console lists them (runtime/strings), only those in use.
+    $gainOptions = foreach ($p in $S.runtime.PSObject.Properties) {
+        if (-not $p.Name.StartsWith('gain.', [StringComparison]::Ordinal)) { continue }
+        $key = $p.Name.Substring(5)
+        if ($gainKeys.Contains($key)) { '<option value="' + (Esc $key) + '">' + (Esc $p.Value) + '</option>' }
+    }
+    $legendItems = foreach ($item in @($S.legend)) {
+        '<dt>' + (Esc $item.term) + '</dt><dd>' + (Esc $item.text) + '</dd>'
     }
     $installCommand = "irm $RunUrl | iex"
 
@@ -210,11 +267,19 @@ function Format-Page([string]$Template, $S, [string]$Lang, $Rows, [string]$Asset
         lang             = Esc $Lang
         otherLang        = Esc $OtherLang
         otherHref        = Esc $OtherHref
-        assets           = Esc $Assets
+        css              = $css
+        js               = $js
+        lede             = Esc (Format-Text $S.lede $Rows.Count)
+        rowCount         = [string]$Rows.Count
+        howSteps         = Format-Items $S.howSteps
+        safePoints       = Format-Items $S.safePoints
+        legendItems      = $legendItems -join $lf
         installCommand   = Esc $installCommand
         installCopyLabel = Esc (Format-Text $S.copyLabel $S.installLabel)
         repoUrl          = Esc $RepoUrl
         categoryOptions  = $categoryOptions -join $lf
+        categoryLinks    = $categoryLinks -join $lf
+        gainOptions      = $gainOptions -join $lf
         riskOptions      = Format-Options $S.risks @('safe', 'low', 'moderate', 'advanced')
         kindOptions      = Format-Options $S.kinds @('tweak', 'manual', 'cleanup')
         sections         = ($sections -join $lf) + $lf
@@ -244,13 +309,21 @@ foreach ($row in $rows) {
 }
 
 $strings = [IO.File]::ReadAllText((Join-Path $siteRoot 'strings.json'), $utf8) | ConvertFrom-Json
+foreach ($lang in 'en', 'tr') {
+    $runtimeStrings = [IO.File]::ReadAllText((Join-Path (Join-Path $runtime 'strings') "$lang.json"), $utf8) | ConvertFrom-Json
+    $strings.$lang | Add-Member -NotePropertyName runtime -NotePropertyValue $runtimeStrings
+    $strings.$lang | Add-Member -NotePropertyName lang -NotePropertyValue $lang
+}
 $template = Read-Text (Join-Path $siteRoot 'page.html')
+# Inlined as they are: neither may be able to close its own element.
+$css = Read-Text (Join-Path $siteRoot 'site.css')
+$js = Read-Text (Join-Path $siteRoot 'site.js')
+if ($css.IndexOf('</', [StringComparison]::Ordinal) -ge 0) { throw 'site/site.css holds "</", which would end the style element.' }
+if ($js.IndexOf('</', [StringComparison]::Ordinal) -ge 0) { throw 'site/site.js holds "</", which would end the script element.' }
 
 $files = [ordered]@{
-    'index.html'    = Format-Page $template $strings.en 'en' $rows '' 'tr' 'tr/index.html'
-    'tr/index.html' = Format-Page $template $strings.tr 'tr' $rows '../' 'en' '../index.html'
-    'site.css'      = Read-Text (Join-Path $siteRoot 'site.css')
-    'site.js'       = Read-Text (Join-Path $siteRoot 'site.js')
+    'index.html'    = Format-Page $template $strings.en 'en' $rows 'tr' 'tr/index.html'
+    'tr/index.html' = Format-Page $template $strings.tr 'tr' $rows 'en' '../index.html'
 }
 
 [void][IO.Directory]::CreateDirectory($Out)

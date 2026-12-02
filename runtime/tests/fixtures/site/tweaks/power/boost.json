@@ -19,6 +19,8 @@
   ],
   "gain": ["fps", "thermal"],
   "restart": "reboot",
+  "vendor": "nvidia",
+  "needs": ["native"],
   "applicable": "[bool](Get-Item 'HKLM:\\SOFTWARE\\Fixture' -ErrorAction SilentlyContinue)",
   "detect": "if (1 -lt 2 -and \"a\" -ne 'b') { [int](Get-ItemProperty 'HKLM:\\SOFTWARE\\Fixture').Boost }",
   "target": {

@@ -1,0 +1,29 @@
+{
+  "kind": "tweak",
+  "title": {
+    "en": "Check an adapter name used as a pattern",
+    "tr": "Desen olarak kullanilan bir bagdastirici adi"
+  },
+  "why": {
+    "en": "LN7 fixture: detect hands the adapter name to a parameter that reads it as a pattern.",
+    "tr": "LN7 fiksturu: detect bagdastirici adini onu desen olarak okuyan bir parametreye verir."
+  },
+  "fixed": {
+    "en": "Fixture fixed.",
+    "tr": "Fikstur duzeldi."
+  },
+  "risk": "safe",
+  "sources": [
+    "https://learn.microsoft.com/powershell/scripting/overview"
+  ],
+  "gain": [
+    "experience"
+  ],
+  "instances": "Get-NetAdapter -Physical | ForEach-Object { [pscustomobject]@{ id = $_.PnPDeviceID; label = $_.InterfaceDescription } }",
+  "detect": "$a = Get-NetAdapter -Physical | Where-Object { $_.PnPDeviceID -ceq $Instance }; [string][int](Get-NetAdapterRss -Name $a.Name -ErrorAction Stop).NumberOfReceiveQueues",
+  "target": {
+    "value": 4
+  },
+  "apply": "$a = Get-NetAdapter -Physical | Where-Object { $_.PnPDeviceID -ceq $Instance }; Set-NetAdapterRss -Name ([WildcardPattern]::Escape($a.Name)) -NumberOfReceiveQueues ([int]$Target)",
+  "revert": "$a = Get-NetAdapter -Physical | Where-Object { $_.PnPDeviceID -ceq $Instance }; Reset-NetAdapterAdvancedProperty -Name ([WildcardPattern]::Escape($a.Name)) -RegistryKeyword '*NumRssQueues'"
+}

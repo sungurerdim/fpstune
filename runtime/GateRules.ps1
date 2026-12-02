@@ -1041,8 +1041,10 @@ function Invoke-GateRules {
                 foreach ($reason in @(Get-CaseFoldFindings $ast)) { Add-Finding 'LN4' $file $reason }
 
                 # runtime/gate.ps1 and runtime/test.ps1 are dev files: exempt from FS1 by name.
+                # runtime/GameConfig.ps1 is the one module that rewrites a game's own
+                # config file (#129): the only shipped file allowed to write.
                 $writes = @()
-                if ($item.Name -cne 'gate.ps1' -and $item.Name -cne 'test.ps1') { $writes = @(Get-FileWrites $ast) }
+                if ($item.Name -cne 'gate.ps1' -and $item.Name -cne 'test.ps1' -and $item.Name -cne 'GameConfig.ps1') { $writes = @(Get-FileWrites $ast) }
                 if ($writes.Count -gt 0) {
                     Add-Finding 'FS1' $file "the runtime writes a file ($($writes -join ', '))"
                 }

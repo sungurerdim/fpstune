@@ -299,6 +299,9 @@ function Invoke-FpsApply {
       The user knows there may be no restore point and chose to go on. Apply
       still takes the point when it can. Without this switch a missing point
       stops the run before any write.
+    .PARAMETER OnRow
+      Called with each result row as soon as it exists, in the order of Rows
+      in the output, so the caller can print a line while the run goes on.
     .OUTPUTS
       Stopped, StopReason (code), StopMessage (its sentence),
       RestorePointState (not-needed, reused, created, unavailable),
@@ -311,7 +314,8 @@ function Invoke-FpsApply {
     param(
         [AllowEmptyCollection()][object[]]$Rows = @(),
         [ValidateSet('en', 'tr')][string]$Language = 'en',
-        [switch]$AllowNoRestorePoint
+        [switch]$AllowNoRestorePoint,
+        [scriptblock]$OnRow
     )
 
     $journal = New-FpsJournal
@@ -321,10 +325,11 @@ function Invoke-FpsApply {
     $restore = $null
     $restoreState = 'not-needed'
     $restoreReason = $null
+    $add = { param($Item) $results.Add($Item); if ($OnRow) { & $OnRow $Item } }
 
     $fix = @($Rows | Where-Object { $null -ne $_ -and $_.Class -ceq 'will-fix' })
     $split = Split-FpsRunnable -States $fix -Journal $journal -Phase apply -Language $Language
-    foreach ($row in $split.Failed) { $results.Add($row) }
+    foreach ($row in $split.Failed) { & $add $row }
     $runnable = @($split.Runnable)
 
     if ($runnable.Count -gt 0) {
@@ -346,21 +351,21 @@ function Invoke-FpsApply {
 
     if ($stopReason) {
         foreach ($state in $runnable) {
-            $results.Add((New-FpsApplyRow -RowId $state.RowId -Status skipped -Reason 'no-restore-point' -Language $Language))
+            & $add (New-FpsApplyRow -RowId $state.RowId -Status skipped -Reason 'no-restore-point' -Language $Language)
         }
     }
     else {
         $order = Get-FpsApplyOrder -States $runnable
         foreach ($state in $order.Ordered) {
             $row = Invoke-FpsApplyRow -State $state -Journal $journal -Language $Language
-            $results.Add($row)
+            & $add $row
             if ($row.Status -ceq 'fixed' -and $state.Entry.Data.PSObject.Properties['restart'] -and $state.Entry.Data.restart -ceq 'reboot') {
                 $reboot = $true
             }
         }
         foreach ($state in $order.Cyclic) {
             Add-FpsJournalEntry -Journal $journal -Id $state.RowId -Phase apply -Outcome failed -Reason 'after-cycle'
-            $results.Add((New-FpsApplyRow -RowId $state.RowId -Status failed -Reason 'after-cycle' -Language $Language))
+            & $add (New-FpsApplyRow -RowId $state.RowId -Status failed -Reason 'after-cycle' -Language $Language)
         }
     }
 

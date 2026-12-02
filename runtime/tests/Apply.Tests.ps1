@@ -556,6 +556,28 @@ Describe 'Apply and revert of in-memory rows' {
     }
 
     Context 'which rows run' {
+        It 'calls -OnRow once per result row, as each one finishes, in result order' {
+            $global:FpsMem['a'] = 0
+            $global:FpsMem['b'] = 0
+            $bad = New-MemRow 'bad' @{ apply = 'throw "boom"' }
+            $global:FpsMem['bad'] = 0
+            $script:seen = New-Object 'Collections.Generic.List[string]'
+            $onRow = { param($Row) $script:seen.Add("$($Row.RowId)=$($Row.Status) b=$($global:FpsMem['b'])") }
+            $r = Invoke-FpsApply -Rows (Get-MemStates @((New-MemRow 'a'), $bad, (New-MemRow 'b'))) -OnRow $onRow
+            $script:seen | Should -Be @('mem:a=fixed b=0', 'mem:bad=failed b=0', 'mem:b=fixed b=1')
+            @($r.Rows | ForEach-Object { $_.RowId }) | Should -Be @('mem:a', 'mem:bad', 'mem:b')
+        }
+
+        It 'calls -OnRow for the rows a missing restore point skipped' {
+            $global:FpsMem['a'] = 0
+            $script:rpList = @()
+            Mock Checkpoint-Computer { throw 'off' }
+            $script:seen = New-Object 'Collections.Generic.List[string]'
+            $r = Invoke-FpsApply -Rows (Get-MemStates @((New-MemRow 'a'))) -OnRow { param($Row) $script:seen.Add("$($Row.RowId)=$($Row.Status)") }
+            $r.Stopped | Should -BeTrue
+            $script:seen | Should -Be @('mem:a=skipped')
+        }
+
         # Contract: Apply does not choose by risk. It applies every will-fix row
         # it is handed. The main flow decides what to hand over: safe, low and
         # moderate rows first, advanced rows only after a second confirmation.

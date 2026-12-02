@@ -1,9 +1,9 @@
 {
   "stream": "audio",
   "ids": [
-    {"id": "audio:communications_ducking", "state": "pending", "unit": "S8b"},
-    {"id": "audio:device_format", "state": "pending", "unit": "S8b"},
-    {"id": "audio:endpoint_enhancements", "state": "pending", "unit": "S8b"},
-    {"id": "audio:endpoint_exclusive_mode", "state": "pending", "unit": "S8b"}
+    {"id": "audio:communications_ducking", "state": "ported", "row": "audio:communications_ducking"},
+    {"id": "audio:device_format", "state": "pending", "note": "Blocked outside this lane. The row writes a value under the audio endpoint's own registry key, and that key lets administrators set values but not open it for full write, so the registry cmdlets and reg.exe are refused (measured in the old tree). The write needs a runtime function that opens the key with set-value rights only, a fake for it in the row test helper, and gate rule C8 counting it."},
+    {"id": "audio:endpoint_enhancements", "state": "pending", "note": "Blocked outside this lane. The row writes a value under the audio endpoint's own registry key, and that key lets administrators set values but not open it for full write, so the registry cmdlets and reg.exe are refused (measured in the old tree). The write needs a runtime function that opens the key with set-value rights only, a fake for it in the row test helper, and gate rule C8 counting it."},
+    {"id": "audio:endpoint_exclusive_mode", "state": "pending", "note": "Blocked outside this lane. The row writes a value under the audio endpoint's own registry key, and that key lets administrators set values but not open it for full write, so the registry cmdlets and reg.exe are refused (measured in the old tree). The write needs a runtime function that opens the key with set-value rights only, a fake for it in the row test helper, and gate rule C8 counting it."}
   ]
 }

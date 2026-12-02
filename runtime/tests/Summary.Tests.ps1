@@ -220,9 +220,11 @@ Describe 'Format-FpsSummary manual rows' {
         $text | Should -MatchExactly ('Bellek profilini etkinle' + [char]0x015F + 'tir')
         $text | Should -Not -MatchExactly 'Open the BIOS'
     }
-    It 'names the row id when no steps are known' {
-        $text = Get-Text (Format-FpsSummary -Rows @(New-Row 'hardware:xmp' 'manual' $null) -Language en)
-        $text | Should -MatchExactly 'hardware:xmp'
+    It 'names the catalogue id and says so when no title and no steps are known' {
+        $en = Read-Strings 'en'
+        $lines = @(Format-FpsSummary -Rows @(New-Row 'hardware:xmp' 'manual' $null) -Language en)
+        $lines | Should -Contain ' - hardware:xmp'
+        $lines | Should -Contain ('    ' + $en.manualNoSteps)
     }
     It 'omits the manual section at 0' {
         $en = Read-Strings 'en'
@@ -301,21 +303,64 @@ Describe 'Format-FpsSummary will-fix list and risk' {
 Describe 'Format-FpsSummary unreadable and not applicable' {
     It 'is absent at 0' {
         $text = Get-Text (Format-FpsSummary -Rows $script:rowsClean -Language en)
-        $text | Should -Not -MatchExactly 'could not be read'
+        $text | Should -Not -MatchExactly 'COULD NOT READ'
         $text | Should -Not -MatchExactly 'do not apply'
     }
-    It 'is present with the row ids at more than 0' {
-        $text = Get-Text (Format-FpsSummary -Rows $script:rows -Language en)
-        $text | Should -MatchExactly 'could not be read'
-        $text | Should -MatchExactly 'power:e'
-        $text | Should -MatchExactly 'network:rss@eth2'
-        $text | Should -MatchExactly '1 does not apply'
+    It 'lists each unreadable one by name under its heading' {
+        $en = Read-Strings 'en'
+        $lines = @(Format-FpsSummary -Rows $script:rows -Language en)
+        $head = [Array]::IndexOf($lines, [string]::Format($en.'summary.unreadableHeading', 2))
+        $head | Should -BeGreaterThan 0
+        $lines[$head + 1] | Should -BeExactly $en.'summary.unreadableNote'
+        $lines[$head + 2] | Should -BeExactly ' - Turn off the power throttle'
+        $lines[$head + 3] | Should -BeExactly ' - network:rss'
+        (Get-Text $lines) | Should -MatchExactly '1 does not apply'
     }
-    It 'is present in Turkish with the row ids' {
+    It 'is present in Turkish' {
         $text = Get-Text (Format-FpsSummary -Rows $script:rows -Language tr)
-        $text | Should -MatchExactly 'power:e'
-        $text | Should -MatchExactly 'network:rss@eth2'
-        $text | Should -Not -MatchExactly 'could not be read'
+        $text | Should -MatchExactly ('OKUNAMADI \(2\)')
+        $text | Should -Not -MatchExactly 'COULD NOT READ'
+    }
+}
+
+Describe 'Display names' {
+    BeforeAll {
+        $script:guidA = '{6F9A2C1E-1111-2222-3333-000000000001}'
+        $script:guidB = '{6F9A2C1E-1111-2222-3333-000000000002}'
+        $title = [pscustomobject]@{ en = 'Limit receive queues'; tr = 'Kuyruk' }
+        $script:deviceRows = @(
+            (New-FixRow 'network:rss' $title 'low' $null 'none' $script:guidA 'Ethernet')
+            (New-FixRow 'network:rss' $title 'advanced' 'Note.' 'none' $script:guidB 'Wi-Fi')
+        )
+        $unreadable = New-FixRow 'network:rss' $title 'low' $null 'none' '{6F9A2C1E-1111-2222-3333-000000000003}' 'Ethernet 2'
+        $unreadable.Class = 'unreadable'
+        # Detect falls back to the instance id when a device reports no label.
+        $noLabel = New-FixRow 'audio:enh' 'Turn off enhancements' 'low' $null 'none' $script:guidA $script:guidA
+        $noTitle = New-Row 'power:x' 'will-fix' $script:guidB
+        $script:deviceRows += @($unreadable, $noLabel, $noTitle)
+    }
+    It 'names a per-device one by title and device label' {
+        Get-FpsRowName -Row $script:deviceRows[0] -Language en | Should -BeExactly 'Limit receive queues - Ethernet'
+        Get-FpsRowName -Row $script:deviceRows[0] -Language tr | Should -BeExactly 'Kuyruk - Ethernet'
+    }
+    It 'gives two devices two different names' {
+        $lines = @(Format-FpsSummary -Rows $script:deviceRows -Language en)
+        $lines | Should -Contain '  1. Limit receive queues - Ethernet'
+        $lines | Should -Contain '  1. Limit receive queues - Wi-Fi'
+        $lines | Should -Contain ' - Limit receive queues - Ethernet 2'
+    }
+    It 'drops a label that is only the instance id' {
+        Get-FpsRowName -Row $script:deviceRows[3] -Language en | Should -BeExactly 'Turn off enhancements'
+    }
+    It 'falls back to the catalogue id, never the instance' {
+        Get-FpsRowName -Row $script:deviceRows[4] -Language en | Should -BeExactly 'power:x'
+    }
+    It 'prints no GUID and no instance id on any line (<_>)' -ForEach 'en', 'tr' {
+        foreach ($line in @(Format-FpsSummary -Rows ($script:deviceRows + $script:rows) -Language $_)) {
+            $line | Should -Not -MatchExactly '\{?[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}\}?'
+            $line | Should -Not -MatchExactly '@'
+            $line | Should -Not -MatchExactly 'eth[0-9]'
+        }
     }
 }
 
@@ -353,32 +398,6 @@ Describe 'Format-FpsSummary copy' {
     ) {
         $expected = "$Count bu bilgisayara uygun de" + $script:u.g + 'il.'
         @(Format-FpsSummary -Rows (Get-CountRows 0 $Count) -Language tr) | Should -Contain $expected
-    }
-
-    It 'says "row could" for one unreadable row and "rows could" for <Count> (en)' -ForEach @(
-        @{ Count = 1; Expected = '1 row could not be read and will be left alone: power:u1' }
-        @{ Count = 2; Expected = '2 rows could not be read and will be left alone: power:u1, power:u2' }
-    ) {
-        $lines = @(Format-FpsSummary -Rows (Get-CountRows $Count 0) -Language en)
-        $lines | Should -Contain $Expected
-    }
-
-    It 'states the unreadable count <Count> in Turkish' -ForEach @(
-        @{ Count = 1; Ids = 'power:u1' }
-        @{ Count = 2; Ids = 'power:u1, power:u2' }
-    ) {
-        $expected = "$Count sat" + $script:u.i + 'r okunamad' + $script:u.i + ', dokunulmayacak: ' + $Ids
-        @(Format-FpsSummary -Rows (Get-CountRows $Count 0) -Language tr) | Should -Contain $expected
-    }
-
-    It 'shows each unreadable row title in the UI language and keeps the id in parentheses (<Lang>)' -ForEach @(
-        @{ Lang = 'en'; Title = 'Turn off the power throttle' }
-        @{ Lang = 'tr'; Title = 'G' + [char]0x00FC + [char]0x00E7 + ' k' + [char]0x0131 + 's' + [char]0x0131 + 'tlamas' + [char]0x0131 + 'n' + [char]0x0131 + ' kapat' }
-    ) {
-        # The list is wrapped, so a title and its id can sit on two lines.
-        $text = (@(Format-FpsSummary -Rows $script:rows -Language $Lang) | ForEach-Object { $_.Trim() }) -join ' '
-        $text | Should -MatchExactly ([regex]::Escape("$Title (power:e)"))
-        $text | Should -MatchExactly ([regex]::Escape('network:rss@eth2'))
     }
 }
 

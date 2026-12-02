@@ -112,6 +112,26 @@ function Get-FpsEntryField {
     $null
 }
 
+function Get-FpsRowName {
+    <#
+    .SYNOPSIS
+      The name a person sees for a state: its title, then ' - <device label>'
+      for a per-device one. Never the instance id (a GUID says nothing).
+    .DESCRIPTION
+      With no title it falls back to the catalogue id. A label equal to the
+      instance id is dropped: Detect uses the id when a device has no label.
+    #>
+    param([Parameter(Mandatory)]$Row, [ValidateSet('en', 'tr')][string]$Language = 'en')
+    $name = Get-FpsLocalText -Pair (Get-FpsEntryField -State $Row -Name 'title') -Language $Language
+    if (-not $name) { $name = [string]$Row.Id }
+    $label = $Row.PSObject.Properties['Label']
+    $instance = $Row.PSObject.Properties['Instance']
+    if ($label -and $label.Value -and -not ($instance -and [string]$label.Value -ceq [string]$instance.Value)) {
+        $name = "$name - $($label.Value)"
+    }
+    $name
+}
+
 function Format-FpsFixList {
     # The numbered list of settings to fix: title, a restart tag, and the risk note under it.
     param([object[]]$Rows, $Strings, [string]$Language)
@@ -119,8 +139,7 @@ function Format-FpsFixList {
     $width = $Rows.Count.ToString($inv).Length + 2
     for ($n = 0; $n -lt $Rows.Count; $n++) {
         $row = $Rows[$n]
-        $name = Get-FpsLocalText -Pair (Get-FpsEntryField -State $row -Name 'title') -Language $Language
-        if (-not $name) { $name = [string]$row.RowId }
+        $name = Get-FpsRowName -Row $row -Language $Language
         if ([string](Get-FpsEntryField -State $row -Name 'restart') -ceq 'reboot') { $name = "$name $($Strings.'summary.restartTag')" }
         $prefix = ($n + 1).ToString($inv).PadLeft($width) + '. '
         Format-FpsWrapped -Text $name -Prefix $prefix
@@ -179,11 +198,8 @@ function Format-FpsSummary {
         $lines.Add('')
         $lines.Add($s.manualHeading)
         foreach ($row in $manual) {
-            $title = Get-FpsLocalText -Pair (Get-FpsEntryField -State $row -Name 'title') -Language $Language
             $steps = @(Get-FpsLocalList -Pair (Get-FpsEntryField -State $row -Name 'steps') -Language $Language)
-
-            $name = if ($title) { $title } else { $row.RowId }
-            foreach ($line in @(Format-FpsWrapped -Text $name -Prefix ' - ')) { $lines.Add($line) }
+            foreach ($line in @(Format-FpsWrapped -Text (Get-FpsRowName -Row $row -Language $Language) -Prefix ' - ')) { $lines.Add($line) }
             if ($steps.Count -eq 0) {
                 foreach ($line in @(Format-FpsWrapped -Text $s.manualNoSteps -Prefix '    ')) { $lines.Add($line) }
             }
@@ -195,13 +211,12 @@ function Format-FpsSummary {
     }
 
     if ($unreadable.Count -gt 0) {
-        $names = @($unreadable | ForEach-Object {
-                $title = Get-FpsLocalText -Pair (Get-FpsEntryField -State $_ -Name 'title') -Language $Language
-                if ($title) { "$title ($($_.RowId))" } else { [string]$_.RowId }
-            }) -join ', '
-        $format = if ($unreadable.Count -eq 1) { $s.unreadableOne } else { $s.unreadableMany }
         $lines.Add('')
-        foreach ($line in @(Format-FpsWrapped -Text ([string]::Format($inv, $format, $unreadable.Count, $names)))) { $lines.Add($line) }
+        $lines.Add([string]::Format($inv, $s.'summary.unreadableHeading', $unreadable.Count))
+        foreach ($line in @(Format-FpsWrapped -Text $s.'summary.unreadableNote')) { $lines.Add($line) }
+        foreach ($row in $unreadable) {
+            foreach ($line in @(Format-FpsWrapped -Text (Get-FpsRowName -Row $row -Language $Language) -Prefix ' - ')) { $lines.Add($line) }
+        }
     }
 
     if ($notApplicable.Count -gt 0) {

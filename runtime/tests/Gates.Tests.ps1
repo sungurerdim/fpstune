@@ -418,7 +418,7 @@ Describe 'C11 no number with %, ms or fps in title, why, fixed or riskNote' {
         @{ Field = 'why'; Lang = 'tr'; Text = 'Oyun %10 daha hizli calisir.' }
         @{ Field = 'fixed'; Lang = 'en'; Text = 'Input now arrives 20 ms sooner.' }
         @{ Field = 'fixed'; Lang = 'tr'; Text = 'Oyun artik 30 fps daha hizli.' }
-        @{ Field = 'title'; Lang = 'en'; Text = 'Gain 30 fps' }
+        @{ Field = 'title'; Lang = 'en'; Text = 'Enable a 30 fps gain' }
         @{ Field = 'title'; Lang = 'tr'; Text = 'Gecikmeyi 5 ms azalt' }
         @{ Field = 'riskNote'; Lang = 'en'; Text = 'Battery life drops by about 10 %.' }
         @{ Field = 'riskNote'; Lang = 'tr'; Text = 'Pil omru %10 kisalir.' }
@@ -808,6 +808,94 @@ Describe 'RK1 an advanced risk carries a risk note in en and tr' {
     It 'asks no note of a <Risk> risk' -ForEach @(@{ Risk = 'safe' }, @{ Risk = 'low' }, @{ Risk = 'moderate' }) {
         $root = New-GateRoot -Overlay 'rk1'
         Edit-GateJson $root 'tweaks/test/no_note.json' { param($d) $d.risk = $Risk }
+        Assert-Clean (Invoke-Gate -Root $root)
+    }
+}
+
+Describe 'CP copy rules (AGENTS.md C3 for the new tree)' {
+    # One committed fixture, tweaks/test/copy.json, is clean under every copy
+    # rule; each case changes one or two of its strings so that one rule fires.
+    # The steps cases edit the manual row of the clean catalogue.
+    BeforeAll {
+        function script:Set-Copy($Data, [string]$Field, $En, $Tr) {
+            if ($null -ne $En) { Set-Field $Data.$Field 'en' $En }
+            if ($null -ne $Tr) { Set-Field $Data.$Field 'tr' $Tr }
+        }
+        $script:copyRow = 'tweaks/test/copy.json'
+        $script:stepsRow = 'tweaks/bios/xmp_expo.json'
+    }
+
+    It 'finds nothing in the committed fixture' {
+        Assert-Clean (Invoke-Gate -Root (New-GateRoot -Overlay 'cp'))
+    }
+
+    It '<Rule>: reports <Field> with <Case>' -ForEach @(
+        @{ Rule = 'CP1'; Field = 'title'; Case = 'a period at the end (en)'; En = 'Turn off the fixture switch.' }
+        @{ Rule = 'CP1'; Field = 'title'; Case = 'a period at the end (tr)'; Tr = 'Fikstur anahtarini kapat.' }
+        @{ Rule = 'CP1'; Field = 'title'; Case = 'a noun first (en)'; En = 'Fixture switch off' }
+        @{ Rule = 'CP1'; Field = 'title'; Case = 'a verb outside the list (en)'; En = 'Keep the fixture switch off' }
+        @{ Rule = 'CP1'; Field = 'title'; Case = 'a lower-case verb (en)'; En = 'turn off the fixture switch' }
+        @{ Rule = 'CP2'; Field = 'title'; Case = '61 characters (en)'; En = ('Turn off ' + ('a' * 52)) }
+        @{ Rule = 'CP2'; Field = 'title'; Case = '61 characters (tr)'; Tr = ('Kapat ' + ('a' * 55)) }
+        @{ Rule = 'CP3'; Field = 'title'; Case = 'the en title of another row'; En = 'Turn off mouse acceleration' }
+        @{ Rule = 'CP3'; Field = 'title'; Case = 'the tr title of another row'; Tr = 'Fare ivmesini kapat' }
+        @{ Rule = 'CP4'; Field = 'why'; Case = 'three sentences'; En = 'It is slow. It is on. It can go.'; Tr = 'Yavastir. Aciktir. Kapanabilir.' }
+        @{ Rule = 'CP4'; Field = 'why'; Case = '241 characters'; En = (('a' * 119) + '. ' + ('b' * 119) + '.') }
+        @{ Rule = 'CP5'; Field = 'fixed'; Case = 'two sentences'; En = 'The switch is off. The game is faster.' }
+        @{ Rule = 'CP5'; Field = 'fixed'; Case = 'no period at the end'; Tr = 'Fikstur anahtari artik kapali' }
+        @{ Rule = 'CP5'; Field = 'fixed'; Case = '141 characters'; En = (('a' * 140) + '.') }
+        @{ Rule = 'CP7'; Field = 'why'; Case = 'two sentences in en and one in tr'; Tr = 'Fikstur anahtari acikken oyunu yavaslatir.' }
+        @{ Rule = 'CP8'; Field = 'riskNote'; Case = 'three sentences'; En = 'It saves power. It is small. It is safe.' }
+        @{ Rule = 'CP8'; Field = 'riskNote'; Case = '201 characters'; Tr = (('a' * 200) + '.') }
+        @{ Rule = 'CP10'; Field = 'why'; Case = 'a registry root'; En = 'The switch lives under HKLM and slows the game. Turning it off costs nothing.' }
+        @{ Rule = 'CP10'; Field = 'why'; Case = 'a backslash path'; Tr = 'Anahtar System32\drivers altinda durur. Kapatmanin bir bedeli yoktur.' }
+        @{ Rule = 'CP10'; Field = 'fixed'; Case = 'a cmdlet name'; En = 'Set-ItemProperty has turned the switch off.' }
+        @{ Rule = 'CP11'; Field = 'why'; Case = 'processor for CPU'; En = 'The fixture switch takes processor time. Turning it off costs nothing.' }
+        @{ Rule = 'CP11'; Field = 'fixed'; Case = "Windows' own for the Windows default"; En = "The fixture switch is back to Windows' own value." }
+        @{ Rule = 'CP11'; Field = 'why'; Case = 'optimizer for another tool'; En = 'An optimizer can turn the fixture switch on. Turning it off costs nothing.' }
+        @{ Rule = 'CP11'; Field = 'riskNote'; Case = 'firmware setup for BIOS/UEFI setup'; En = 'The firmware setup can turn it back on.' }
+        @{ Rule = 'CP12'; Field = 'title'; Case = 'an exclamation mark'; En = 'Turn off the fixture switch now!' }
+        @{ Rule = 'CP12'; Field = 'title'; Case = 'an arrow'; En = 'Turn the fixture switch -> off' }
+        @{ Rule = 'CP12'; Field = 'riskNote'; Case = 'an ellipsis character'; En = "The switch saves a little power$([char]0x2026) while it is on." }
+        @{ Rule = 'CP12'; Field = 'riskNote'; Case = 'a long dash'; En = "The switch saves power $([char]0x2014) a little." }
+        @{ Rule = 'CP12'; Field = 'title'; Case = 'a curly apostrophe'; En = "Turn off the fixture$([char]0x2019)s switch" }
+        @{ Rule = 'CP13'; Field = 'title'; Case = 'a leading space'; En = ' Turn off the fixture switch' }
+        @{ Rule = 'CP13'; Field = 'title'; Case = 'a trailing space'; Tr = 'Fikstur anahtarini kapat ' }
+        @{ Rule = 'CP13'; Field = 'fixed'; Case = 'a double space'; En = 'The fixture switch is  now off.' }
+        @{ Rule = 'CP13'; Field = 'riskNote'; Case = 'a line break'; En = "The switch saves a little power`nwhile it is on." }
+        @{ Rule = 'CP14'; Field = 'fixed'; Case = 'restart (en)'; En = 'Restart the PC and the fixture switch is off.' }
+        @{ Rule = 'CP14'; Field = 'fixed'; Case = 'reboot (en)'; En = 'The fixture switch is off after a reboot.' }
+        @{ Rule = 'CP14'; Field = 'fixed'; Case = 'restart (tr)'; Tr = "Bilgisayari yeniden ba$([char]0x015F)latinca anahtar kapanir." }
+        @{ Rule = 'CP14'; Field = 'fixed'; Case = 'restart with a capital (tr)'; Tr = "Yeniden Ba$([char]0x015F)latma sonrasi anahtar kapanir." }
+    ) {
+        $root = New-GateRoot -Overlay 'cp'
+        Edit-GateJson $root $script:copyRow { param($d) Set-Copy $d $Field $En $Tr }
+        Assert-Finding (Invoke-Gate -Root $root) $Rule 'copy.json'
+    }
+
+    It '<Rule>: reports steps with <Case>' -ForEach @(
+        @{ Rule = 'CP6'; Case = 'seven items'; En = @(1..7 | ForEach-Object { 'Open the setup.' }); Tr = @(1..7 | ForEach-Object { 'Ayarlari acin.' }) }
+        @{ Rule = 'CP6'; Case = 'no item'; En = @(); Tr = @() }
+        @{ Rule = 'CP6'; Case = 'an item of 161 characters'; En = @((('a' * 160) + '.'), 'Save.'); Tr = @('Ayarlari acin.', 'Kaydedin.') }
+        @{ Rule = 'CP6'; Case = 'an item without a period'; En = @('Open the setup', 'Save.'); Tr = @('Ayarlari acin.', 'Kaydedin.') }
+        @{ Rule = 'CP6'; Case = 'an item numbered 1.'; En = @('1. Open the setup.', 'Save.'); Tr = @('Ayarlari acin.', 'Kaydedin.') }
+        @{ Rule = 'CP6'; Case = 'an item numbered 2)'; En = @('Open the setup.', 'Save.'); Tr = @('Ayarlari acin.', '2) Kaydedin.') }
+        @{ Rule = 'CP7'; Case = 'three items in en and two in tr'; En = @('Open the setup.', 'Choose the profile.', 'Save.'); Tr = @('Ayarlari acin.', 'Kaydedin.') }
+    ) {
+        $root = New-GateRoot
+        Edit-GateJson $root $script:stepsRow { param($d) Set-Field $d.steps 'en' $En; Set-Field $d.steps 'tr' $Tr }
+        Assert-Finding (Invoke-Gate -Root $root) $Rule 'xmp_expo.json'
+    }
+
+    It 'allows <Field> with <Case>' -ForEach @(
+        @{ Field = 'title'; Case = 'exactly 60 characters'; En = ('Turn off ' + ('a' * 51)); Tr = ('Kapat ' + ('a' * 54)) }
+        @{ Field = 'why'; Case = 'exactly 240 characters and a hyphenated name'; En = ('Wi-Fi ' + ('a' * 114) + '. ' + ('b' * 117) + '.') }
+        @{ Field = 'why'; Case = 'one sentence in both languages'; En = 'The fixture switch slows the game.'; Tr = 'Fikstur anahtari oyunu yavaslatir.' }
+        @{ Field = 'riskNote'; Case = 'a quoted phrase, brackets and a question mark'; En = 'Is the switch (the "fixture" one; see BIOS/UEFI) on? It saves a little power.' }
+        @{ Field = 'riskNote'; Case = 'a circumflex letter in tr'; Tr = "Anahtar acik oldugu h$([char]0x00E2)lde biraz guc tasarrufu saglar." }
+    ) {
+        $root = New-GateRoot -Overlay 'cp'
+        Edit-GateJson $root $script:copyRow { param($d) Set-Copy $d $Field $En $Tr }
         Assert-Clean (Invoke-Gate -Root $root)
     }
 }

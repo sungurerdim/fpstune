@@ -17,6 +17,22 @@
 #   C9  no machine literal
 #   C11 no number with %, ms or fps in title, why, fixed or riskNote
 #   ID1 the path forms a valid id
+#   CP1 a title is a command to the tool: no period at the end, and in en it
+#       starts with a verb from the title verb list
+#   CP2 a title is at most 60 characters
+#   CP3 a title is unique in its language
+#   CP4 why is one or two sentences, at most 240 characters
+#   CP5 fixed is one sentence, at most 140 characters, ending with a period
+#   CP6 steps has 1 to 6 items; each is at most 160 characters, ends with a
+#       period and carries no number of its own
+#   CP7 en and tr have the same shape: step count, sentence count of why
+#   CP8 riskNote is one or two sentences, at most 200 characters
+#   CP10 no command text in copy: registry root, backslash path, cmdlet name
+#   CP11 one word per idea in en copy (the glossary below)
+#   CP12 plain characters only: letters, digits and . , ; : ' " ( ) / - ? %
+#       (a number before % is C11's finding, a backslash is CP10's)
+#   CP13 no leading, trailing or double space and no line break in a string
+#   CP14 fixed does not mention a restart; the runtime says it from restart
 #   GD1 revert never repeats apply; a row that restores the default is a
 #       guard (guard: true) with no revert
 #   RK1 an advanced risk carries riskNote in en and tr
@@ -49,6 +65,20 @@ $script:humanProps = 'InterfaceDescription', 'Description', 'FriendlyName', 'Dis
 $script:compareRe = '^[ic]?(eq|ne|gt|ge|lt|le|like|notlike|match|notmatch|replace|split|contains|notcontains|in|notin)$'
 $script:keepTextMethods = 'ToLower', 'ToUpper', 'ToLowerInvariant', 'ToUpperInvariant', 'Trim', 'TrimStart', 'TrimEnd', 'ToString'
 $script:parseTextMethods = 'Contains', 'StartsWith', 'EndsWith', 'Split', 'Replace', 'IndexOf', 'LastIndexOf', 'Match', 'Matches', 'IsMatch', 'Substring', 'Remove', 'Insert'
+# ---- copy rules (CP) ---------------------------------------------------------
+$script:titleVerbs = 'Turn', 'Stop', 'Limit', 'Restore', 'Set', 'Use', 'Let', 'Enable', 'Check', 'Remove'
+# CP11 glossary for en copy: a banned variant, then the one preferred term.
+$script:glossary = @(
+    @('processor', 'CPU'),
+    @("Windows' own", 'the Windows default'),
+    @('optimizer', 'another tool'),
+    @('firmware setup', 'BIOS/UEFI setup')
+)
+$script:copyCharsRe = '^[\p{L}\p{Nd}\s.,;:''"()/?%\\-]*$'
+$script:copyCommandRe = '\bHK(LM|CU|CR|U|CC)\b|\bHKEY_|\\|\b(Get|Set|New|Remove|Enable|Disable|Add|Clear|Start|Stop|Restart|Reset|Test|Invoke|Import|Export|Out|Write|Read|Update|Register|Unregister)-[A-Z][A-Za-z]+'
+# "restart" per language; the Turkish word is built from a code point (s-cedilla).
+$script:restartWords = @{ en = '\b(restart|reboot)'; tr = 'yeniden ba' + [char]0x015F + 'lat' }
+
 # Commands that select a property by name, so a human-text name handed to one
 # of them leaves as text without a member access.
 $script:propertyCmdRe = '^(select-object|select|sort-object|sort|group-object|group|foreach-object|foreach|%|measure-object|measure|compare-object|compare|diff)$'
@@ -252,6 +282,106 @@ function Test-TextPropertyArgument($Command) {
         }
     }
     $false
+}
+
+# The copy strings of a row: Field (title, why, fixed, riskNote, steps), Lang,
+# Name (as printed in a finding) and Text.
+function Get-CopyTexts($Data) {
+    foreach ($field in 'title', 'why', 'fixed', 'riskNote', 'steps') {
+        $property = $Data.PSObject.Properties[$field]
+        if (-not $property -or $property.Value -isnot [pscustomobject]) { continue }
+        foreach ($lang in 'en', 'tr') {
+            $value = $property.Value.PSObject.Properties[$lang]
+            if (-not $value) { continue }
+            $index = 0
+            foreach ($text in @($value.Value)) {
+                $index++
+                # A blank string has no copy to check; the schema and RK1 own that.
+                if ($text -isnot [string] -or $text.Trim().Length -eq 0) { continue }
+                $name = "$field.$lang"
+                if ($field -ceq 'steps') { $name = "steps.${lang}[$index]" }
+                [pscustomobject]@{ Field = $field; Lang = $lang; Name = $name; Text = $text }
+            }
+        }
+    }
+}
+
+# Sentence ends: a period or question mark followed by white space or the end.
+function Get-SentenceCount([string]$Text) {
+    [regex]::Matches($Text.Trim(), '[.?](?=\s|$)').Count
+}
+
+# CP1, CP2, CP4 to CP8 and CP10 to CP14 on one row: "<rule>|<reason>" strings.
+function Get-CopyFindings($Data) {
+    $out = New-Object Collections.Generic.List[string]
+    $ignoreCase = [Text.RegularExpressions.RegexOptions]'IgnoreCase, CultureInvariant'
+    $texts = @(Get-CopyTexts $Data)
+    $sentences = @{}
+    $steps = @{ en = 0; tr = 0 }
+    foreach ($item in $texts) {
+        $name = $item.Name
+        $text = $item.Text
+        $length = $text.Length
+        $count = Get-SentenceCount $text
+        $endsWithPeriod = $text.Trim().EndsWith('.')
+
+        switch -CaseSensitive ($item.Field) {
+            'title' {
+                if ($endsWithPeriod) { $out.Add("CP1|$name ends with a period; a title is a command, not a sentence") }
+                $first = ($text.Trim() -csplit '\s+')[0]
+                if ($item.Lang -ceq 'en' -and $titleVerbs -cnotcontains $first) {
+                    $out.Add("CP1|$name starts with '$first'; a title starts with one of: $($titleVerbs -join ', ')")
+                }
+                if ($length -gt 60) { $out.Add("CP2|$name is $length characters long; a title is at most 60") }
+            }
+            'why' {
+                $sentences[$item.Lang] = $count
+                if ($count -lt 1 -or $count -gt 2) { $out.Add("CP4|$name has $count sentences; why is one or two") }
+                if ($length -gt 240) { $out.Add("CP4|$name is $length characters long; why is at most 240") }
+            }
+            'fixed' {
+                if (-not $endsWithPeriod) { $out.Add("CP5|$name does not end with a period") }
+                elseif ($count -ne 1) { $out.Add("CP5|$name has $count sentences; fixed is one") }
+                if ($length -gt 140) { $out.Add("CP5|$name is $length characters long; fixed is at most 140") }
+                if ([regex]::IsMatch($text, $restartWords[$item.Lang], $ignoreCase)) {
+                    $out.Add("CP14|$name mentions a restart; the runtime says that from the restart field")
+                }
+            }
+            'riskNote' {
+                if ($count -lt 1 -or $count -gt 2) { $out.Add("CP8|$name has $count sentences; riskNote is one or two") }
+                if ($length -gt 200) { $out.Add("CP8|$name is $length characters long; riskNote is at most 200") }
+            }
+            'steps' {
+                $steps[$item.Lang]++
+                if ($length -gt 160) { $out.Add("CP6|$name is $length characters long; a step is at most 160") }
+                if (-not $endsWithPeriod) { $out.Add("CP6|$name does not end with a period") }
+                if ($text -cmatch '^\s*\d+\s*[.)]') { $out.Add("CP6|$name carries its own number; the runtime numbers the steps") }
+            }
+        }
+
+        if ($text -cmatch $copyCommandRe) { $out.Add("CP10|$name holds command text ('$($Matches[0])')") }
+        if ($item.Lang -ceq 'en') {
+            foreach ($pair in $glossary) {
+                if ($text.IndexOf($pair[0], [StringComparison]::OrdinalIgnoreCase) -ge 0) { $out.Add("CP11|$name says '$($pair[0])'; the term is '$($pair[1])'") }
+            }
+        }
+        if ($text -cnotmatch $copyCharsRe) {
+            $bad = [regex]::Match($text, '[^\p{L}\p{Nd}\s.,;:''"()/?%\\-]').Value
+            $out.Add("CP12|$name holds the character U+$(([int][char]$bad).ToString('X4')); copy uses letters, digits and . , ; : ' `" ( ) / - ? % only")
+        }
+        if ($text -cmatch '^\s|\s$|\s\s|[\r\n\t]') { $out.Add("CP13|$name has a leading, trailing or double space, or a line break") }
+    }
+
+    foreach ($lang in 'en', 'tr') {
+        if ($Data.PSObject.Properties['steps'] -and ($steps[$lang] -lt 1 -or $steps[$lang] -gt 6)) {
+            $out.Add("CP6|steps.$lang has $($steps[$lang]) items; steps has 1 to 6")
+        }
+    }
+    if ($steps.en -ne $steps.tr) { $out.Add("CP7|steps has $($steps.en) items in en and $($steps.tr) in tr") }
+    if ($sentences.ContainsKey('en') -and $sentences.ContainsKey('tr') -and $sentences.en -ne $sentences.tr) {
+        $out.Add("CP7|why has $($sentences.en) sentences in en and $($sentences.tr) in tr")
+    }
+    $out.ToArray()
 }
 
 # LN5: the reasons a read field runs something its text does not name.
@@ -494,6 +624,10 @@ function Invoke-GateRules {
     }
     $rootFull = (Resolve-Path -LiteralPath $Root).ProviderPath.TrimEnd('\', '/')
     $rows = @()
+    $titles = @{
+        en = New-Object 'Collections.Generic.Dictionary[string,string]' ([StringComparer]::Ordinal)
+        tr = New-Object 'Collections.Generic.Dictionary[string,string]' ([StringComparer]::Ordinal)
+    }
     # Case-insensitive matching must not depend on the machine culture (Turkish I).
     $culture = [Threading.Thread]::CurrentThread.CurrentCulture
     [Threading.Thread]::CurrentThread.CurrentCulture = [Globalization.CultureInfo]::InvariantCulture
@@ -518,6 +652,18 @@ function Invoke-GateRules {
                 # ID1
                 if ($row.Id -cnotmatch '^[a-z0-9_]+:[a-z0-9_]+$') {
                     Add-Finding 'ID1' $file "path gives the id '$($row.Id)', which is not <category>:<name> in lower case letters, digits and underscore"
+                }
+
+                # CP copy rules; CP3 needs every title seen so far
+                foreach ($entry in @(Get-CopyFindings $data)) {
+                    $parts = $entry.Split([char[]]'|', 2)
+                    Add-Finding $parts[0] $file $parts[1]
+                }
+                foreach ($item in @(Get-CopyTexts $data)) {
+                    if ($item.Field -cne 'title') { continue }
+                    $seen = $titles[$item.Lang]
+                    if ($seen.ContainsKey($item.Text)) { Add-Finding 'CP3' $file "$($item.Name) repeats the title of $($seen[$item.Text])" }
+                    else { $seen[$item.Text] = $file }
                 }
 
                 # GD1

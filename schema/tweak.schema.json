@@ -192,6 +192,7 @@
       "then": { "required": ["riskNote"] }
     },
     {
+      "description": "A row whose risk is moderate or advanced needs at least two sources. (A validator reports this as minItems at /sources; the gate says it in words as SR2.)",
       "if": { "properties": { "risk": { "enum": ["moderate", "advanced"] } }, "required": ["risk"] },
       "then": { "properties": { "sources": { "minItems": 2 } } }
     }

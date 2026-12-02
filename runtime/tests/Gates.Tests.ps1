@@ -908,6 +908,26 @@ Describe 'SR1 a game-file source belongs to a game folder and names no machine' 
     }
 }
 
+Describe 'SR2 a moderate or advanced risk names two sources' {
+    It 'reports risk <Risk> with one source, and says how many are needed' -ForEach @(@{ Risk = 'moderate' }, @{ Risk = 'advanced' }) {
+        $root = New-GateRoot
+        Edit-GateJson $root 'tweaks/power/power_throttling.json' {
+            param($d)
+            Set-Field $d 'risk' $Risk
+            Set-Field $d 'riskNote' ([pscustomobject]@{ en = 'Fixture note.'; tr = 'Fikstur notu.' })
+        }
+        $result = Invoke-Gate -Root $root
+        Assert-Finding $result 'SR2' 'power_throttling.json'
+        $result.Text | Should -BeLike "*risk is $Risk*needs at least 2 sources*has 1*"
+    }
+
+    It 'allows risk moderate with two sources, and risk low with one' {
+        $root = New-GateRoot
+        Edit-GateJson $root 'tweaks/power/power_throttling.json' { param($d) Set-Field $d 'risk' 'moderate'; Set-Field $d 'sources' @($d.sources[0], 'https://example.com/second') }
+        Assert-Clean (Invoke-Gate -Root $root)
+    }
+}
+
 Describe 'RK1 an advanced risk carries a risk note in en and tr' {
     It 'reports the committed fixture (advanced, no riskNote)' {
         Assert-Finding (Invoke-Gate -Root (New-GateRoot -Overlay 'rk1')) 'RK1' 'no_note.json'

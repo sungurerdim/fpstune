@@ -1,4 +1,4 @@
-# Catalogue gate rules (decisions D4 and D7 G2/G3). Windows PowerShell 5.1.
+# Catalogue gate rules (decisions F1-D4 and F1-D7 G2/G3). Windows PowerShell 5.1.
 # Dot-sourced by runtime/gate.ps1 and by the gate tests, after Catalogue.ps1:
 # it defines functions and constants only and never exits. Invoke-GateRules
 # returns the findings of one root.
@@ -39,6 +39,8 @@
 #   GD1 revert never repeats apply; a row that restores the default is a
 #       guard (guard: true) with no revert
 #   RK1 an advanced risk carries riskNote in en and tr
+#   SR2 a moderate or advanced risk names at least two sources (the schema
+#       holds the same rule; this line says it in words)
 #   SR1 a game-file source sits under tweaks/game_<title> and names a path
 #       inside the game's own folders
 #   AT1 no compiled or imported native code in tweaks/ or runtime/: Add-Type
@@ -956,8 +958,11 @@ function Invoke-GateRules {
                     }
                 }
 
-                # SR1
+                # SR1, SR2
                 $sources = $data.PSObject.Properties['sources']
+                if ($sources -and 'moderate', 'advanced' -ccontains [string]$data.risk -and @($sources.Value).Count -lt 2) {
+                    Add-Finding 'SR2' $file "the risk is $($data.risk), which needs at least 2 sources; sources has $(@($sources.Value).Count)"
+                }
                 if ($sources) {
                     foreach ($source in @($sources.Value)) {
                         if ($source -isnot [pscustomobject]) { continue }

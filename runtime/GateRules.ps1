@@ -204,3 +204,199 @@ function Get-RegistryWriteCount($Ast) {
     }
     $count
 }
+
+# ---- LN4: case-folding patterns ----------------------------------------------
+# The literal text of a pattern operand, or $null when it is not a literal.
+# A replace/split operand may be a list: its first element is the pattern.
+function Get-PatternLiteral($Node) {
+    if ($Node -is [Management.Automation.Language.ArrayLiteralAst]) { $Node = $Node.Elements[0] }
+    while ($Node -is [Management.Automation.Language.ParenExpressionAst]) {
+        $inner = @($Node.Pipeline.PipelineElements)
+        if ($inner.Count -ne 1 -or $inner[0] -isnot [Management.Automation.Language.CommandExpressionAst]) { return $null }
+        $Node = $inner[0].Expression
+    }
+    if ($Node -is [Management.Automation.Language.StringConstantExpressionAst]) { return $Node.Value }
+    if ($Node -is [Management.Automation.Language.ExpandableStringExpressionAst]) {
+        return ($Node.Value -creplace '\$\{[^}]*\}|\$\([^)]*\)|\$[A-Za-z_][\w:]*', '')
+    }
+    $null
+}
+
+# An ASCII letter range inside brackets, or the letter i/I (the Turkish pair).
+function Test-FoldingPattern([string]$Pattern) {
+    ($Pattern -cmatch '[iI]') -or ($Pattern -cmatch '\[[^\]]*[A-Za-z]-[A-Za-z][^\]]*\]')
+}
+
+# An inline option that turns case-insensitivity on: (?i) (?mi) (?i:...) (?i-s).
+function Test-InlineIgnoreCase([string]$Pattern) {
+    $Pattern -cmatch '\(\?[imnsx]*i[imnsx]*(-[imnsx]+)?[:)]'
+}
+
+# The pattern argument of a Select-String call: -Pattern, else the first positional.
+function Get-SelectStringPattern($Command) {
+    $switches = 'AllMatches', 'CaseSensitive', 'List', 'NotMatch', 'Quiet', 'SimpleMatch', 'Raw'
+    $elements = @($Command.CommandElements)
+    $positional = 0
+    for ($i = 1; $i -lt $elements.Count; $i++) {
+        $element = $elements[$i]
+        if ($element -is [Management.Automation.Language.CommandParameterAst]) {
+            $name = $element.ParameterName
+            if ($name.Length -ge 4 -and 'Pattern'.StartsWith($name, [StringComparison]::OrdinalIgnoreCase)) {
+                if ($element.Argument) { return $element.Argument }
+                if ($i + 1 -lt $elements.Count) { return $elements[$i + 1] }
+                return $null
+            }
+            if ($element.Argument) { continue }
+            $isSwitch = $false
+            foreach ($candidate in $switches) { if ($candidate.StartsWith($name, [StringComparison]::OrdinalIgnoreCase)) { $isSwitch = $true } }
+            if (-not $isSwitch) { $i++ }
+            continue
+        }
+        if ($positional -eq 0) { return $element }
+        $positional++
+    }
+    $null
+}
+
+function Test-SelectStringCaseSensitive($Command) {
+    foreach ($element in $Command.CommandElements) {
+        if ($element -is [Management.Automation.Language.CommandParameterAst] -and
+            $element.ParameterName.Length -ge 2 -and
+            'CaseSensitive'.StartsWith($element.ParameterName, [StringComparison]::OrdinalIgnoreCase)) { return $true }
+    }
+    $false
+}
+
+# One reason per case-folding or ignore-case pattern found in the script.
+function Get-CaseFoldFindings($Ast) {
+    $reasons = New-Object Collections.Generic.List[string]
+    foreach ($binary in (Find-Ast $Ast ([Management.Automation.Language.BinaryExpressionAst]))) {
+        $kind = $binary.Operator.ToString()
+        if ($kind -cnotmatch '^[IC](match|notmatch|like|notlike|replace|split)$') { continue }
+        $pattern = Get-PatternLiteral $binary.Right
+        if ($null -eq $pattern) { continue }
+        $base = $kind.Substring(1).ToLowerInvariant()
+        if ($kind[0] -ceq 'I') {
+            if (Test-FoldingPattern $pattern) { $reasons.Add("-$base folds case by the thread culture on the pattern '$pattern'; use -c$base") }
+        }
+        elseif ($base -cnotmatch '^(like|notlike)$' -and (Test-InlineIgnoreCase $pattern)) {
+            $reasons.Add("-c$base pattern '$pattern' turns case-insensitivity back on with an inline option")
+        }
+    }
+    foreach ($command in (Find-Ast $Ast ([Management.Automation.Language.CommandAst]))) {
+        $name = $command.GetCommandName()
+        if (-not $name -or $name.ToLowerInvariant() -cnotmatch '^(select-string|sls)$') { continue }
+        $patternNode = Get-SelectStringPattern $command
+        if ($null -eq $patternNode) { continue }
+        $pattern = Get-PatternLiteral $patternNode
+        if ($null -eq $pattern) { continue }
+        if (Test-SelectStringCaseSensitive $command) {
+            if (Test-InlineIgnoreCase $pattern) { $reasons.Add("Select-String -CaseSensitive pattern '$pattern' turns case-insensitivity back on with an inline option") }
+        }
+        elseif (Test-FoldingPattern $pattern) { $reasons.Add("Select-String without -CaseSensitive folds case by the thread culture on the pattern '$pattern'") }
+    }
+    foreach ($switch in (Find-Ast $Ast ([Management.Automation.Language.SwitchStatementAst]))) {
+        $flags = $switch.Flags
+        $regex = (($flags -band [Management.Automation.Language.SwitchFlags]::Regex) -ne 0)
+        $wildcard = (($flags -band [Management.Automation.Language.SwitchFlags]::Wildcard) -ne 0)
+        if (-not ($regex -or $wildcard)) { continue }
+        $sensitive = (($flags -band [Management.Automation.Language.SwitchFlags]::CaseSensitive) -ne 0)
+        $label = if ($regex) { '-Regex' } else { '-Wildcard' }
+        foreach ($clause in @($switch.Clauses)) {
+            $pattern = Get-PatternLiteral $clause.Item1
+            if ($null -eq $pattern) { continue }
+            if ($sensitive) {
+                if ($regex -and (Test-InlineIgnoreCase $pattern)) { $reasons.Add("switch $label -CaseSensitive pattern '$pattern' turns case-insensitivity back on with an inline option") }
+            }
+            elseif (Test-FoldingPattern $pattern) {
+                $reasons.Add("switch $label without -CaseSensitive folds case by the thread culture on the pattern '$pattern'")
+            }
+        }
+    }
+    @($reasons | Select-Object -Unique)
+}
+
+# ---- FS1: file writes --------------------------------------------------------
+# The type names an expression stands for: [T], ([T]), [type]'T', or a variable
+# assigned one of those.
+function Get-ReceiverTypeNames($Expression, $VariableTypes) {
+    $node = $Expression
+    while ($node -is [Management.Automation.Language.ParenExpressionAst]) {
+        $inner = @($node.Pipeline.PipelineElements)
+        if ($inner.Count -ne 1 -or $inner[0] -isnot [Management.Automation.Language.CommandExpressionAst]) { return @() }
+        $node = $inner[0].Expression
+    }
+    if ($node -is [Management.Automation.Language.TypeExpressionAst]) { return @($node.TypeName.Name) }
+    if ($node -is [Management.Automation.Language.ConvertExpressionAst] -and
+        $node.Type.TypeName.Name.ToLowerInvariant() -ceq 'type' -and
+        $node.Child -is [Management.Automation.Language.StringConstantExpressionAst]) { return @($node.Child.Value) }
+    if ($node -is [Management.Automation.Language.VariableExpressionAst]) {
+        $key = $node.VariablePath.UserPath.ToLowerInvariant()
+        if ($VariableTypes.ContainsKey($key)) { return @($VariableTypes[$key]) }
+    }
+    @()
+}
+
+# A stream argument list that only reads: a Read access and no write marker.
+function Test-ReadOnlyStreamText([string]$Text) {
+    ($Text -cmatch '\b[Rr]ead\b') -and ($Text -cnotmatch '[Ww]rite|[Aa]ppend|[Cc]reate|[Tt]runcate')
+}
+
+# Names of the file-writing calls in the script: cmdlets, .NET methods (by type
+# and by method name, also through a variable holding the type), writers,
+# FileStream opened for writing, instance Save/WriteAll*/CreateText, redirection.
+function Get-FileWrites($Ast) {
+    $writes = New-Object Collections.Generic.List[string]
+
+    $variableTypes = @{}
+    foreach ($assign in (Find-Ast $Ast ([Management.Automation.Language.AssignmentStatementAst]))) {
+        if ($assign.Left -isnot [Management.Automation.Language.VariableExpressionAst]) { continue }
+        if ($assign.Right -isnot [Management.Automation.Language.CommandExpressionAst]) { continue }
+        $names = @(Get-ReceiverTypeNames $assign.Right.Expression @{})
+        if ($names.Count -eq 0) { continue }
+        $key = $assign.Left.VariablePath.UserPath.ToLowerInvariant()
+        $known = @()
+        if ($variableTypes.ContainsKey($key)) { $known = @($variableTypes[$key]) }
+        $variableTypes[$key] = $known + $names
+    }
+
+    foreach ($command in (Find-Ast $Ast ([Management.Automation.Language.CommandAst]))) {
+        $name = $command.GetCommandName()
+        if (-not $name) { continue }
+        $lower = $name.ToLowerInvariant()
+        if ($lower -cmatch $fileWriteCmdRe) { $writes.Add($name) }
+        elseif ($lower -ceq 'new-object') {
+            $text = $command.Extent.Text
+            if ($text -cmatch '(Stream|Binary)Writer') { $writes.Add('New-Object file writer') }
+            elseif ($text -cmatch 'FileStream' -and -not (Test-ReadOnlyStreamText $text)) { $writes.Add('New-Object file stream') }
+        }
+    }
+
+    foreach ($call in (Find-Ast $Ast ([Management.Automation.Language.InvokeMemberExpressionAst]))) {
+        if ($call.Member -isnot [Management.Automation.Language.StringConstantExpressionAst]) { continue }
+        $method = $call.Member.Value
+        $methodLower = $method.ToLowerInvariant()
+        if (-not $call.Static) {
+            if ($methodLower -cmatch $instanceWriteRe) { $writes.Add(".$method") }
+            continue
+        }
+        foreach ($typeName in @(Get-ReceiverTypeNames $call.Expression $variableTypes)) {
+            $typeLower = $typeName.ToLowerInvariant()
+            if ($typeLower -cnotmatch $fileTypeRe) { continue }
+            $kind = $typeLower -creplace '^(system\.)?io\.', ''
+            $isWrite = $false
+            if ($kind -ceq 'file') {
+                $isWrite = ($methodLower -cmatch $fileStaticWriteRe) -or ($methodLower -ceq 'open' -and -not (Test-ReadOnlyStreamText $call.Extent.Text))
+            }
+            elseif ($kind -ceq 'directory') { $isWrite = ($methodLower -cmatch '^(create|move|delete|set)') }
+            elseif ($kind -ceq 'filestream') { $isWrite = ($methodLower -ceq 'new' -and -not (Test-ReadOnlyStreamText $call.Extent.Text)) }
+            else { $isWrite = ($methodLower -ceq 'new' -or $methodLower -cmatch '^create') }
+            if ($isWrite) { $writes.Add("${typeName}::$method") }
+        }
+    }
+
+    foreach ($redirect in (Find-Ast $Ast ([Management.Automation.Language.FileRedirectionAst]))) {
+        if ($redirect.Location.Extent.Text -cne '$null') { $writes.Add('redirection') }
+    }
+    @($writes | Select-Object -Unique)
+}

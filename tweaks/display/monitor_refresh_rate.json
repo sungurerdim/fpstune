@@ -1,0 +1,35 @@
+{
+  "kind": "manual",
+  "title": {
+    "en": "Set each monitor to its highest refresh rate",
+    "tr": "Her monitörü en yüksek yenileme hızına ayarla"
+  },
+  "why": {
+    "en": "Windows can leave a fast monitor running at a lower refresh rate, for example after a driver update or a cable change. Every frame then stays on screen longer than the panel needs.",
+    "tr": "Windows, örneğin bir sürücü güncellemesinden ya da kablo değişikliğinden sonra hızlı bir monitörü daha düşük bir yenileme hızında bırakabilir. O zaman her kare ekranda panelin gerektirdiğinden daha uzun kalır."
+  },
+  "steps": {
+    "en": [
+      "Open Settings, then go to System, Display and Advanced display.",
+      "Pick the monitor at the top of the page if more than one is connected.",
+      "Under Choose a refresh rate, select the highest value in the list.",
+      "Select Keep changes when Windows asks, and repeat for each monitor.",
+      "If the highest rate the monitor advertises is missing, check that the cable and the port support it and that the monitor's own menu allows it."
+    ],
+    "tr": [
+      "Ayarlar'ı açın, ardından Sistem, Ekran ve Gelişmiş ekran bölümüne gidin.",
+      "Birden fazla monitör bağlıysa sayfanın üstünden monitörü seçin.",
+      "Yenileme hızı seçin bölümünde listedeki en yüksek değeri seçin.",
+      "Windows sorduğunda Değişiklikleri koru seçeneğini seçin ve bunu her monitör için tekrarlayın.",
+      "Monitörün en yüksek hızı listede yoksa kablonun ve bağlantı noktasının bunu desteklediğini, monitör menüsünün de buna izin verdiğini kontrol edin."
+    ]
+  },
+  "risk": "low",
+  "sources": [
+    "https://support.microsoft.com/en-us/windows/change-your-display-refresh-rate-in-windows-c8ea729e-0678-015c-c415-f806f04aae5a"
+  ],
+  "gain": [
+    "latency",
+    "experience"
+  ]
+}

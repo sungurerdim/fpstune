@@ -1,0 +1,35 @@
+{
+  "kind": "tweak",
+  "title": {
+    "en": "Turn off the Windows location service",
+    "tr": "Windows konum hizmetini kapat"
+  },
+  "why": {
+    "en": "With location on, Windows and apps can ask where this PC is. With it off, no app can read the location or pass it on.",
+    "tr": "Konum açıkken Windows ve uygulamalar bu bilgisayarın nerede olduğunu sorabilir. Kapalıyken hiçbir uygulama konumu okuyamaz ve başkasına iletemez."
+  },
+  "fixed": {
+    "en": "The location service is now off for every account on this PC.",
+    "tr": "Konum hizmeti artık bu bilgisayardaki her hesap için kapalı."
+  },
+  "risk": "advanced",
+  "riskNote": {
+    "en": "Maps, weather, automatic time zone and Find my device stop knowing where the PC is, and the option is locked in Settings.",
+    "tr": "Haritalar, hava durumu, otomatik saat dilimi ve Cihazımı bul bilgisayarın nerede olduğunu bilemez; seçenek Ayarlar'da kilitlenir."
+  },
+  "sources": [
+    "https://learn.microsoft.com/en-us/windows/client-management/mdm/policy-csp-system#allowlocation",
+    "https://learn.microsoft.com/en-us/windows/privacy/manage-connections-from-windows-operating-system-components-to-microsoft-services"
+  ],
+  "gain": [
+    "privacy"
+  ],
+  "restart": "none",
+  "applicable": "[string](Get-ItemProperty -Path 'HKLM:\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion' -ErrorAction Stop).EditionID -cnotmatch '^Core'",
+  "detect": "$p = Get-ItemProperty -Path 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\LocationAndSensors' -ErrorAction SilentlyContinue; if ($null -eq $p -or $null -eq $p.DisableLocation) { 0 } else { [int]$p.DisableLocation }",
+  "target": {
+    "value": 1
+  },
+  "apply": "$k = 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\LocationAndSensors'; if (-not (Test-Path -LiteralPath $k)) { New-Item -Path $k -Force | Out-Null }; Set-ItemProperty -LiteralPath $k -Name DisableLocation -Value ([int]$Target) -Type DWord -ErrorAction Stop",
+  "revert": "Remove-ItemProperty -Path 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\LocationAndSensors' -Name DisableLocation -ErrorAction SilentlyContinue"
+}

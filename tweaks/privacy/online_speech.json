@@ -1,0 +1,35 @@
+{
+  "kind": "tweak",
+  "guard": true,
+  "title": {
+    "en": "Turn off online speech recognition",
+    "tr": "Çevrimiçi konuşma tanımayı kapat"
+  },
+  "why": {
+    "en": "With online speech recognition on, what you say to voice typing is sent to Microsoft to be turned into text. Off, your voice stays on this PC.",
+    "tr": "Çevrimiçi konuşma tanıma açıkken sesle yazmaya söyledikleriniz metne çevrilmek üzere Microsoft'a gönderilir. Kapalıyken sesiniz bu bilgisayarda kalır."
+  },
+  "fixed": {
+    "en": "Online speech recognition is now off, so your voice is not sent to Microsoft.",
+    "tr": "Çevrimiçi konuşma tanıma artık kapalı, bu yüzden sesiniz Microsoft'a gönderilmiyor."
+  },
+  "risk": "advanced",
+  "riskNote": {
+    "en": "Voice typing stops working; only speech features that run on the PC itself, such as Narrator, remain.",
+    "tr": "Sesle yazma çalışmayı bırakır; yalnızca Ekran Okuyucusu gibi bilgisayarın kendisinde çalışan konuşma özellikleri kalır."
+  },
+  "sources": [
+    "https://learn.microsoft.com/en-us/windows/privacy/manage-connections-from-windows-operating-system-components-to-microsoft-services",
+    "https://support.microsoft.com/en-us/windows/privacy/speech-voice-activation-inking-typing-and-privacy"
+  ],
+  "gain": [
+    "privacy"
+  ],
+  "restart": "none",
+  "perUser": true,
+  "detect": "$p = Get-ItemProperty -Path 'HKCU:\\SOFTWARE\\Microsoft\\Speech_OneCore\\Settings\\OnlineSpeechPrivacy' -ErrorAction SilentlyContinue; if ($null -eq $p -or $null -eq $p.HasAccepted) { 0 } else { [int]$p.HasAccepted }",
+  "target": {
+    "value": 0
+  },
+  "apply": "$k = 'HKCU:\\SOFTWARE\\Microsoft\\Speech_OneCore\\Settings\\OnlineSpeechPrivacy'; if (-not (Test-Path -LiteralPath $k)) { New-Item -Path $k -Force | Out-Null }; Set-ItemProperty -LiteralPath $k -Name HasAccepted -Value ([int]$Target) -Type DWord -ErrorAction Stop"
+}

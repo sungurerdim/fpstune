@@ -1,0 +1,31 @@
+{
+  "kind": "tweak",
+  "guard": true,
+  "title": {
+    "en": "Restore memory compression",
+    "tr": "Bellek sıkıştırmayı geri aç"
+  },
+  "why": {
+    "en": "Windows compresses memory that is not in use instead of writing it to the disk. With compression turned off on a PC with this much memory, a game waits on the disk to get those pages back.",
+    "tr": "Windows kullanılmayan belleği diske yazmak yerine sıkıştırır. Bu kadar belleği olan bir bilgisayarda sıkıştırma kapatılırsa oyun, o sayfaları geri almak için diski bekler."
+  },
+  "fixed": {
+    "en": "Memory compression is on again, as Windows ships it.",
+    "tr": "Bellek sıkıştırma, Windows'un geldiği gibi yeniden açık."
+  },
+  "risk": "low",
+  "sources": [
+    "https://learn.microsoft.com/en-us/powershell/module/mmagent/enable-mmagent",
+    "https://blogs.windows.com/windowsexperience/2015/08/18/announcing-windows-10-insider-preview-build-10525/"
+  ],
+  "gain": [
+    "latency"
+  ],
+  "restart": "reboot",
+  "applicable": "$m = Get-MMAgent -ErrorAction Stop; $null -ne $m.MemoryCompression -and [uint64](Get-CimInstance -ClassName Win32_ComputerSystem -ErrorAction Stop).TotalPhysicalMemory -le 16GB",
+  "detect": "[bool](Get-MMAgent -ErrorAction Stop).MemoryCompression",
+  "target": {
+    "value": true
+  },
+  "apply": "Enable-MMAgent -MemoryCompression -ErrorAction Stop"
+}

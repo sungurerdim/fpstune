@@ -1,0 +1,30 @@
+{
+  "kind": "tweak",
+  "title": {
+    "en": "Turn off application telemetry",
+    "tr": "Uygulama telemetrisini kapat"
+  },
+  "why": {
+    "en": "Windows tracks how the programs you run use certain system components and collects that usage data. Turning it off stops the collecting for every program started afterwards.",
+    "tr": "Windows, çalıştırdığınız programların bazı sistem bileşenlerini nasıl kullandığını izler ve bu kullanım verisini toplar. Kapatmak, sonradan başlatılan her program için toplamayı durdurur."
+  },
+  "fixed": {
+    "en": "Windows no longer collects application usage telemetry.",
+    "tr": "Windows artık uygulama kullanım telemetrisi toplamıyor."
+  },
+  "risk": "low",
+  "sources": [
+    "https://learn.microsoft.com/en-us/windows/client-management/mdm/policy-csp-admx-appcompat#appcompatturnoffapplicationimpacttelemetry"
+  ],
+  "gain": [
+    "privacy"
+  ],
+  "restart": "reboot",
+  "applicable": "[string](Get-ItemProperty -Path 'HKLM:\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion' -ErrorAction Stop).EditionID -cnotmatch '^Core'",
+  "detect": "$p = Get-ItemProperty -Path 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\AppCompat' -ErrorAction SilentlyContinue; if ($null -eq $p -or $null -eq $p.AITEnable) { 1 } else { [int]$p.AITEnable }",
+  "target": {
+    "value": 0
+  },
+  "apply": "$k = 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\AppCompat'; if (-not (Test-Path -LiteralPath $k)) { New-Item -Path $k -Force | Out-Null }; Set-ItemProperty -LiteralPath $k -Name AITEnable -Value ([int]$Target) -Type DWord -ErrorAction Stop",
+  "revert": "Remove-ItemProperty -Path 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\AppCompat' -Name AITEnable -ErrorAction SilentlyContinue"
+}

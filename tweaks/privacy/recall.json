@@ -1,0 +1,36 @@
+{
+  "kind": "tweak",
+  "title": {
+    "en": "Remove Windows Recall",
+    "tr": "Windows Recall'ı kaldır"
+  },
+  "why": {
+    "en": "On PCs that have it, Recall can save regular snapshots of the screen, which uses disk space and CPU time. This removes the feature so it cannot be switched on.",
+    "tr": "Recall, bulunduğu bilgisayarlarda ekranın düzenli anlık görüntülerini kaydedebilir; bu da disk alanı ve işlemci zamanı harcar. Bu ayar özelliği kaldırır, böylece açılamaz."
+  },
+  "fixed": {
+    "en": "Windows Recall is now set to be removed from this PC.",
+    "tr": "Windows Recall artık bu bilgisayardan kaldırılacak şekilde ayarlandı."
+  },
+  "risk": "advanced",
+  "riskNote": {
+    "en": "Recall stops working and every snapshot it has already saved is deleted.",
+    "tr": "Recall çalışmayı bırakır ve o ana kadar kaydettiği tüm anlık görüntüler silinir."
+  },
+  "sources": [
+    "https://learn.microsoft.com/en-us/windows/client-management/mdm/policy-csp-windowsai#allowrecallenablement",
+    "https://learn.microsoft.com/en-us/windows/client-management/manage-recall"
+  ],
+  "gain": [
+    "privacy",
+    "disk"
+  ],
+  "restart": "reboot",
+  "applicable": "if ([string](Get-ItemProperty -Path 'HKLM:\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion' -ErrorAction Stop).EditionID -cmatch '^Core') { $false } else { $f = $null; try { $f = Get-WindowsOptionalFeature -Online -FeatureName 'Recall' -ErrorAction Stop } catch { $all = @(Get-WindowsOptionalFeature -Online -ErrorAction Stop); if (@($all | Where-Object { $_.FeatureName -ceq 'Recall' }).Count -gt 0) { throw } }; [bool]$f }",
+  "detect": "$p = Get-ItemProperty -Path 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsAI' -ErrorAction SilentlyContinue; if ($null -eq $p -or $null -eq $p.AllowRecallEnablement) { 1 } else { [int]$p.AllowRecallEnablement }",
+  "target": {
+    "value": 0
+  },
+  "apply": "$k = 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsAI'; if (-not (Test-Path -LiteralPath $k)) { New-Item -Path $k -Force | Out-Null }; Set-ItemProperty -LiteralPath $k -Name AllowRecallEnablement -Value ([int]$Target) -Type DWord -ErrorAction Stop",
+  "revert": "Remove-ItemProperty -Path 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsAI' -Name AllowRecallEnablement -ErrorAction SilentlyContinue"
+}

@@ -1,0 +1,39 @@
+{
+  "kind": "manual",
+  "title": {
+    "en": "Use the faster Wi-Fi band of your router",
+    "tr": "Yönlendiricinin daha hızlı Wi-Fi bandını kullan"
+  },
+  "why": {
+    "en": "This PC is connected on the 2.4 GHz band although the same network is in range on a faster band. The 2.4 GHz band is slower and shared with more devices.",
+    "tr": "Aynı ağ daha hızlı bir bantta da kapsama alanında olduğu halde bu bilgisayar 2.4 GHz bandından bağlı. 2.4 GHz bandı daha yavaştır ve daha çok cihazla paylaşılır."
+  },
+  "steps": {
+    "en": [
+      "Open Settings, then go to Network and internet, Wi-Fi and Show available networks.",
+      "If your router lists a separate network name for 5 GHz or 6 GHz, connect to that one.",
+      "If there is only one name, open Device Manager and the properties of the Wi-Fi adapter.",
+      "On the Advanced tab, set Preferred Band to the 5 GHz or 6 GHz choice if that setting is listed."
+    ],
+    "tr": [
+      "Ayarlar'ı açın, ardından Ağ ve internet, Wi-Fi ve Kullanılabilir ağları göster bölümüne gidin.",
+      "Yönlendiriciniz 5 GHz ya da 6 GHz için ayrı bir ağ adı listeliyorsa ona bağlanın.",
+      "Yalnızca tek bir ad varsa Aygıt Yöneticisi'ni ve Wi-Fi bağdaştırıcısının özelliklerini açın.",
+      "Gelişmiş sekmesinde, listeleniyorsa Tercih Edilen Bant ayarını 5 GHz ya da 6 GHz seçeneğine getirin."
+    ]
+  },
+  "risk": "safe",
+  "sources": [
+    "https://learn.microsoft.com/en-us/windows/win32/api/wlanapi/ns-wlanapi-wlan_bss_entry",
+    "https://learn.microsoft.com/en-us/windows/win32/api/wlanapi/nf-wlanapi-wlangetnetworkbsslist",
+    "https://www.intel.com/content/www/us/en/support/articles/000005585/wireless.html"
+  ],
+  "gain": [
+    "network",
+    "latency"
+  ],
+  "needs": [
+    "native"
+  ],
+  "applicable": "$found = $false; foreach ($l in @(Get-FpsWlanLinks)) { if ($l.HigherBandVisible -eq $true) { $found = $true } }; $found"
+}

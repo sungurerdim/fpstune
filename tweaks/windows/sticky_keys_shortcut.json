@@ -1,0 +1,36 @@
+{
+  "kind": "tweak",
+  "title": {
+    "en": "Turn off the Sticky Keys shortcut",
+    "tr": "Yapışkan Tuşlar kısayolunu kapat"
+  },
+  "why": {
+    "en": "Pressing Shift five times in a row opens a Sticky Keys prompt that takes the keyboard away from the game. With the shortcut off, the keys you press stay in the game.",
+    "tr": "Shift tuşuna art arda beş kez basmak, klavyeyi oyundan alan bir Yapışkan Tuşlar penceresi açar. Kısayol kapalıyken bastığınız tuşlar oyunda kalır."
+  },
+  "fixed": {
+    "en": "The Sticky Keys shortcut is off.",
+    "tr": "Yapışkan Tuşlar kısayolu kapalı."
+  },
+  "risk": "low",
+  "sources": [
+    "https://learn.microsoft.com/en-us/windows/win32/api/winuser/ns-winuser-stickykeys",
+    "https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-systemparametersinfow",
+    "https://support.microsoft.com/en-us/accessibility/windows/windows-keyboard-shortcuts-for-accessibility"
+  ],
+  "gain": [
+    "experience"
+  ],
+  "restart": "none",
+  "perUser": true,
+  "needs": [
+    "native"
+  ],
+  "applicable": "$m = [Runtime.InteropServices.Marshal]::AllocHGlobal(8); try { [Runtime.InteropServices.Marshal]::WriteInt32($m, 0, 8); [Runtime.InteropServices.Marshal]::WriteInt32($m, 4, 0); $r = Invoke-FpsNative -Library 'user32.dll' -Export 'SystemParametersInfoW' -Return 'int32' -Parameters 'uint32', 'uint32', 'intptr', 'uint32' -Arguments 0x003A, 8, $m, 0; [bool]($r.Available -and [int]$r.Value -ne 0 -and ([Runtime.InteropServices.Marshal]::ReadInt32($m, 4) -band 1) -eq 0) } finally { [Runtime.InteropServices.Marshal]::FreeHGlobal($m) }",
+  "detect": "$m = [Runtime.InteropServices.Marshal]::AllocHGlobal(8); try { [Runtime.InteropServices.Marshal]::WriteInt32($m, 0, 8); [Runtime.InteropServices.Marshal]::WriteInt32($m, 4, 0); $r = Invoke-FpsNative -Library 'user32.dll' -Export 'SystemParametersInfoW' -Return 'int32' -Parameters 'uint32', 'uint32', 'intptr', 'uint32' -Arguments 0x003A, 8, $m, 0; if (-not $r.Available -or [int]$r.Value -eq 0) { throw 'Windows did not answer for Sticky Keys.' }; [int](([Runtime.InteropServices.Marshal]::ReadInt32($m, 4) -band 4) -ne 0) } finally { [Runtime.InteropServices.Marshal]::FreeHGlobal($m) }",
+  "target": {
+    "value": 0
+  },
+  "apply": "$m = [Runtime.InteropServices.Marshal]::AllocHGlobal(8); try { [Runtime.InteropServices.Marshal]::WriteInt32($m, 0, 8); [Runtime.InteropServices.Marshal]::WriteInt32($m, 4, 0); $r = Invoke-FpsNative -Library 'user32.dll' -Export 'SystemParametersInfoW' -Return 'int32' -Parameters 'uint32', 'uint32', 'intptr', 'uint32' -Arguments 0x003A, 8, $m, 0; if (-not $r.Available -or [int]$r.Value -eq 0) { throw 'Windows did not answer for Sticky Keys.' }; [Runtime.InteropServices.Marshal]::WriteInt32($m, 4, ([Runtime.InteropServices.Marshal]::ReadInt32($m, 4) -band (-bnot 4))); $r = Invoke-FpsNative -Library 'user32.dll' -Export 'SystemParametersInfoW' -Return 'int32' -Parameters 'uint32', 'uint32', 'intptr', 'uint32' -Arguments 0x003B, 8, $m, 3; if (-not $r.Available -or [int]$r.Value -eq 0) { throw 'Windows did not answer for Sticky Keys.' } } finally { [Runtime.InteropServices.Marshal]::FreeHGlobal($m) }",
+  "revert": "$m = [Runtime.InteropServices.Marshal]::AllocHGlobal(8); try { [Runtime.InteropServices.Marshal]::WriteInt32($m, 0, 8); [Runtime.InteropServices.Marshal]::WriteInt32($m, 4, 0); $r = Invoke-FpsNative -Library 'user32.dll' -Export 'SystemParametersInfoW' -Return 'int32' -Parameters 'uint32', 'uint32', 'intptr', 'uint32' -Arguments 0x003A, 8, $m, 0; if (-not $r.Available -or [int]$r.Value -eq 0) { throw 'Windows did not answer for Sticky Keys.' }; [Runtime.InteropServices.Marshal]::WriteInt32($m, 4, ([Runtime.InteropServices.Marshal]::ReadInt32($m, 4) -bor 4)); $r = Invoke-FpsNative -Library 'user32.dll' -Export 'SystemParametersInfoW' -Return 'int32' -Parameters 'uint32', 'uint32', 'intptr', 'uint32' -Arguments 0x003B, 8, $m, 3; if (-not $r.Available -or [int]$r.Value -eq 0) { throw 'Windows did not answer for Sticky Keys.' } } finally { [Runtime.InteropServices.Marshal]::FreeHGlobal($m) }"
+}

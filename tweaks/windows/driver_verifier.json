@@ -1,0 +1,30 @@
+{
+  "kind": "tweak",
+  "guard": true,
+  "title": {
+    "en": "Turn off Driver Verifier",
+    "tr": "Sürücü Doğrulayıcı'yı kapat"
+  },
+  "why": {
+    "en": "Driver Verifier is a debugging tool that stress-tests drivers and slows the whole PC; crash guides turn it on and it is often left that way. Test signing and kernel debugging are separate boot options this tool never changes.",
+    "tr": "Sürücü Doğrulayıcı, sürücüleri zorlayan ve bilgisayarı yavaşlatan bir hata ayıklama aracı; çökme rehberleri onu açar ve çoğunlukla açık kalır. Test imzalama ve çekirdek hata ayıklaması, bu aracın dokunmadığı ayrı önyükleme seçenekleridir."
+  },
+  "fixed": {
+    "en": "Driver Verifier is now off, so drivers run at full speed again.",
+    "tr": "Sürücü Doğrulayıcı artık kapalı, bu yüzden sürücüler yeniden tam hızda çalışıyor."
+  },
+  "risk": "low",
+  "sources": [
+    "https://learn.microsoft.com/en-us/windows-hardware/drivers/devtest/verifier-command-line"
+  ],
+  "gain": [
+    "fps",
+    "latency"
+  ],
+  "restart": "reboot",
+  "detect": "$p = Get-ItemProperty -Path 'HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Memory Management' -ErrorAction SilentlyContinue; [bool]($null -ne $p -and ([string]$p.VerifyDrivers).Trim().Length -gt 0)",
+  "target": {
+    "value": false
+  },
+  "apply": "& \"$env:SystemRoot\\System32\\verifier.exe\" /reset | Out-Null; if ($LASTEXITCODE -eq 2) { $global:LASTEXITCODE = 0 }"
+}

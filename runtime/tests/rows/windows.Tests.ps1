@@ -517,3 +517,160 @@ Describe 'windows:boot_nx (boot guard, restores a mitigation)' {
         $r.After | Should -Be 'will-fix'
     }
 }
+
+Describe 'windows:spectre_mitigations (security residue guard, KB4073119)' {
+    BeforeAll {
+        $script:memory = 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\Memory Management'
+        function script:New-OverridePc($Override, $Mask) {
+            $values = @{ ClearPageFileAtShutdown = 0 }
+            if ($null -ne $Override) { $values['FeatureSettingsOverride'] = $Override }
+            if ($null -ne $Mask) { $values['FeatureSettingsOverrideMask'] = $Mask }
+            New-FpsTestPc -Registry @{ 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\Memory Management' = $values }
+        }
+    }
+
+    It 'clears only the disable bits: <Override> becomes <Cleared>' -ForEach @(
+        @{ Override = 3; Cleared = 0 }
+        @{ Override = 1; Cleared = 0 }
+        @{ Override = 0x00800003; Cleared = 0x00800000 }
+        @{ Override = 75; Cleared = 72 }
+        @{ Override = 8267; Cleared = 8264 }
+    ) {
+        $pc = New-OverridePc $Override 3
+        $r = Test-FpsRow 'windows:spectre_mitigations' $pc
+        $r.Before | Should -Be 'will-fix'
+        $r.Applied | Should -Be 'fixed'
+        $r.Writes | Should -Be @("set $($script:memory) FeatureSettingsOverride=$Cleared (DWord)")
+        $r.After | Should -Be 'already-right'
+        Get-FpsTestValue $pc $script:memory 'FeatureSettingsOverrideMask' | Should -Be 3
+        $r.Reverted | Should -Be 'skipped'
+        $r.RevertWrites.Count | Should -Be 0
+    }
+
+    It 'leaves <Case> untouched' -ForEach @(
+        @{ Case = 'value 8, which turns a mitigation on'; Override = 8; Mask = 3 }
+        @{ Case = 'value 0x00800000, which turns a mitigation on'; Override = 0x00800000; Mask = 3 }
+        @{ Case = 'value 72'; Override = 72; Mask = 3 }
+        @{ Case = 'value 8264'; Override = 8264; Mask = 3 }
+        @{ Case = 'value 0 (mitigations at their default)'; Override = 0; Mask = 3 }
+        @{ Case = 'disable bits the mask does not select'; Override = 3; Mask = 0 }
+        @{ Case = 'an override with no mask'; Override = 3; Mask = $null }
+        @{ Case = 'a PC with neither value'; Override = $null; Mask = $null }
+    ) {
+        $pc = New-OverridePc $Override $Mask
+        $r = Test-FpsRow 'windows:spectre_mitigations' $pc
+        $r.Before | Should -Be 'already-right'
+        $pc.Log.Count | Should -Be 0
+        Get-FpsTestValue $pc $script:memory 'FeatureSettingsOverride' | Should -Be $Override
+    }
+}
+
+Describe 'windows:exploit_protection (security residue guard)' {
+    BeforeAll {
+        # The system-wide switches as Get-ProcessMitigation -System returns them.
+        function script:New-MitigationPc([hashtable]$Off = @{}) {
+            $state = @{ DEP = 'NOTSET'; CFG = 'NOTSET'; BottomUp = 'NOTSET'; HighEntropy = 'NOTSET'; SEHOP = 'NOTSET'; TerminateOnError = 'NOTSET'; ForceRelocateImages = 'NOTSET' }
+            foreach ($name in $Off.Keys) { $state[$name] = $Off[$name] }
+            New-FpsTestPc -State $state -Commands @{
+                'Get-ProcessMitigation' = {
+                    $s = $FpsPc.State
+                    [pscustomobject]@{
+                        DEP   = [pscustomobject]@{ Enable = $s.DEP }
+                        CFG   = [pscustomobject]@{ Enable = $s.CFG }
+                        ASLR  = [pscustomobject]@{ BottomUp = $s.BottomUp; HighEntropy = $s.HighEntropy; ForceRelocateImages = $s.ForceRelocateImages }
+                        SEHOP = [pscustomobject]@{ Enable = $s.SEHOP }
+                        Heap  = [pscustomobject]@{ TerminateOnError = $s.TerminateOnError }
+                    }
+                }
+                'Set-ProcessMitigation' = {
+                    param($Enable, $Name)
+                    if ($Name) { throw 'a per-program entry must never be touched' }
+                    foreach ($item in @($Enable)) { $FpsPc.State[$item] = 'ON' }
+                }
+            }
+        }
+    }
+
+    It 'turns on again exactly the system-wide switches that are off' {
+        $pc = New-MitigationPc @{ CFG = 'OFF'; DEP = 'OFF'; TerminateOnError = 'OFF' }
+        $r = Test-FpsRow 'windows:exploit_protection' $pc
+        $r.Before | Should -Be 'will-fix'
+        $r.Current | Should -Be '3'
+        $r.Writes | Should -Be @('call Set-ProcessMitigation -System True -Enable DEP,CFG,TerminateOnError')
+        $r.After | Should -Be 'already-right'
+        $r.Reverted | Should -Be 'skipped'
+    }
+
+    It 'covers all six switches Windows ships on' {
+        $pc = New-MitigationPc @{ DEP = 'OFF'; CFG = 'OFF'; BottomUp = 'OFF'; HighEntropy = 'OFF'; SEHOP = 'OFF'; TerminateOnError = 'OFF' }
+        $r = Test-FpsRow 'windows:exploit_protection' $pc
+        $r.Current | Should -Be '6'
+        $r.Writes | Should -Be @('call Set-ProcessMitigation -System True -Enable DEP,CFG,BottomUp,HighEntropy,SEHOP,TerminateOnError')
+        $r.After | Should -Be 'already-right'
+    }
+
+    It 'leaves <Case> alone' -ForEach @(
+        @{ Case = 'a PC at the Windows defaults'; Off = @{} }
+        @{ Case = 'switches set on by hand'; Off = @{ DEP = 'ON'; CFG = 'ON' } }
+        @{ Case = 'mandatory relocation off, which is how Windows ships'; Off = @{ ForceRelocateImages = 'OFF' } }
+    ) {
+        $pc = New-MitigationPc $Off
+        $r = Test-FpsRow 'windows:exploit_protection' $pc
+        $r.Before | Should -Be 'already-right'
+        $pc.Log.Count | Should -Be 0
+    }
+
+    It 'never names a program' {
+        $pc = New-MitigationPc @{ SEHOP = 'OFF' }
+        $r = Test-FpsRow 'windows:exploit_protection' $pc
+        @($r.Writes | Where-Object { $_ -clike '*-Name*' }).Count | Should -Be 0
+        $r.Writes | Should -Be @('call Set-ProcessMitigation -System True -Enable SEHOP')
+    }
+}
+
+Describe 'windows:driver_verifier (guard)' {
+    BeforeAll {
+        $script:memory = 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\Memory Management'
+        function script:New-VerifierPc([hashtable]$Values, [int]$ExitCode) {
+            New-FpsTestPc -Registry @{ 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\Memory Management' = $Values } -State @{ ExitCode = $ExitCode } -Tools @{ 'verifier.exe' = {
+                    $key = 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\Memory Management'
+                    if ($FpsPc.State.ExitCode -ne 1 -and $args[0] -ceq '/reset') { foreach ($name in 'VerifyDrivers', 'VerifyDriverLevel') { [void]$FpsPc.Registry[$key].Remove($name) } }
+                    $global:LASTEXITCODE = $FpsPc.State.ExitCode
+                }
+            }
+        }
+    }
+
+    It 'resets Driver Verifier and accepts exit code <ExitCode>' -ForEach @(@{ ExitCode = 0 }, @{ ExitCode = 2 }) {
+        $pc = New-VerifierPc @{ VerifyDrivers = '*'; VerifyDriverLevel = 0x209bb; ClearPageFileAtShutdown = 0 } $ExitCode
+        $r = Test-FpsRow 'windows:driver_verifier' $pc
+        $r.Before | Should -Be 'will-fix'
+        $r.Applied | Should -Be 'fixed'
+        $r.Writes | Should -Be @('tool verifier.exe /reset')
+        $r.After | Should -Be 'already-right'
+        $r.Reverted | Should -Be 'skipped'
+    }
+
+    It 'fails the row when verifier reports an error' {
+        $pc = New-VerifierPc @{ VerifyDrivers = 'nvlddmkm.sys' } 1
+        $r = Test-FpsRow 'windows:driver_verifier' $pc
+        $r.Applied | Should -Be 'failed'
+        $r.After | Should -Be 'will-fix'
+    }
+
+    It 'leaves <Case> alone' -ForEach @(
+        @{ Case = 'a PC without verifier settings'; Values = @{ ClearPageFileAtShutdown = 0 } }
+        @{ Case = 'an empty driver list'; Values = @{ VerifyDrivers = '' } }
+    ) {
+        $pc = New-VerifierPc $Values 0
+        $r = Test-FpsRow 'windows:driver_verifier' $pc
+        $r.Before | Should -Be 'already-right'
+        $pc.Log.Count | Should -Be 0
+    }
+
+    It 'names test signing and kernel debugging in its copy, and changes neither' {
+        $data = (Get-FpsTestRow 'windows:driver_verifier' (New-VerifierPc @{} 0) $null).Row.Data
+        $data.why.en | Should -Match 'Test signing and kernel debugging'
+        $data.apply | Should -Not -Match 'bcdedit|testsigning|debug'
+    }
+}

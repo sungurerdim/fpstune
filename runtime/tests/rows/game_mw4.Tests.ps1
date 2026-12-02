@@ -41,14 +41,23 @@ BeforeAll {
         'FSRFrameInterpolation@0;118;7764 = false',
         'DisableHWChangeDetection@0;119;7764 = false',
         'IntelXeFG@0;120;7764 = false',
-        'MotionBlur@0;121;7764 = Cinematic Only // one of Off, On, Cinematic Only'
+        'MotionBlur@0;121;7764 = Cinematic Only // one of Off, On, Cinematic Only',
+        'MusicVolume@0;125;7764 = 1.000000 // 0.000000 to 1.000000',
+        'ParticleQuality@0;126;7764 = medium // one of very low, low, medium, high',
+        'RecommendedSet@0;127;7764 = true',
+        'ScreenSpaceShadowQuality@0;128;7764 = Low // one of Off, Low, High',
+        'ShaderQuality@0;129;7764 = Medium // one of Default, Medium, Low',
+        'ShadowFilteringQuality@0;130;7764 = Medium // one of Low, Medium, High'
     )
     $script:mw4Profile = @(
         'ADSTimingSensitivity@1;102;35888 = interpolated // one of immediately, interpolated, delayed',
         'CinematicVolume@0;106;35888 = 1.000000 // 0.000000 to 1.000000',
         'MouseAcceleration@1;122;35888 = 0.000000 // 0.000000 to 10.000000',
         'MouseFilter@1;123;35888 = 0.000000 // 0.000000 to 10.000000',
-        'MouseSmoothing@1;124;35888 = false'
+        'MouseSmoothing@1;124;35888 = false',
+        'MusicVolume@0;125;35888 = 1.000000 // 0.000000 to 1.000000',
+        'Sprint Assist Delay KBM@1;131;35888 = 0 // 0 to 12750',
+        'Sprint Assist Delay Gamepad@1;132;35888 = 0 // 0 to 12750'
     )
 
     function Get-Mw4Path([string]$Kind, [int]$Account = 1) {
@@ -140,7 +149,15 @@ Describe 'game_mw4 rows' {
         @{ Row = 'motion_blur'; Files = 'g'; Keys = @('MotionBlur@0'); Guard = $false; Start = 'Cinematic Only'; Target = 'Off'; Stock = 'Cinematic Only' },
         @{ Row = 'mouse_acceleration'; Files = 'p'; Keys = @('MouseAcceleration@1'); Guard = $true; Start = '2.500000'; Target = '0.000000'; Stock = '0.000000' },
         @{ Row = 'mouse_filter'; Files = 'p'; Keys = @('MouseFilter@1'); Guard = $true; Start = '1.000000'; Target = '0.000000'; Stock = '0.000000' },
-        @{ Row = 'mouse_smoothing'; Files = 'p'; Keys = @('MouseSmoothing@1'); Guard = $true; Start = 'true'; Target = 'false'; Stock = 'false' }
+        @{ Row = 'mouse_smoothing'; Files = 'p'; Keys = @('MouseSmoothing@1'); Guard = $true; Start = 'true'; Target = 'false'; Stock = 'false' },
+        @{ Row = 'music_volume'; Files = 'b'; Keys = @('MusicVolume@0'); Guard = $false; Start = '1.000000'; Target = '0.000000'; Stock = '1.000000' },
+        @{ Row = 'particle_quality'; Files = 'g'; Keys = @('ParticleQuality@0'); Guard = $false; Start = 'medium'; Target = 'low'; Stock = 'medium' },
+        @{ Row = 'recommended_set'; Files = 'g'; Keys = @('RecommendedSet@0'); Guard = $true; Start = 'false'; Target = 'true'; Stock = 'true' },
+        @{ Row = 'screen_space_shadows'; Files = 'g'; Keys = @('ScreenSpaceShadowQuality@0'); Guard = $false; Start = 'Low'; Target = 'Off'; Stock = 'Low' },
+        @{ Row = 'shader_quality'; Files = 'g'; Keys = @('ShaderQuality@0'); Guard = $false; Start = 'Medium'; Target = 'Low'; Stock = 'Medium' },
+        @{ Row = 'shadow_filtering'; Files = 'g'; Keys = @('ShadowFilteringQuality@0'); Guard = $false; Start = 'Medium'; Target = 'Low'; Stock = 'Medium' },
+        @{ Row = 'sprint_assist_delay'; Files = 'p'; Keys = @('Sprint Assist Delay KBM@1'); Guard = $true; Start = '250'; Target = '0'; Stock = '0' },
+        @{ Row = 'sprint_assist_delay_gamepad'; Files = 'p'; Keys = @('Sprint Assist Delay Gamepad@1'); Guard = $true; Start = '250'; Target = '0'; Stock = '0' }
         )
     }
 

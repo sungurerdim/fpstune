@@ -1,0 +1,30 @@
+{
+  "kind": "tweak",
+  "title": {
+    "en": "Set shadow softness to low in Modern Warfare 4",
+    "tr": "Modern Warfare 4'te gölge yumuşaklığını düşüğe al"
+  },
+  "why": {
+    "en": "This is how softly the edge of a shadow is blended. A shadow around a corner gives someone away, and how soft its edge looks does not.",
+    "tr": "Bu, gölge kenarının ne kadar yumuşak geçiş yaptığıdır. Köşenin ardındaki gölge birini ele verir; kenarının ne kadar yumuşak göründüğü ise vermez."
+  },
+  "fixed": {
+    "en": "Shadow edges are drawn at the lowest quality.",
+    "tr": "Gölge kenarları en düşük kalitede çiziliyor."
+  },
+  "risk": "low",
+  "sources": [
+    {
+      "gameFile": "players/s.*.cod26.txt",
+      "quote": "ShadowFilteringQuality@0"
+    }
+  ],
+  "gain": ["fps"],
+  "restart": "none",
+  "perUser": true,
+  "applicable": "@(foreach ($f in @(Get-FpsMw4File -Kind global)) { foreach ($k in @('ShadowFilteringQuality@0')) { try { Get-FpsGameValue -Path $f -Format line -Key $k } catch { } } }).Count -gt 0",
+  "detect": "$v = @(@(foreach ($f in @(Get-FpsMw4File -Kind global)) { foreach ($k in @('ShadowFilteringQuality@0')) { try { Get-FpsGameValue -Path $f -Format line -Key $k } catch { } } }) | Select-Object -Unique); if ($v.Count -eq 0) { throw 'The key was not read.' }; if ($v.Count -eq 1) { [string]$v[0] } else { 'mixed' }",
+  "target": { "value": "Low" },
+  "apply": "foreach ($f in @(Get-FpsMw4File -Kind global)) { foreach ($k in @('ShadowFilteringQuality@0')) { $has = $true; try { [void](Get-FpsGameValue -Path $f -Format line -Key $k) } catch { $has = $false }; if ($has) { [void](Set-FpsGameValue -Path $f -Format line -Key $k -Value ([string]$Target) -Game mw4) } } }",
+  "revert": "foreach ($f in @(Get-FpsMw4File -Kind global)) { foreach ($k in @('ShadowFilteringQuality@0')) { $has = $true; try { [void](Get-FpsGameValue -Path $f -Format line -Key $k) } catch { $has = $false }; if ($has) { [void](Set-FpsGameValue -Path $f -Format line -Key $k -Value 'Medium' -Game mw4) } } }"
+}

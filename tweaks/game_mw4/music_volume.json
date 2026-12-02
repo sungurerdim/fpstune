@@ -1,0 +1,38 @@
+{
+  "kind": "tweak",
+  "title": {
+    "en": "Turn off music in Modern Warfare 4",
+    "tr": "Modern Warfare 4'te müziği kapat"
+  },
+  "why": {
+    "en": "Music shares the output with footsteps and reloads. It is the one sound you never need to locate.",
+    "tr": "Müzik, ayak sesleri ve şarjör değişimleriyle aynı çıkışı paylaşır. Yerini bulman hiç gerekmeyen tek ses odur."
+  },
+  "fixed": {
+    "en": "The music of the game is silent.",
+    "tr": "Oyunun müziği kapalı."
+  },
+  "risk": "advanced",
+  "riskNote": {
+    "en": "The game plays no music until you raise this volume again in its audio settings.",
+    "tr": "Bu ses düzeyini ses ayarlarından yeniden yükseltene kadar oyun müzik çalmaz."
+  },
+  "sources": [
+    {
+      "gameFile": "players/s.*.cod26.txt",
+      "quote": "MusicVolume@0"
+    },
+    {
+      "gameFile": "players/*/g.*cod26.*.l.txt",
+      "quote": "MusicVolume@0"
+    }
+  ],
+  "gain": ["experience"],
+  "restart": "none",
+  "perUser": true,
+  "applicable": "@(foreach ($f in @(Get-FpsMw4File -Kind global) + @(Get-FpsMw4File -Kind profile)) { foreach ($k in @('MusicVolume@0')) { try { Get-FpsGameValue -Path $f -Format line -Key $k } catch { } } }).Count -gt 0",
+  "detect": "$v = @(@(foreach ($f in @(Get-FpsMw4File -Kind global) + @(Get-FpsMw4File -Kind profile)) { foreach ($k in @('MusicVolume@0')) { try { Get-FpsGameValue -Path $f -Format line -Key $k } catch { } } }) | ForEach-Object { [double]::Parse([string]$_, [Globalization.CultureInfo]::InvariantCulture) } | Select-Object -Unique); if ($v.Count -eq 0) { throw 'The key was not read.' }; if ($v.Count -eq 1) { $v[0] } else { 'mixed' }",
+  "target": { "value": 0 },
+  "apply": "foreach ($f in @(Get-FpsMw4File -Kind global) + @(Get-FpsMw4File -Kind profile)) { foreach ($k in @('MusicVolume@0')) { $has = $true; try { [void](Get-FpsGameValue -Path $f -Format line -Key $k) } catch { $has = $false }; if ($has) { [void](Set-FpsGameValue -Path $f -Format line -Key $k -Value ([string]$Target) -Game mw4) } } }",
+  "revert": "foreach ($f in @(Get-FpsMw4File -Kind global) + @(Get-FpsMw4File -Kind profile)) { foreach ($k in @('MusicVolume@0')) { $has = $true; try { [void](Get-FpsGameValue -Path $f -Format line -Key $k) } catch { $has = $false }; if ($has) { [void](Set-FpsGameValue -Path $f -Format line -Key $k -Value '1' -Game mw4) } } }"
+}

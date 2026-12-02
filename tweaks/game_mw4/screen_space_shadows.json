@@ -1,0 +1,30 @@
+{
+  "kind": "tweak",
+  "title": {
+    "en": "Turn off contact shadows in Modern Warfare 4",
+    "tr": "Modern Warfare 4'te temas gölgelerini kapat"
+  },
+  "why": {
+    "en": "Contact shadows are the fine shading where a body meets the ground. The shadow that gives a position away around a corner is drawn by another setting.",
+    "tr": "Temas gölgeleri, bir gövdenin zemine değdiği yerdeki ince gölgelendirmedir. Köşenin ardındaki konumu ele veren gölgeyi başka bir ayar çizer."
+  },
+  "fixed": {
+    "en": "Contact shadows are off.",
+    "tr": "Temas gölgeleri kapalı."
+  },
+  "risk": "low",
+  "sources": [
+    {
+      "gameFile": "players/s.*.cod26.txt",
+      "quote": "ScreenSpaceShadowQuality@0"
+    }
+  ],
+  "gain": ["fps"],
+  "restart": "none",
+  "perUser": true,
+  "applicable": "@(foreach ($f in @(Get-FpsMw4File -Kind global)) { foreach ($k in @('ScreenSpaceShadowQuality@0')) { try { Get-FpsGameValue -Path $f -Format line -Key $k } catch { } } }).Count -gt 0",
+  "detect": "$v = @(@(foreach ($f in @(Get-FpsMw4File -Kind global)) { foreach ($k in @('ScreenSpaceShadowQuality@0')) { try { Get-FpsGameValue -Path $f -Format line -Key $k } catch { } } }) | Select-Object -Unique); if ($v.Count -eq 0) { throw 'The key was not read.' }; if ($v.Count -eq 1) { [string]$v[0] } else { 'mixed' }",
+  "target": { "value": "Off" },
+  "apply": "foreach ($f in @(Get-FpsMw4File -Kind global)) { foreach ($k in @('ScreenSpaceShadowQuality@0')) { $has = $true; try { [void](Get-FpsGameValue -Path $f -Format line -Key $k) } catch { $has = $false }; if ($has) { [void](Set-FpsGameValue -Path $f -Format line -Key $k -Value ([string]$Target) -Game mw4) } } }",
+  "revert": "foreach ($f in @(Get-FpsMw4File -Kind global)) { foreach ($k in @('ScreenSpaceShadowQuality@0')) { $has = $true; try { [void](Get-FpsGameValue -Path $f -Format line -Key $k) } catch { $has = $false }; if ($has) { [void](Set-FpsGameValue -Path $f -Format line -Key $k -Value 'Low' -Game mw4) } } }"
+}

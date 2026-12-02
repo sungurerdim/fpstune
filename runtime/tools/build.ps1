@@ -19,7 +19,8 @@
 #
 # The bundle is ONE script: a header that carries the schema version, then
 # Catalogue, Detect, GameConfig, VendorGate, FramePacing, Nvidia, Summary,
-# Journal, Apply, Main (this fixed order), then the
+# doctor/Report (the doctor's screen: pure formatters over the bundle's own
+# strings), Journal, Apply, Main (this fixed order), then the
 # strings (en, tr) and the tweak catalogue embedded as JSON text that the
 # bundle parses when it loads, then the call that starts the main flow. It is
 # UTF-8 without BOM with LF line endings. It is deterministic: inputs are
@@ -33,10 +34,10 @@
 # Such a module must stand alone: it cannot call the other bundle functions.
 #
 # -Doctor embeds the doctor (#131) the same way, as the ONE lazy module
-# 'Doctor': the files of runtime/doctor/ joined in the fixed order below, each
-# under a heading line. They are one module because they share its state
-# (Sampler.ps1 defines what the others read), so the order is not the caller's
-# to choose.
+# 'Doctor': the files of runtime/doctor/ that measure and judge, joined in the
+# fixed order below, each under a heading line. They are one module because
+# they share its state (Sampler.ps1 defines what the others read), so the
+# order is not the caller's to choose.
 param(
     [Parameter(Mandatory)][string]$Out,
     [string]$TweaksRoot,
@@ -147,7 +148,7 @@ foreach ($path in $lazyPaths) {
 }
 $inputs += $lazyPaths
 # Sampler first: it holds the state and the shapes every other doctor file uses.
-$doctorFiles = 'Sampler', 'Throttle', 'Gpu', 'Network', 'Process', 'Health', 'PresentMon', 'Findings'
+$doctorFiles = 'Sampler', 'Throttle', 'Gpu', 'Network', 'Process', 'Health', 'PresentMon', 'Findings', 'Repair'
 if ($Doctor) {
     foreach ($path in $lazyPaths) {
         if ([IO.Path]::GetFileNameWithoutExtension($path) -ceq 'Doctor') { throw "Refusing lazy module '$path': -Doctor already makes the module named Doctor." }

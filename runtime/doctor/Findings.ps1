@@ -15,9 +15,9 @@
 # caller's -Confirm block before every single change and does it only on
 # $true; with -NoFix it asks nothing and changes nothing. A fix is a catalogue
 # row, applied by the caller's -Apply block through the one apply path (restore
-# point, apply, verify). The file repair (decision D-13) is the two Windows
-# tools run now, in this session, after its own confirmation: it is never
-# scheduled for the next start.
+# point, apply, verify). A repair is run by the caller's -Repair block, by
+# default Invoke-FpsDoctorRepair of runtime/doctor/Repair.ps1, after its own
+# confirmation. This file itself starts nothing and writes nothing.
 
 # The order findings of one severity are listed in.
 $script:FpsDoctorSignalOrder = 'cpu_throttle', 'gpu', 'frame_times', 'network_gateway', 'network_resolver', 'processes', 'drives', 'pcie_link', 'events', 'disk_space'
@@ -150,48 +150,6 @@ function Get-FpsDoctorUnmeasured {
         if ($signal -ceq 'events' -and [string]$result.Verdict -cne 'unmeasured' -and @($measured['Unread'] | Where-Object { $_ }).Count -gt 0) {
             & $new 'events' 'event-log-partly-unreadable'
         }
-    }
-}
-
-function Start-FpsDoctorTool {
-    # Runs a Windows tool with its own output on the screen (it shows its own
-    # progress; that text is never read here) and answers its exit code.
-    param([Parameter(Mandatory)][string]$Path, [Parameter(Mandatory)][string[]]$Arguments)
-    $global:LASTEXITCODE = 0
-    & $Path @Arguments | Out-Host
-    [int]$LASTEXITCODE
-}
-
-function Invoke-FpsDoctorRepair {
-    <#
-    .SYNOPSIS
-      Runs one repair now and answers its steps. Never throws.
-    .DESCRIPTION
-      'system-files': Windows repairs its component store, then checks its
-      system files against it. Both tools run in this session by their full
-      System32 path; nothing is scheduled for the next start (decision D-13).
-      A step is Step, ExitCode and Ok, read from the exit code only (the
-      component store tool answers 3010 when it is done and wants a restart).
-      A tool that could not start is ExitCode -1. An unknown code runs nothing.
-      -OnStep is called with the step name before each step.
-    #>
-    param(
-        [Parameter(Mandatory)][string]$Code,
-        [scriptblock]$Run = { param($Path, $Arguments) Start-FpsDoctorTool -Path $Path -Arguments $Arguments },
-        [scriptblock]$OnStep
-    )
-    if ($Code -cne 'system-files') { return }
-    $system32 = Join-Path ([string]$env:SystemRoot) 'System32'
-    $steps = @(
-        @{ Step = 'component-store'; Tool = 'Dism.exe'; Arguments = [string[]]@('/Online', '/Cleanup-Image', '/RestoreHealth', '/NoRestart'); OkExit = @(0, 3010) }
-        @{ Step = 'system-files'; Tool = 'sfc.exe'; Arguments = [string[]]@('/scannow'); OkExit = @(0) }
-    )
-    foreach ($step in $steps) {
-        $exit = -1
-        # A hook that fails (no console) does not stop the repair that was confirmed.
-        if ($OnStep) { try { $null = & $OnStep $step.Step } catch { $exit = -1 } }
-        try { $exit = [int](@(& $Run (Join-Path $system32 $step.Tool) $step.Arguments)[-1]) } catch { $exit = -1 }
-        [pscustomobject]@{ Step = $step.Step; ExitCode = $exit; Ok = ($step.OkExit -contains $exit) }
     }
 }
 

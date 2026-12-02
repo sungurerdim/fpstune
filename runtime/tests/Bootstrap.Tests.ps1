@@ -403,7 +403,7 @@ Describe 'tools/build.ps1 -Doctor (the doctor as one lazy module)' {
         $script:doctorBundle = Join-Path $TestDrive 'doctor-bundle.ps1'
         $script:doctorResult = Invoke-FpsBuildAt $script:tweaksRoot $script:doctorBundle -Build $script:doctorBuild -Extra @('-Doctor')
         # The files share module state, so this order is part of the contract.
-        $script:doctorOrder = 'Sampler', 'Throttle', 'Gpu', 'Network', 'Process', 'Health', 'PresentMon', 'Findings'
+        $script:doctorOrder = 'Sampler', 'Throttle', 'Gpu', 'Network', 'Process', 'Health', 'PresentMon', 'Findings', 'Repair'
     }
     AfterAll {
         Get-Module 'FpsLazy*' | Remove-Module -Force

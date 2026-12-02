@@ -7,6 +7,7 @@ Describe 'Doctor findings' {
         if (-not (Get-Command Get-WinEvent -ErrorAction SilentlyContinue)) { function global:Get-WinEvent { param($FilterHashtable) } }
         . (Join-Path $PSScriptRoot '../../doctor/Sampler.ps1')
         . (Join-Path $PSScriptRoot '../../doctor/Findings.ps1')
+        . (Join-Path $PSScriptRoot '../../doctor/Repair.ps1')
         $script:repoRoot = (Resolve-Path (Join-Path $PSScriptRoot '../../..')).ProviderPath
 
         function New-Result([string]$Signal, [string]$Verdict = 'measured', [string]$Reason = '', [hashtable]$Measured = @{}, [object[]]$Findings = @()) {

@@ -127,9 +127,9 @@ Describe 'Doctor sampler' {
             $game.Ok | Should -BeFalse
             $game.Reason | Should -BeExactly 'no-game'
         }
-        It 'says no-engine-rows when no row is an engine row' {
-            (Find-FpsDoctorGame -EngineRows @([pscustomobject]@{ Name = 'x'; UtilizationPercentage = 99 })).Reason | Should -BeExactly 'no-engine-rows'
-            (Find-FpsDoctorGame -EngineRows $null).Reason | Should -BeExactly 'no-engine-rows'
+        It 'says no-engine-readings when no row is an engine row' {
+            (Find-FpsDoctorGame -EngineRows @([pscustomobject]@{ Name = 'x'; UtilizationPercentage = 99 })).Reason | Should -BeExactly 'no-engine-readings'
+            (Find-FpsDoctorGame -EngineRows $null).Reason | Should -BeExactly 'no-engine-readings'
         }
         It 'reads the game from mocked CIM, without the compositor, with its name' {
             Mock Get-CimInstance {
@@ -234,10 +234,12 @@ Describe 'Doctor sampler' {
 
     Context 'the doctor only reads' {
         # -NoFix: no signal file may change the machine. PresentMon.ps1 is the one
-        # file with a download and a process of its own (decision D-36).
+        # file with a download and a process of its own (decision D-36), and
+        # Repair.ps1 the one that starts a Windows repair tool, only after the
+        # user confirmed that repair (decision D-13).
         It 'calls no command that changes the machine in <_>' -ForEach @(
             Get-ChildItem -LiteralPath (Join-Path $PSScriptRoot '../../doctor') -Filter '*.ps1' -File |
-                Where-Object { $_.Name -cne 'PresentMon.ps1' } | ForEach-Object { $_.Name }
+                Where-Object { 'PresentMon.ps1', 'Repair.ps1' -cnotcontains $_.Name } | ForEach-Object { $_.Name }
         ) {
             $errors = $null
             $ast = [Management.Automation.Language.Parser]::ParseFile((Join-Path $script:doctorRoot $_), [ref]$null, [ref]$errors)

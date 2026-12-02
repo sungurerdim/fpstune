@@ -1,0 +1,84 @@
+name: Runtime
+
+# The new tree (tweaks/, schema/, runtime/) is tested on a Windows runner with
+# Windows PowerShell 5.1, the engine a user has. Runs on every pull request and
+# push to main that touches the new tree. Standard runners are free for a
+# public repository, so this workflow is not on-demand like ci.yml.
+on:
+  pull_request:
+    paths:
+      - "tweaks/**"
+      - "schema/**"
+      - "runtime/**"
+      - ".github/workflows/runtime.yml"
+  push:
+    branches: [main]
+    paths:
+      - "tweaks/**"
+      - "schema/**"
+      - "runtime/**"
+      - ".github/workflows/runtime.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: runtime-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  gate:
+    name: Gate and bundle
+    timeout-minutes: 20
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Catalogue gate
+        shell: powershell
+        run: |
+          & powershell -NoProfile -ExecutionPolicy Bypass -File runtime/gate.ps1
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+
+      # G5: the same commit must give the same bundle.
+      - name: Bundle built twice gives one hash
+        shell: powershell
+        run: |
+          $a = Join-Path $env:RUNNER_TEMP 'a.ps1'
+          $b = Join-Path $env:RUNNER_TEMP 'b.ps1'
+          & powershell -NoProfile -ExecutionPolicy Bypass -File runtime/tools/build.ps1 -Out $a
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          & powershell -NoProfile -ExecutionPolicy Bypass -File runtime/tools/build.ps1 -Out $b
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          $ha = (Get-FileHash -LiteralPath $a -Algorithm SHA256).Hash
+          $hb = (Get-FileHash -LiteralPath $b -Algorithm SHA256).Hash
+          Write-Host "bundle: $ha"
+          if ($ha -cne $hb) { Write-Host "second build: $hb"; exit 1 }
+
+  test:
+    name: Pester (${{ matrix.culture }})
+    timeout-minutes: 45
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        culture: [en-US, tr-TR, fr-FR]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Restore pinned Pester
+        shell: powershell
+        run: |
+          & powershell -NoProfile -ExecutionPolicy Bypass -File runtime/tools/restore.ps1
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+
+      - name: Pester under ${{ matrix.culture }}
+        shell: powershell
+        run: |
+          & powershell -NoProfile -ExecutionPolicy Bypass -File runtime/test.ps1 -Culture ${{ matrix.culture }}
+          exit $LASTEXITCODE

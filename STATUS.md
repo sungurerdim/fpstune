@@ -1,41 +1,43 @@
 # STATUS
 
-Hand-written. Last update: 2026-10-28. Plan: #125, phases F1-F7 as sub-issues
+Hand-written. Last update: 2026-12-02. Plan: #125, phases F1-F7 as sub-issues
 #127-#133. Current phase: F1, #127.
 
 ## What works
 
-- Old tree (`src/`, `frontend/`, `tests/`): frozen by D-21, no further fixes; the full
-  gate `scripts/quality.sh` passed on pre-push at 8bc702c (710 s, 2026-10-27).
-- New tree, F1 units landed: schema, Catalogue, Detect, Summary, Apply, Journal, the
-  language-neutral gate with LN4 and FS1 (`runtime/gate.ps1`), the bootstrap
-  (`runtime/run.ps1`, U7r findings fixed) and the bundle builder (`runtime/tools/build.ps1`).
-- 10 tweaks in `tweaks/` (U8-U10); `runtime/gate.ps1` exits 0 on them (2026-10-28).
-- Runtime suites under tr-TR, measured 2026-10-28: Gates 154, Apply 37, Bootstrap 30
-  passed; Failed 0 each.
+- Old tree (`src/`, `frontend/`, `tests/`): frozen by D-21, no further fixes; it is
+  the released v0.2.2.
+- New tree at main: schema, Catalogue, Detect, Summary, Apply, Journal, the
+  language-neutral gate (`runtime/gate.ps1`), the bootstrap (`runtime/run.ps1`) and
+  the bundle builder (`runtime/tools/build.ps1`); 10 tweaks in `tweaks/`.
+- Measured 2026-12-02 on Linux with PowerShell 7.4 (not the user's engine): Gates,
+  Schema, Summary and Runner suites Failed 0; Bootstrap Failed 1; Detect and Apply
+  cannot run there because they use the registry.
 
 ## What is broken or open
 
+- The work of 2026-10-29/30 was lost before it was pushed (D-25). Issue bodies
+  written on those days quote commits, counts and decisions that do not exist.
+- No Windows run of the suites since 2026-10-28. `runtime.yml` (D-26) runs them on
+  pull requests once GitHub Actions is enabled for the repository.
+- Open F1 units: U4b, U5b, U6c, U7c, U3c, U11, U12 and A1 (verify lines in #127).
+- No live round-trip has run on a disposable Windows 11 machine (D-19). Windows
+  Sandbox is not installed on the owner's PC.
+- Rows that need a native API go through an in-memory Emit invoker (D-24); not
+  built yet (#129), and not yet proven under `irm | iex` with Defender on.
+- One Enter applies rows of every risk level and a missing restore point stops
+  every apply; both are being changed in F1.
 - `start.bat` double-click opens no window; not fixed by decision D-21.
-- Open F1 units: U4b, U5b, U6c, U11, U12 and A1 (verify lines in #127).
-- No live round-trip has run: Windows Sandbox is enabled but waits for a reboot
-  (package state 96 = install pending, measured 2026-10-28; D-19).
-- Rows that need a native API (NVIDIA DRS, DisplayConfig, wlanapi) go through an
-  in-memory Emit invoker (D-24); not built yet (#129 U1), and not yet proven under
-  `irm | iex` with Defender on.
-- Commit 3e5e2cd carries Apply/Journal files under a test-author's message (a parallel
-  commit swept them in); the content is correct, the message is not.
-- The record generator (`~/.agents/araclar/kayit-uret.py`) does not support this repo
-  yet; TODO.md and ARCHIVE.md were generated from `gh issue list` by a one-off script.
-- Open issue #81 predates the issue template; edit it with the issue tool only after
-  bringing its body to the template.
+- Commit 3e5e2cd carries Apply/Journal files under a test-author's message; the
+  content is correct, the message is not.
+- TODO.md and ARCHIVE.md are stale projections of the issue list (#134 is missing).
 
 ## Live configuration
 
-- Host: Windows 11 Pro, tr-TR. Windows PowerShell 5.1 is the runtime engine.
-- Pester 5.9.1, pinned with its SHA-512 in `runtime/tools/pester.pin.ps1`, restored into
-  the git-ignored `runtime/.modules/`.
-- lefthook 2.1.12: pre-commit runs ruff check --fix, ruff format and eslint --fix on
+- Runtime engine: Windows PowerShell 5.1. Owner's host: Windows 11 Pro, tr-TR.
+- Pester 5.9.1, pinned with its SHA-512 in `runtime/tools/pester.pin.ps1`, restored
+  into the git-ignored `runtime/.modules/`.
+- lefthook: pre-commit runs ruff check --fix, ruff format and eslint --fix on
   staged files with `stage_fixed`; pre-push runs `scripts/quality.sh` check-only.
-- `scripts/quality.sh` exports `PYTHONUTF8=1` (lint-imports failed under cp1254).
+  Neither is installed in the owner's current clone.
 - `scripts/controls.py` registers 28 controls.

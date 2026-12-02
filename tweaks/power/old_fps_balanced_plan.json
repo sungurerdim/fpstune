@@ -1,0 +1,37 @@
+{
+  "kind": "manual",
+  "title": {
+    "en": "Remove the power plan the old fpstune app made",
+    "tr": "Eski fpstune uygulamasının oluşturduğu güç planını kaldır"
+  },
+  "why": {
+    "en": "The earlier fpstune app made a copy of the Balanced plan, named it FPS Balanced and changed its values. While that copy is active, this tool cannot compare the power settings with the Windows default.",
+    "tr": "Önceki fpstune uygulaması Dengeli planın bir kopyasını oluşturdu, ona FPS Balanced adını verdi ve değerlerini değiştirdi. Bu kopya etkinken bu araç güç ayarlarını Windows varsayılanıyla karşılaştıramaz."
+  },
+  "risk": "low",
+  "sources": [
+    "https://learn.microsoft.com/en-us/windows-hardware/design/device-experiences/powercfg-command-line-options",
+    "https://github.com/sungurerdim/fpstune/blob/29aed8a4ec805e34ca89de82b7b8df7ee899cdcb/src/fpstune/settings/power_profile.py"
+  ],
+  "gain": [
+    "thermal"
+  ],
+  "perUser": true,
+  "applicable": "(Test-Path -LiteralPath (Join-Path $env:USERPROFILE '.fpstune')) -and @(Get-ChildItem -Path 'HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Power\\User\\PowerSchemes' -ErrorAction SilentlyContinue | Where-Object { @('381b4222-f694-41f0-9685-ff5bb260df2e', '8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c', 'a1841308-3541-4fab-bc81-f71556f20b4a') -cnotcontains ([string]$_.PSChildName).ToLowerInvariant() }).Count -gt 0",
+  "steps": {
+    "en": [
+      "Open Control Panel, then Hardware and Sound, then Power Options.",
+      "If no plan named FPS Balanced is listed, there is nothing to do.",
+      "Select the Balanced plan so that FPS Balanced is no longer the active one.",
+      "Select Change plan settings next to FPS Balanced, then Delete this plan.",
+      "Run this tool again so that it checks the power settings of the Balanced plan."
+    ],
+    "tr": [
+      "Denetim Masası'nı, ardından Donanım ve Ses'i, ardından Güç Seçenekleri'ni açın.",
+      "Listede FPS Balanced adlı bir plan yoksa yapılacak bir şey yoktur.",
+      "FPS Balanced artık etkin plan olmasın diye Dengeli planı seçin.",
+      "FPS Balanced'ın yanındaki Plan ayarlarını değiştir'i, ardından Bu planı sil'i seçin.",
+      "Dengeli planın güç ayarlarını denetlemesi için bu aracı yeniden çalıştırın."
+    ]
+  }
+}

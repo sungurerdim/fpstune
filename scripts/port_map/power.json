@@ -23,7 +23,7 @@
     {"id": "power:cpu_perf_check_interval", "state": "ported", "row": "power:cpu_perf_check_interval"},
     {"id": "power:cpu_throttle_states", "state": "ported", "row": "power:cpu_throttle_states"},
     {"id": "power:disk_timeout", "state": "ported", "row": "power:disk_timeout"},
-    {"id": "power:fps_balanced_plan", "state": "pending-owner", "note": "Port it, or retire it and let the migration row of #132 remove the plan the old exe created. Default: drop."},
+    {"id": "power:fps_balanced_plan", "state": "replaced", "by": "power:old_fps_balanced_plan", "note": "Owner default: drop. The old exe made the plan with a new GUID each time and left no marker but its name and description, so the row is a manual step (#132 M3)."},
     {"id": "power:hibernation", "state": "ported", "row": "power:hibernation"},
     {"id": "power:pcie_link_state", "state": "dropped", "reason": "S1d: Microsoft Learn (customize/power-settings/pci-express-settings-link-state-power-management) defines the values but states no latency or frame cost for the stock value; the stutter claim rests on a blog, so the row has no primary source for its gain."},
     {"id": "power:power_throttling", "state": "ported", "row": "power:power_throttling"},

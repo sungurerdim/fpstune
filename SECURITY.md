@@ -1,80 +1,147 @@
-# Security Policy
+# Security
 
-## Reporting a vulnerability
+fpstune is started by one line that downloads a script and runs it as administrator.
+You should know exactly what you are trusting before you run it. This page says what the
+code does today, and marks what is only planned.
 
-Report privately through GitHub's
-[security advisory form](https://github.com/sungurerdim/fpstune/security/advisories/new).
-Please do not open a public issue for a vulnerability.
+## Report a vulnerability
 
-Include what you did, what happened, and what you expected. A reproduction on a
-clean Windows 11 install is the most useful thing you can send.
+Report it privately with GitHub's
+[private vulnerability reporting form](https://github.com/sungurerdim/fpstune/security/advisories/new).
+Please do not open a public issue.
 
-You will get an acknowledgement within 7 days. Once a fix is released the
-advisory is published with credit, unless you ask otherwise.
+Say what you did, what happened and what you expected. Steps that reproduce it on a clean
+Windows 11 install help most.
 
 ## Supported versions
 
-fpstune has no published release yet. Until the first tag, only `main` is
-supported — report against the current commit. After the first release, the
-latest release and `main` are supported; older tags are not patched.
-
-## What fpstune does to your machine
-
-This is the part that matters more than any CVE, because it is true by design.
-
-**fpstune runs as Administrator and changes system state.** It has to: the
-things it tunes — registry keys under `HKLM`, service start types, power
-schemes, network adapter driver keywords, boot configuration — are not
-writable otherwise. If you are not comfortable granting that, do not run it.
-
-Concretely, fpstune:
-
-- reads and writes registry values under `HKLM` and `HKCU`
-- changes Windows service start types
-- runs `powershell.exe`, `netsh`, `powercfg` and `dism` as Administrator
-  (never `bcdedit`: no setting changes boot configuration)
-- changes network adapter advanced properties through the driver
-- edits per-game configuration files in your user profile
-- creates System Restore points before bulk operations
-
-**What fpstune never does**, and what a build claiming otherwise is not ours:
-
-- no telemetry, analytics, crash reporting, or any outbound call about you
-- no account, no license check, no phone-home
-- no kernel driver, no test-signing, no driver signature enforcement changes
-- no Secure Boot, HVCI, or core isolation changes
-- no hardware identifier changes
-- no bundled third-party software
-
-The only network requests fpstune makes are ones you trigger. As of this
-commit they are, in full: downloading PresentMon and FurMark from their own
-project pages when you use the feature that needs them, and measuring your own
-connection (ping, path MTU), and — only when you press the update button or run
-`fpstune update` — asking GitHub for the latest release and, on a second press,
-downloading that release's `fpstune.exe` together with its published SHA-256,
-which must match before anything is replaced. NVIDIA driver settings are read and
-written through the NVIDIA driver's own `nvapi64.dll`; nothing is downloaded for
-them. Nothing is sent
-about you, your hardware, or what you changed.
-
-## Threat model
-
-The trust boundary is the machine's Administrator account. fpstune assumes the
-person running it already has it.
-
-| Concern | Position |
+| Version | Supported |
 |---|---|
-| **Local web UI** | The backend binds `127.0.0.1` only. It is not intended to be exposed to a network, and doing so hands Administrator-level system control to anyone who can reach the port. |
-| **Command injection** | Every dynamic value reaching a shell is validated at the boundary. Network adapters are addressed by numeric `InterfaceIndex`, never by name, precisely so a crafted adapter name cannot reach a command line. |
-| **Registry writes** | Pinned to the 64-bit view (`KEY_WOW64_64KEY`), so a 32-bit build cannot be silently redirected into `Wow6432Node` and report success against a key it never touched. |
-| **API docs** | The interactive API docs are not mounted at all unless `FPSTUNE_DEBUG=1` is set, so they cannot be reached on a normal run. There are no debug endpoints. |
-| **Supply chain** | Dependencies are pinned in `uv.lock` and `package-lock.json`. Dependabot alerts are treated as release blockers. |
-| **Unsigned binaries** | Releases are not code-signed. SmartScreen will warn. Verify the published SHA256 and the build provenance attestation instead of trusting the warning's absence. |
+| The newest release of the one-line tool, and `main` | Yes |
+| Older releases of the one-line tool | No: run the newest one |
+| The old app (`fpstune.exe`, v0.2.2 and earlier) | No: it is frozen and gets no fixes |
+
+No release of the one-line tool exists yet. Until the first one, report against `main`.
+
+## What the one line does
+
+`irm <address>/run.ps1 | iex` downloads a small script, `run.ps1`, from a GitHub release of
+this repository and runs it. In this order, `run.ps1`:
+
+1. Checks the PC: Windows 11, 64-bit Windows PowerShell 5.1, no security policy that
+   restricts scripts. If a check fails it prints one sentence and stops. Nothing else has
+   happened at that point.
+2. Asks for administrator rights (the Windows prompt), if it does not have them. It then
+   starts the same release's `run.ps1` again as administrator. Nothing more is downloaded
+   before you approve.
+3. Downloads one file, the bundle, into memory. The bundle holds the runtime and every
+   tweak.
+4. Computes the SHA-256 of the bundle and compares it with the value written inside
+   `run.ps1`. If they differ it refuses and runs nothing.
+5. Runs the bundle.
+
+The bundle then reads the PC, shows what it would change, and changes nothing until you
+press Enter.
+
+## What is pinned, and what that proves
+
+Each released `run.ps1` carries three fixed values: its release tag, the address of that
+release's bundle, and the bundle's SHA-256.
+
+**What the hash check proves:** the bundle that runs is, byte for byte, the bundle that
+was built together with that `run.ps1`. A damaged download, or a bundle swapped on its
+own, is refused.
+
+**What it does not prove:**
+
+- It does not prove that `run.ps1` itself is genuine. `run.ps1` and the bundle come from
+  the same place. Someone who could replace release files in this repository could
+  replace both, with a matching hash.
+- It is not a signature. The scripts are not code-signed.
+- It does not prove the code is safe. It only ties the bundle to the `run.ps1` beside it.
+
+So the trust you give is: GitHub's HTTPS, and the security of this repository and its
+releases. Releases are published by hand by the repository owner.
+
+**What you can check yourself:** the build is repeatable. `runtime/tools/build.ps1`
+refuses files that are not committed, and the same commit with the same build arguments
+gives the same bundle and the same SHA-256. The CI workflow
+(`.github/workflows/runtime.yml`) builds the bundle twice and fails when the two hashes
+differ. Publishing the build arguments of each release, so anyone can rebuild it and
+compare, is planned.
+
+## Read it before you run it
+
+- Show the script without running it: run `irm <address>/run.ps1` and leave out `| iex`.
+  Or open the same address in a browser.
+- `run.ps1` names the bundle's address and its SHA-256 near the top. Download the bundle,
+  read it, and compare with `Get-FileHash <file> -Algorithm SHA256`.
+- Every tweak is a readable JSON file in [`tweaks/`](tweaks/), with the exact commands it
+  uses to check, apply and revert, and its sources. A catalogue page that shows the same
+  commands is planned.
+
+## Why it asks for administrator rights
+
+Most of what it tunes cannot be changed otherwise: system-wide registry values, services,
+power settings, network adapter settings, and the Windows restore point. If you are not
+comfortable with that, do not run it.
+
+If a different account approves the administrator prompt, the tool notices and leaves
+per-user settings alone, because it would change them for that account and not for yours.
+
+## What it changes, and what it writes to disk
+
+- **Settings.** Registry values and Windows settings, one per tweak. After each change it
+  reads the setting again and reports "fixed" only when the new value is there. The first
+  Enter applies only tweaks with risk safe, low or moderate. Advanced tweaks are listed
+  apart with their cost and need a second, typed confirmation.
+- **No file of its own.** The tool installs nothing and leaves no program, log or settings
+  file behind. A gate rule in the repository (FS1) fails the build of any runtime code
+  that writes a file.
+- **A game's own config file.** A game tweak changes a value in a line that already exists
+  in that game's config file. It never adds a line, and it refuses to write while the game
+  or its launcher is running.
+- **Cleanup tweaks delete files**, such as temporary files and caches. That is their
+  purpose, and deleted files do not come back.
+- **One planned exception: the doctor.** The doctor (a diagnosis mode, not part of the
+  bundle yet) will be allowed to download one pinned release of PresentMon, an
+  open-source frame-time tool, checked against a fixed size and SHA-256. It asks first,
+  every time, and removes the file when it finishes. The main one line never downloads a
+  program.
+
+Network use today is the two downloads above (`run.ps1` and the bundle). The tool has no
+telemetry, no account and no update check, and sends nothing about you or your PC.
+
+## Restore point
+
+Before the first change, the tool asks Windows to make a restore point. If one was made
+in the last 24 hours, that one is used instead.
+
+- It never turns System Protection on. If it is off, the tool says so before you press
+  Enter, and you choose whether to go on without a restore point.
+- If Windows fails to make one, nothing has been changed yet, and you are asked again.
+- A restore point covers Windows settings. It does not bring back files a cleanup
+  deleted, and it is not a backup of your game config files.
+- The other way back is the revert command of each tweak, which puts the Windows, driver
+  or game default back. The tool stores no previous values.
+
+## What it never touches
+
+Secure Boot, core isolation (HVCI), driver signature enforcement, test-signing, hardware
+identifiers, kernel drivers. It never turns off Microsoft Defender or UAC and never adds a
+Defender exclusion. If your antivirus flags the script, do not turn the antivirus off:
+report it in an issue.
+
+## Withdrawing a bad release
+
+A fixed process is not decided yet. What follows from the code: when a release's files
+are deleted from GitHub, the one line for that release downloads nothing and runs
+nothing. A copy of `run.ps1` someone saved earlier fails the same way, at the download of
+the bundle.
 
 ## Out of scope
 
-- Anything requiring physical access or an already-compromised Administrator
-  account — fpstune runs with those rights by design and cannot defend against
-  someone who already has them.
-- Performance results not matching a benchmark you read somewhere. That is a
-  correctness discussion, not a security one; open an issue.
+- Attacks that need an administrator account that is already compromised, or physical
+  access to the PC.
+- A tweak that did not improve performance on your PC. That is a bug report, not a
+  security report.

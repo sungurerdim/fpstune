@@ -1,170 +1,143 @@
 # Contributing to fpstune
 
-## Prerequisites
+fpstune is a set of JSON files (one per tweak) and a small Windows PowerShell 5.1
+runtime that reads them. Most contributions add or change one tweak file.
 
-- **Python 3.12+** with pip — the floor is whatever CI runs and nothing wider;
-  the backend suite runs on 3.12 and 3.13 on every push, and the release is
-  built on 3.12
-- **Node.js 20+** with npm
-- **Windows 11** (recommended for full testing; Linux/macOS works for unit tests)
-- **Administrator privileges** (for integration tests that touch registry/services)
+The old Python and React app (the `src`, `frontend` and `tests` folders) is frozen
+until it is removed: no changes are accepted there.
 
-## Setup
+## Before you start
 
-```bash
-# Clone
-git clone https://github.com/sungurerdim/fpstune.git
-cd fpstune
+- For a new tweak, open a "tweak proposal" issue first. A tweak needs a primary source
+  (Microsoft Learn, the vendor's own documentation, or the game's own file). Forum posts,
+  guides and other tools are not sources.
+- Read [`AGENTS.md`](AGENTS.md) for the project rules: what counts as a tweak, the risk
+  levels, and what fpstune never touches.
+- A security problem is reported privately: see [`SECURITY.md`](SECURITY.md).
 
-# Python 3.12, Node.js and every dependency, from the lockfiles (needs only uv)
-uv sync --locked --extra dev
-cd frontend && uv run npm ci && cd ..
+## What you need
 
-# Verify
-uv run pytest -x --tb=short
-cd frontend && uv run npm run lint && uv run npx tsc --noEmit
+- Windows 11 with Windows PowerShell 5.1 (it is part of Windows; nothing to install).
+- git.
+
+Run every script with the same engine a user has:
+
 ```
-
-## Running Locally
-
-```bash
-# Backend (terminal 1)
-uvicorn fpstune.api.main:app --host 127.0.0.1 --port 8000 --reload
-
-# Frontend (terminal 2)
-cd frontend && npm run dev
+powershell -NoProfile -ExecutionPolicy Bypass -File <script> [arguments]
 ```
-
-Open http://localhost:5173. The frontend proxies API requests to port 8000.
-
-## Project Structure
-
-| Path | Role |
-|------|------|
-| `src/fpstune/api/routes/` | FastAPI route handlers |
-| `src/fpstune/settings/definitions/` | SettingExecutor instances (one file per category) |
-| `src/fpstune/settings/executors/` | Registry, PowerShell, Netsh, POWERCFG executors |
-| `src/fpstune/core/` | System integrations (DISM, NVIDIA driver settings via NVAPI, power profiles) |
-| `src/fpstune/safety/` | System Restore point creation and listing |
-| `src/fpstune/utils/` | Hardware detection, admin check, PowerShell runner |
-| `frontend/src/components/` | React components |
-| `frontend/src/lib/` | API client, detection manager, structured logger |
-| `tests/` | Pytest test suite |
-
-## Adding a New Setting
-
-1. Create a `SettingExecutor` instance in the appropriate `src/fpstune/settings/definitions/<category>.py` file
-2. Add it to the module's `_SETTINGS` list at the bottom of the file
-3. Every setting must have:
-   - `impact_scores` with at least one numeric metric (e.g., `{"fps": "+3-5%"}`)
-   - `description` ending with a period (1-2 sentences)
-   - `current_impact` and `recommended_impact` in `"State: Consequence"` format
-4. Run `pytest tests/ -x` to verify no regressions
-
-See `AGENTS.md` for the 11 enforced quality gates (C1-C11); `docs/ARCHITECTURE.md` lists them in short form.
-
-## Testing
-
-```bash
-# Run all tests
-pytest tests/ -x --tb=short
-
-# Run with coverage
-pytest tests/ --cov=src/fpstune --cov-report=term-missing
-
-# Run specific test file
-pytest tests/test_settings/test_applicability.py -v
-
-# Frontend lint + typecheck
-cd frontend && npm run lint && npx tsc --noEmit
-```
-
-Tests use `unittest.mock` to mock Windows-specific calls (registry, PowerShell, subprocess). The `conftest.py` provides fixtures for common mocks.
-
-**Coverage is a gate, not a dashboard.** `pyproject.toml` sets `fail_under = 70`,
-so `pytest --cov` exits non-zero below that and CI's backend job fails with it.
-The number is a floor under what already passes rather than a target to chase —
-it moves up when real coverage has moved up, never ahead of it, because a gate
-set above the truth gets lowered the first time it is inconvenient.
-
-## Dependency Updates and Lockfiles
-
-Two lockfiles decide what everything here is built against: `uv.lock` for Python
-and `frontend/package-lock.json` for the React tree. Both are watched by
-Dependabot (`.github/dependabot.yml`), monthly, so its runs stay light on the
-Actions quota:
-
-| Ecosystem | Where | When | Batched as |
-|-----------|-------|------|------------|
-| `uv` | `/` | monthly | one PR for all minor + patch |
-| `npm` | `/frontend` | monthly | one PR for all minor + patch |
-| `github-actions` | `/` | monthly | one PR for all minor + patch |
-
-Majors are deliberately left ungrouped — those are the ones that need reading, so
-each arrives on its own.
-
-`uv.lock` is the only Python lockfile. CI installs with `uv sync --locked`, which
-fails when the lock no longer matches `pyproject.toml`; `task lock-check`
-reproduces that locally.
-
-## Code Standards
-
-- **Python**: ruff for linting + formatting, mypy for type checking (strict mode)
-- **Frontend**: ESLint with `no-console` rule (use `createLogger` from `lib/logger.ts`), TypeScript strict
-- **Commits**: Conventional commits required (`feat:`, `fix:`, `refactor:`, etc.); a lefthook `commit-msg` hook rejects anything else
-- **Pre-commit**: lefthook runs what answers in seconds — `ruff check --fix` then `ruff format` on the staged Python files (the fixes are re-staged; only a finding with no automatic fix fails), the tests selected by the staged files (`scripts/affected_tests.py`), the dependency-free secret scan, the diff budget and the control-registry check; staging anything under `frontend/` adds `eslint --fix` the same way. Types and the full test suite run on `pre-push` (`scripts/quality.sh`), which is also the contract CI runs
-- **Every rule and its binding**: `AGENTS.md` holds the product's quality gates; `docs/PRINCIPLES.md` applies the 56-principle catalogue and names, for each principle, what fails when it is broken. A new check is one entry in `scripts/controls.py`
-
-## Repo Scripts
-
-What `scripts/` holds, so nobody has to reverse-engineer it:
 
 | Script | What it does |
-|--------|--------------|
-| `sync_version.py` | Copies the `pyproject.toml` version into `__init__.py` and `package.json`; `tests/test_release_contract.py` fails when a copy drifts |
-| `update_winget_manifest.py` | Points the `winget/` manifests at a built exe: rewrites version, download URL, `ReleaseDate` and checksum from that binary's own bytes. The release workflow runs it against the exe it just built, checks the manifest parses as YAML and carries that exe's checksum, and uploads the result as a `winget-manifest` artifact; `task winget` runs the same script locally |
-| `measure_scan.py` | Before/after cost measurement for detection-pipeline changes; internal tooling |
-| `controls.py` | The one registry of quality controls (command, stage, failure prevented); `--check` fails when `quality.sh`, `lefthook.yml` and CI disagree with it |
-| `diff_budget.py` | The staged/branch diff budget (files + lines) the pre-commit hook enforces; prints the budget and the offenders, never modifies anything |
-| `risk_coverage.py` | Per-critical-module coverage floors from the coverage JSON the gate already produces |
-| `mutation.sh` | Mutation testing for the two critical pure modules; a manual gate, Windows-native (mutmut 2.4.4, the last release that runs on Windows — 3.x refuses and is not a dependency of a Windows-only product) |
+|---|---|
+| `runtime/tools/restore.ps1` | Downloads the pinned test framework (Pester) into `runtime/.modules`, checked against a pinned hash. Run it once per checkout. No arguments. |
+| `runtime/test.ps1 [-Path <file or folder>] [-Culture <name>]` | Runs the tests. The exit code is the number of failed tests. `-Culture tr-TR` runs them as a Turkish PC would. |
+| `runtime/gate.ps1 [-Root <folder>]` | Checks every tweak file and the runtime rules. Prints one line per problem, then `rows: <n>`. Exit code 1 on any problem. |
 
-`winget/` holds the manifest template that script fills in. Until a release is
-published and the script has run, the checked-in manifest is a template with a
-zeroed checksum, not something submittable to winget-pkgs.
+## Add or change a tweak
 
-**Submitting to winget-pkgs is a deliberate human step, and no workflow does
-it.** Nothing in `.github/workflows/` pushes to any repository other than this
-one, opens a pull request against `microsoft/winget-pkgs`, or holds a token that
-could. Automating it would mean storing write access to a fork of a third-party
-repository in a public repo whose whole threat model is "this binary asks for
-Administrator" — and it would buy nothing, because the binary is unsigned and
-every submission of an unsigned package goes to human moderation anyway. What is
-automated is the part a person gets wrong by hand: the version, the URL, the
-date and above all the checksum. Download the `winget-manifest` artifact, run
-`winget validate` on it, commit it back here, then open the pull request
-yourself.
+A tweak is one file: `tweaks/<category>/<name>.json`.
+[`docs/PORTING.md`](docs/PORTING.md) is the full guide: the shapes a row can take, the
+rules for its commands, and how to test it. In short:
 
-`start.bat` / `start.ps1` at the repo root self-elevate and launch the UI from
-a source checkout — the source-tree equivalent of double-clicking the exe.
+1. Copy the nearest existing row in the same folder and change it.
+2. Give it a primary source you have read yourself, and a risk level. When in doubt,
+   pick the higher risk.
+3. Write the text in English and Turkish (the copy guide below).
+4. Add its test to `runtime/tests/rows/<category>.Tests.ps1`. Break the expected value
+   once and see the test fail before you trust it.
+5. Run the checks below.
 
-## Pull Request Process
+Do not work around a rule. If a row needs a new schema field, a new category or a gate
+change, stop and raise it in the issue.
 
-1. Create a branch from `main`
-2. Make your changes (see code standards above)
-3. Run `pytest tests/ -x` and `ruff check src/`
-4. Write a clear PR description explaining what and why
-5. CI runs on demand (`gh workflow run ci.yml`; GitHub Actions stays disabled
-   between runs to protect the quota), in three jobs: `backend` on Windows (ruff,
-   mypy, the coverage-gated pytest suite), `frontend` on Linux (type-check +
-   build, ESLint, vitest, axe), and `package` (PyInstaller, then the exe is
-   started and must serve `/health`, `/ui/` and the settings list). A tag runs
-   the same workflow before `release.yml` publishes the exe it built
+## Copy guide
 
-## Key Conventions
+The player reads this text in a console, often in a hurry. Write for someone who has
+never opened the registry.
 
-- **English only** in all code, comments, and docs
-- Each `SettingExecutor` modifies exactly 1 logical setting
-- Async route handlers must wrap blocking subprocess calls with `asyncio.to_thread()`
-- Hardware detection results are cached (see `utils/detect.py` and `hardware_manager.py`)
-- Frontend logging uses `createLogger('Scope')` — never bare `console.*`
+Every text field has an `en` and a `tr` form with the same shape: the same number of
+sentences and the same number of steps.
+
+| Field | What it is | Example (en / tr) |
+|---|---|---|
+| `title` | A command to the tool. Verb first, short, no period at the end. | "Turn off power throttling" / "Güç kısıtlamasını kapat" |
+| `why` | One or two sentences: what Windows does, and what that costs the player. | "Windows slows processes it treats as background work to save power, which can delay a game's audio." |
+| `fixed` | One sentence shown after the change was checked. It says what is true now. | "Power throttling is now off, so a game's background threads keep their full clock speed." |
+| `steps` | For a manual row: one to six things the player does, in order. Each ends with a period and has no number of its own. | "Open Control Panel, then Hardware and Sound, then Power Options." |
+| `riskNote` | One or two sentences naming the cost. | "Power draw and heat rise; on a laptop this shortens battery life." |
+
+Rules for both languages:
+
+- Plain words. One word per idea: if the row says "CPU", it does not also say
+  "processor".
+- No command text: no registry path, no cmdlet name, no file path.
+- No number with %, ms or fps. fpstune shows no number it did not measure.
+- A side effect the player will see (for example a browser showing "managed by your
+  organization") goes in the second sentence of `why`.
+- `fixed` never mentions a restart; the tool adds that itself.
+- Plain characters only: no arrows, long dashes, emoji or exclamation marks.
+
+Turkish:
+
+- A title uses the bare command form: "kapat", "kaldır", "geri yükle".
+- A sentence that speaks to the player uses the polite form: "açın", "seçin", "basın".
+- `fixed` uses the present tense, like the existing rows: "... artık kapalı",
+  "... artık kullanıyor".
+- Write real Turkish, not a word-for-word translation. Keep product and menu names as
+  Windows shows them on a Turkish PC.
+- Turkish text lives only in `tr` fields and `runtime/strings/tr.json`, never in a
+  `.ps1` file.
+
+The exact limits (lengths, sentence counts, the verb list, the word list) are checked by
+the gate. It prints the rule you broke.
+
+## Check your change
+
+```
+runtime/gate.ps1                                                       exit 0, only "rows: <n>"
+runtime/test.ps1 -Path runtime/tests/Schema.Tests.ps1                  Failed: 0
+runtime/test.ps1 -Path runtime/tests/rows/<category>.Tests.ps1 -Culture tr-TR   Failed: 0
+```
+
+For a change to the runtime itself, run the whole suite, once plain and once with
+`-Culture tr-TR`: `runtime/test.ps1`. A test that passes only on an English PC counts as
+failing.
+
+Runtime code (`runtime/*.ps1`) follows a few hard rules; `AGENTS.md` gives the reason for
+each:
+
+- ASCII only, and only syntax that Windows PowerShell 5.1 understands.
+- Exact matching with `-cmatch`, `-ceq`, `-clike`, `-creplace`.
+- Never read the human-language output of a Windows tool. Use numbers, GUIDs and objects.
+- The runtime writes no file.
+
+## Commits
+
+- [Conventional Commits](https://www.conventionalcommits.org/): `feat:`, `fix:`, `docs:`,
+  `test:`, `refactor:`, `ci:`, `chore:`. Use `feat` only when a user can do something new,
+  and `fix` only when something a user saw broken now works.
+- Subject at most 50 characters; body lines at most 72.
+- End the message with `Refs sungurerdim/fpstune#<issue number>`.
+- Keep commits small: at most 12 files and 800 changed lines, and at most 8 tweak rows
+  with their tests. Split a larger change.
+- Never skip the hooks with `--no-verify`.
+
+## Pull requests
+
+Branch from `main`. One purpose per pull request. The description must show:
+
+- **What and why**, with the issue number.
+- **The commands you ran and what they printed**: the `rows: <n>` line of the gate and
+  the `Failed: 0` line of each test run, including the `-Culture tr-TR` run. "Tests pass"
+  is not enough.
+- **For a tweak**: the sources, the risk level and why, and whether you tried it on a real
+  PC (say which Windows edition and language, and which hardware when the row is about a
+  device). Say so plainly if you did not.
+- **For a bug fix**: a test that fails without the fix.
+
+Everything in the repository is written in English, except the Turkish `tr` fields and
+`runtime/strings/tr.json`.
+
+## Conduct and licence
+
+Be kind; the [Code of Conduct](CODE_OF_CONDUCT.md) applies. Your contribution is released
+under the repository's [licence](LICENSE).

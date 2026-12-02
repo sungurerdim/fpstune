@@ -200,7 +200,8 @@ function Invoke-FpsMain {
     if ($otherUser) { Write-FpsLine (Format-FpsWrapped -Text $s.'main.otherUser') }
     $states = @(Get-FpsState -Language $language -OtherUser:$otherUser)
     Write-FpsLine ''
-    Write-FpsLine (Format-FpsSummary -Rows $states -Language $language)
+    # Preflight: a running game or launcher gets one line, and Apply skips its settings.
+    Write-FpsLine (Format-FpsSummary -Rows $states -Language $language -RunningGames @(Get-FpsRunningGames -Rows $states))
 
     # Detect hands over cleanup rows of the default set only (decision D-22).
     $split = Split-FpsByRisk -Rows @($states | Where-Object { $_.Class -ceq 'will-fix' -or $_.Class -ceq 'cleanup' })

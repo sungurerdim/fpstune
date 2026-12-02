@@ -324,6 +324,16 @@ Describe 'Invoke-FpsMain' {
             ($screen -split 'Done:')[1] | Should -Not -MatchExactly 'Privacy:'
         }
 
+        It 'says before the question which game runs, from the same states it hands to Apply' {
+            Mock Get-FpsRunningGames { 'mw4' }
+            $script:states = @((New-State 'game_mw4:a'), (New-State 'power:b'))
+            $script:answers.Enqueue('')
+            Invoke-FpsMain
+            $line = Find-Event 'LINE mw4 is running*'
+            $line | Should -BeGreaterThan -1
+            $line | Should -BeLessThan (Find-Event 'PROMPT *')
+        }
+
         It 'a row that was not fixed is named with its reason, never with the raw error text' {
             $script:states = @((New-State 'a:one'), (New-State 'a:bad'))
             $script:failing['a:bad'] = 'not-verified'

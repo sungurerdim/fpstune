@@ -68,6 +68,11 @@
       "description": "true when the row reads or writes the signed-in user's own state (HKCU, the user profile). When another account approved the elevation, that state belongs to the approving account, so the row is not applicable (C9).",
       "type": "boolean"
     },
+    "game": {
+      "description": "The game or launcher whose own file the row writes, when the folder does not say it (a Steam row under tweaks/background). A row under tweaks/game_<title> belongs to <title> and needs no game field. While it runs, the row is skipped (#113).",
+      "type": "string",
+      "pattern": "^[a-z0-9]+$"
+    },
     "applicable": { "$ref": "#/$defs/command" },
     "instances": { "$ref": "#/$defs/command" },
     "detect": { "$ref": "#/$defs/command" },
@@ -146,6 +151,7 @@
             { "required": ["fixed"] },
             { "required": ["restart"] },
             { "required": ["okExit"] },
+            { "required": ["game"] },
             { "required": ["guard"] },
             { "required": ["default"] },
             { "required": ["group"] },

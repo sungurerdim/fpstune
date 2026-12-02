@@ -16,7 +16,7 @@
 $script:FpsApplyReasonCodes = @(
     'no-entry', 'apply-error', 'native-exit', 'not-verified', 'after-cycle', 'no-restore-point',
     'restore-point-disabled', 'restore-point-failed', 'restore-point-unconfirmed',
-    'no-revert', 'revert-error', 'revert-unreadable', 'revert-no-change', 'cleanup-none'
+    'no-revert', 'revert-error', 'revert-unreadable', 'revert-no-change', 'cleanup-none', 'game-running'
 )
 
 function Get-FpsReasonText {
@@ -226,6 +226,25 @@ function Split-FpsRunnable {
     [pscustomobject]@{ Runnable = $runnable.ToArray(); Failed = $failed.ToArray() }
 }
 
+function Get-FpsRunningGames {
+    <#
+    .SYNOPSIS
+      The games and launchers that run now, among those whose settings the
+      states would fix (preflight, #113). Needs GameConfig.ps1 only when a
+      state belongs to a game.
+    .DESCRIPTION
+      Only "running" counts. A game whose state cannot be told is not listed:
+      the config writer still refuses to write its file, row by row.
+    #>
+    param([AllowEmptyCollection()][object[]]$Rows = @())
+    $games = @($Rows | Where-Object { $null -ne $_ -and $_.Class -ceq 'will-fix' } | ForEach-Object { Get-FpsRowGame -State $_ } | Where-Object { $_ } | Select-Object -Unique)
+    foreach ($game in $games) {
+        $state = $null
+        try { $state = [string](Get-FpsGameRunState -Game $game).State } catch { $state = $null }
+        if ($state -ceq 'running') { $game }
+    }
+}
+
 function Invoke-FpsRowCommand {
     # Runs the row's apply or revert command with $Instance and the raw target.
     # Returns $null on success, else @{ Reason; Detail }. The row's okExit
@@ -371,7 +390,8 @@ function Invoke-FpsApply {
       RestorePointReason (code when unavailable),
       RestorePoint {Reused, SequenceNumber, Time} or $null, RebootNeeded,
       Rows {RowId, Status (fixed, failed, skipped), Message, Reason, Current,
-      Detail}, Journal.
+      Detail}, Journal. A row of a game or launcher that runs is skipped with
+      the reason game-running before anything is written.
     #>
     [CmdletBinding()]
     param(
@@ -394,6 +414,20 @@ function Invoke-FpsApply {
     $split = Split-FpsRunnable -States $fix -Journal $journal -Phase apply -Language $Language
     foreach ($row in $split.Failed) { & $add $row }
     $runnable = @($split.Runnable)
+
+    # A game writes its own values back when it closes: its rows are skipped while it runs.
+    $running = @(Get-FpsRunningGames -Rows $runnable)
+    if ($running.Count -gt 0) {
+        $open = @()
+        foreach ($state in $runnable) {
+            if ($running -ccontains (Get-FpsRowGame -State $state)) {
+                Add-FpsJournalEntry -Journal $journal -Id $state.RowId -Phase apply -Outcome skipped -Reason 'game-running'
+                & $add (New-FpsApplyRow -RowId $state.RowId -Status skipped -Reason 'game-running' -Language $Language)
+            }
+            else { $open += $state }
+        }
+        $runnable = $open
+    }
 
     # A cleanup needs no restore point: a deleted file is not in one.
     if (@($runnable | Where-Object { $_.Class -cne 'cleanup' }).Count -gt 0) {

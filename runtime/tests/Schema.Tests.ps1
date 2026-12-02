@@ -62,6 +62,7 @@ BeforeDiscovery {
         'source-game-file-without-quote' = 'a game-file source quotes the text it read'
         'source-game-file-unknown-key' = 'a game-file source has gameFile and quote only'
         'source-not-https'           = 'a URL source is https'
+        'game-not-a-name'            = 'game is one lower-case name'
         'okexit-zero'                = 'okExit never lists 0'
         'okexit-text'                = 'okExit holds whole numbers'
         'manual-with-okexit'         = 'okExit belongs to a row with commands'

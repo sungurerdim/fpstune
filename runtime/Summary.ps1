@@ -133,6 +133,20 @@ function Get-FpsRowName {
     $name
 }
 
+function Get-FpsRowGame {
+    <#
+    .SYNOPSIS
+      The game or launcher whose file a state's row writes, or $null: the
+      <title> of a row under tweaks/game_<title>, else the row's game field
+      (a launcher row lives in another folder).
+    #>
+    param([Parameter(Mandatory)]$State)
+    if ([string]$State.Id -cmatch '^game_([a-z0-9]+):') { return $Matches[1] }
+    $entry = $State.PSObject.Properties['Entry']
+    if ($entry -and $entry.Value -and $entry.Value.Data -and $entry.Value.Data.PSObject.Properties['game']) { return [string]$entry.Value.Data.game }
+    $null
+}
+
 function Split-FpsByRisk {
     <#
     .SYNOPSIS
@@ -218,11 +232,15 @@ function Format-FpsSummary {
       Title / Steps properties on the state itself.
     .PARAMETER Language
       en or tr.
+    .PARAMETER RunningGames
+      The games and launchers that run now (Get-FpsRunningGames). Each one
+      with a setting to fix gets one line: Apply leaves its settings alone.
     #>
     [CmdletBinding()]
     param(
         [AllowEmptyCollection()][object[]]$Rows = @(),
-        [ValidateSet('en', 'tr')][string]$Language = 'en'
+        [ValidateSet('en', 'tr')][string]$Language = 'en',
+        [AllowEmptyCollection()][string[]]$RunningGames = @()
     )
 
     $s = Get-FpsStrings -Language $Language
@@ -279,6 +297,17 @@ function Format-FpsSummary {
         $lines.Add([string]::Format($inv, $s.'summary.advancedHeading', $advanced.Count))
         foreach ($line in @(Format-FpsWrapped -Text $s.'summary.advancedNote')) { $lines.Add($line) }
         foreach ($line in @(Format-FpsFixList -Rows $advanced -Strings $s -Language $Language)) { $lines.Add($line) }
+    }
+
+    # One line per running game or launcher: its settings are skipped (#113).
+    $first = $true
+    foreach ($game in @($RunningGames | Where-Object { $_ } | Select-Object -Unique)) {
+        $held = @($willFix | Where-Object { (Get-FpsRowGame -State $_) -ceq $game }).Count
+        if ($held -eq 0) { continue }
+        if ($first) { $lines.Add(''); $first = $false }
+        $name = $s.PSObject.Properties["category.game_$game"]
+        $name = if ($name -and $name.Value) { [string]$name.Value } else { $game }
+        foreach ($line in @(Format-FpsWrapped -Text ([string]::Format($inv, $s.'summary.gameRunning', $name, $held)))) { $lines.Add($line) }
     }
 
     if ($manual.Count -gt 0) {

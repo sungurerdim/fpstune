@@ -37,12 +37,14 @@ BeforeAll {
 
     # A PC with MW3's files. -Options is the text of the options file ($null:
     # the game is not there); -Profiles maps an account folder to its text.
+    # -Gpu is the vendor games render on; -VrrPanel the vendor whose adapter
+    # drives a variable refresh rate panel ('' when no panel is one).
     function script:New-Mw3Pc {
-        param([AllowNull()][string]$Options, [hashtable]$Profiles = @{}, [string[]]$Running = @())
+        param([AllowNull()][string]$Options, [hashtable]$Profiles = @{}, [string[]]$Running = @(), [string]$Gpu = '', [string]$VrrPanel = '')
         $user = Join-Path $TestDrive ([Guid]::NewGuid().ToString('N'))
         $players = Join-Path (Join-Path (Join-Path $user 'Documents') 'Call of Duty') 'players'
         [void][IO.Directory]::CreateDirectory($players)
-        $state = @{ Options = $null; Profiles = @{} }
+        $state = @{ Options = $null; Profiles = @{}; Gpu = $Gpu; VrrPanel = $VrrPanel; Pacing = (Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) 'FramePacing.ps1') }
         if ($PSBoundParameters.ContainsKey('Options') -and $null -ne $Options) {
             $state.Options = Join-Path $players 'options.4.cod23.cst'
             [IO.File]::WriteAllText($state.Options, $Options, $script:utf8)
@@ -57,6 +59,9 @@ BeforeAll {
         }
         & $script:gc Set-TestMachine -User $user -Running $Running
         New-FpsTestPc -State $state -Commands @{
+            'Test-FpsRenderingVendor' = { param($Vendor) $Vendor -ceq $FpsPc.State.Gpu }
+            'Test-FpsVrrPanel'        = { param($Vendor) $Vendor -ceq $FpsPc.State.VrrPanel }
+            'Get-FpsFramePacing'      = { param($Vendor, $Panels) . $FpsPc.State.Pacing; Get-FpsFramePacing -Vendor $Vendor -Panels $Panels }
             'Get-FpsGameValue'      = { param($Path, $Format, $Key, [switch]$ScopeOptional) & $script:gc Get-FpsGameValue -Path $Path -Format $Format -Key $Key -ScopeOptional:$ScopeOptional }
             'Set-FpsGameValue'      = { param($Path, $Format, $Key, $Value, $Game, [switch]$ScopeOptional) & $script:gc Set-FpsGameValue -Path $Path -Format $Format -Key $Key -Value $Value -Game $Game -ScopeOptional:$ScopeOptional }
             'Get-FpsMw3OptionsFile' = { & $script:gc Get-FpsMw3OptionsFile }
@@ -250,5 +255,102 @@ Describe 'game_mw3 options rows' {
         $r = Test-FpsRow 'game_mw3:dlss_frame_generation' $pc -OtherUser
         $r.Before | Should -Be 'not-applicable'
         $r.Reason | Should -Be 'other-user'
+    }
+}
+
+Describe 'game_mw3 NVIDIA rows' {
+    BeforeDiscovery {
+        $script:mw3Nvidia = @(
+            @{ Row = 'nvidia_reflex'; Key = 'NvidiaReflex'; Drift = 'Disabled'; To = 'Enabled'; Stock = 'Disabled'; Guard = $false }
+            @{ Row = 'dlss_perf_mode'; Key = 'DLSSPerfMode'; Drift = 'Ultra Performance'; To = 'Balanced'; Stock = 'Maximum Quality'; Guard = $false }
+            @{ Row = 'dlss_mode'; Key = 'DLSSMode'; Drift = 'DLAA'; To = 'DLSS'; Stock = 'DLSS'; Guard = $true }
+            @{ Row = 'dlss_ray_reconstruction'; Key = 'DlssRR'; Drift = 'true'; To = 'false'; Stock = 'false'; Guard = $true }
+        )
+        $script:mw3Foreign = foreach ($case in $script:mw3Nvidia) { foreach ($gpu in 'amd', 'intel', '') { @{ Row = $case.Row; Key = $case.Key; Drift = $case.Drift; Other = $gpu } } }
+    }
+
+    It '<Row>: on a PC that renders on NVIDIA, writes <To>' -ForEach $script:mw3Nvidia {
+        $pc = New-Mw3Pc -Options (New-OptionsText $Key $Drift) -Gpu 'nvidia'
+        $call = "call Set-FpsGameValue -Path $($pc.State.Options) -Format cst -Key $Key -Value {0} -Game mw3"
+        $r = Test-FpsRow "game_mw3:$Row" $pc
+        $r.Before | Should -Be 'will-fix' -Because $r.Error
+        $r.Writes | Should -Be @($call -f $To)
+        $r.After | Should -Be 'already-right'
+        if ($Guard) { $r.Reverted | Should -Be 'skipped' }
+        else {
+            $r.Reverted | Should -Be 'reverted'
+            $r.RevertWrites | Should -Be @($call -f $Stock)
+        }
+        Read-Text $pc.State.Options | Should -BeExactly (New-OptionsText $Key $Stock)
+
+        $right = New-Mw3Pc -Options (New-OptionsText $Key $To) -Gpu 'nvidia'
+        $r = Test-FpsRow "game_mw3:$Row" $right
+        $r.Before | Should -Be 'already-right'
+        $r.Writes.Count | Should -Be 0
+    }
+
+    It '<Row>: is not applicable when games render on "<Other>"' -ForEach $script:mw3Foreign {
+        $text = New-OptionsText $Key $Drift
+        $pc = New-Mw3Pc -Options $text -Gpu $Other
+        (Test-FpsRow "game_mw3:$Row" $pc).Before | Should -Be 'not-applicable'
+        $pc.Log.Count | Should -Be 0
+        Read-Text $pc.State.Options | Should -BeExactly $text
+    }
+
+    It '<Row>: is not applicable without its key or without the game' -ForEach $script:mw3Nvidia {
+        $pc = New-Mw3Pc -Options (New-OptionsText 'Other' 'x') -Gpu 'nvidia'
+        (Test-FpsRow "game_mw3:$Row" $pc).Before | Should -Be 'not-applicable'
+        $pc.Log.Count | Should -Be 0
+        (Test-FpsRow "game_mw3:$Row" (New-Mw3Pc -Options $null -Gpu 'nvidia')).Before | Should -Be 'not-applicable'
+    }
+
+    It 'nvidia_reflex: leaves the boost mode alone' {
+        $pc = New-Mw3Pc -Options (New-OptionsText 'NvidiaReflex' 'Enabled + boost') -Gpu 'nvidia'
+        $r = Test-FpsRow 'game_mw3:nvidia_reflex' $pc
+        $r.Before | Should -Be 'already-right'
+        $r.Current | Should -Be 'Enabled'
+        $r.Writes.Count | Should -Be 0
+    }
+
+    It 'dlss_ray_reconstruction: finds the key under the scope the file holds it' {
+        $pc = New-Mw3Pc -Options (New-OptionsText 'DlssRR' 'true' '2.0') -Gpu 'nvidia'
+        $r = Test-FpsRow 'game_mw3:dlss_ray_reconstruction' $pc
+        $r.After | Should -Be 'already-right'
+        Read-Text $pc.State.Options | Should -BeExactly (New-OptionsText 'DlssRR' 'false' '2.0')
+    }
+}
+
+Describe 'game_mw3 vsync' {
+    It 'is a guard that turns the V-Sync of the game off on a <Gpu> PC with a VRR panel' -ForEach @(
+        @{ Gpu = 'nvidia' }
+        @{ Gpu = 'amd' }
+        @{ Gpu = 'intel' }
+    ) {
+        $pc = New-Mw3Pc -Options (New-OptionsText 'VSync' '100%' '0.1') -Gpu $Gpu -VrrPanel $Gpu
+        $r = Test-FpsRow 'game_mw3:vsync' $pc
+        $r.Before | Should -Be 'will-fix' -Because $r.Error
+        $r.Writes | Should -Be @("call Set-FpsGameValue -Path $($pc.State.Options) -Format cst -Key VSync -Value disabled -Game mw3")
+        $r.After | Should -Be 'already-right'
+        $r.Reverted | Should -Be 'skipped'
+        Read-Text $pc.State.Options | Should -BeExactly (New-OptionsText 'VSync' 'disabled' '0.1')
+    }
+
+    It 'leaves a file that holds disabled alone' {
+        $r = Test-FpsRow 'game_mw3:vsync' (New-Mw3Pc -Options (New-OptionsText 'VSync' 'disabled') -Gpu 'amd' -VrrPanel 'amd')
+        $r.Before | Should -Be 'already-right'
+        $r.Writes.Count | Should -Be 0
+    }
+
+    It 'is not applicable when <Case>' -ForEach @(
+        @{ Case = 'no panel has a variable refresh rate'; Gpu = 'nvidia'; VrrPanel = ''; Key = 'VSync' }
+        @{ Case = 'the VRR panel hangs on another adapter than the one games render on'; Gpu = 'nvidia'; VrrPanel = 'intel'; Key = 'VSync' }
+        @{ Case = 'no vendor driver renders'; Gpu = ''; VrrPanel = ''; Key = 'VSync' }
+        @{ Case = 'the file lacks the key'; Gpu = 'nvidia'; VrrPanel = 'nvidia'; Key = 'Other' }
+    ) {
+        $text = New-OptionsText $Key '100%'
+        $pc = New-Mw3Pc -Options $text -Gpu $Gpu -VrrPanel $VrrPanel
+        (Test-FpsRow 'game_mw3:vsync' $pc).Before | Should -Be 'not-applicable'
+        $pc.Log.Count | Should -Be 0
+        Read-Text $pc.State.Options | Should -BeExactly $text
     }
 }

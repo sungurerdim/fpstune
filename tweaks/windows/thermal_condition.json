@@ -1,0 +1,35 @@
+{
+  "kind": "manual",
+  "title": {
+    "en": "Check the cooling: the PC is slowing down to stay cool",
+    "tr": "Soğutmayı kontrol et: bilgisayar ısınmamak için yavaşlıyor"
+  },
+  "why": {
+    "en": "The firmware is limiting CPU speed right now because the PC is too hot. Heat is how a frame rate decays late in a match, long after any setting was changed.",
+    "tr": "Bilgisayar çok ısındığı için aygıt yazılımı şu anda işlemci hızını sınırlıyor. Isı, kare hızının maçın ilerleyen dakikalarında, herhangi bir ayar değiştirildikten çok sonra düşmesinin nedenidir."
+  },
+  "steps": {
+    "en": [
+      "Make sure the air vents are not blocked, and put a laptop on a hard, flat surface.",
+      "Clean the dust from the fans, the heatsinks and the dust filters.",
+      "If the PC is several years old and still overheats, have the thermal paste of the CPU and GPU renewed.",
+      "Play a match again and see whether the frame rate still drops over time."
+    ],
+    "tr": [
+      "Hava deliklerinin kapanmadığından emin olun ve dizüstü bilgisayarı sert, düz bir yüzeye koyun.",
+      "Fanlardaki, soğutucu bloklardaki ve toz filtrelerindeki tozu temizleyin.",
+      "Bilgisayar birkaç yıllıksa ve hâlâ aşırı ısınıyorsa işlemcinin ve ekran kartının termal macununu yeniletin.",
+      "Yeniden bir maç oynayın ve kare hızının zamanla hâlâ düşüp düşmediğine bakın."
+    ]
+  },
+  "risk": "low",
+  "sources": [
+    "https://learn.microsoft.com/en-us/windows-hardware/design/device-experiences/design-guide-thermal",
+    "https://learn.microsoft.com/en-us/windows/win32/cimwin32prov/win32-perfformatteddata"
+  ],
+  "gain": [
+    "thermal",
+    "fps"
+  ],
+  "applicable": "[bool]@(Get-CimInstance -ClassName Win32_PerfFormattedData_Counters_ThermalZoneInformation -ErrorAction SilentlyContinue | Where-Object { $null -ne $_.PercentPassiveLimit -and [int]$_.PercentPassiveLimit -lt 100 }).Count"
+}

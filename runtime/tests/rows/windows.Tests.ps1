@@ -402,3 +402,73 @@ Describe 'windows:onedrive_upload_yield (policy)' {
         $pc.Log.Count | Should -Be 0
     }
 }
+
+Describe 'windows:thermal_condition (manual)' {
+    BeforeAll {
+        function script:New-ThermalPc([object[]]$Limits) {
+            New-FpsTestPc -State @{ Limits = $Limits } -Commands @{
+                'Get-CimInstance' = { param($ClassName) foreach ($limit in @($FpsPc.State.Limits)) { [pscustomobject]@{ PercentPassiveLimit = $limit } } }
+            }
+        }
+    }
+
+    It 'is listed while a thermal zone is limiting the CPU' {
+        $pc = New-ThermalPc @(100, 87)
+        $r = Test-FpsRow 'windows:thermal_condition' $pc
+        $r.Before | Should -Be 'manual'
+        $r.Applied | Should -BeNullOrEmpty
+        $pc.Log.Count | Should -Be 0
+    }
+
+    It 'is not listed when <Case>' -ForEach @(
+        @{ Case = 'no zone is limiting'; Limits = @(100, 100) }
+        @{ Case = 'the PC reports no thermal zone'; Limits = @() }
+        @{ Case = 'a zone reports no limit value'; Limits = @($null) }
+    ) {
+        (Test-FpsRow 'windows:thermal_condition' (New-ThermalPc $Limits)).Before | Should -Be 'not-applicable'
+    }
+}
+
+Describe 'windows:update_active_hours (manual)' {
+    It 'is listed as a manual step and runs nothing' {
+        $pc = New-FpsTestPc
+        $r = Test-FpsRow 'windows:update_active_hours' $pc
+        $r.Before | Should -Be 'manual'
+        $r.Applied | Should -BeNullOrEmpty
+        $pc.Log.Count | Should -Be 0
+    }
+}
+
+Describe 'windows:memory_integrity (manual, read-only)' {
+    BeforeAll {
+        function script:New-GuardPc($Running) {
+            New-FpsTestPc -State @{ Running = $Running } -Commands @{
+                'Get-CimInstance' = { param($Namespace, $ClassName) if ($null -ne $FpsPc.State.Running) { [pscustomobject]@{ SecurityServicesRunning = [int[]]$FpsPc.State.Running } } }
+            }
+        }
+    }
+
+    It 'asks to turn Memory integrity on while <Case>' -ForEach @(
+        @{ Case = 'no security service runs'; Running = @(0) }
+        @{ Case = 'only Credential Guard runs'; Running = @(1) }
+    ) {
+        $pc = New-GuardPc $Running
+        $r = Test-FpsRow 'windows:memory_integrity' $pc
+        $r.Before | Should -Be 'manual'
+        $pc.Log.Count | Should -Be 0
+    }
+
+    It 'is not listed when <Case>' -ForEach @(
+        @{ Case = 'Memory integrity runs'; Running = @(1, 2) }
+        @{ Case = 'the PC has no Device Guard to ask'; Running = $null }
+    ) {
+        (Test-FpsRow 'windows:memory_integrity' (New-GuardPc $Running)).Before | Should -Be 'not-applicable'
+    }
+
+    It 'has no command that could change the setting' {
+        $data = (Get-FpsTestRow 'windows:memory_integrity' (New-GuardPc @(0)) $null).Row.Data
+        $data.kind | Should -Be 'manual'
+        $data.PSObject.Properties['apply'] | Should -BeNullOrEmpty
+        $data.PSObject.Properties['revert'] | Should -BeNullOrEmpty
+    }
+}

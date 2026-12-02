@@ -24,6 +24,15 @@
   "gain": [
     "fps"
   ],
+  "vendor": "nvidia",
+  "siblings": {
+    "amd": {
+      "gap": "No AMD sibling row exists: the AMD map (scripts/port_map/gpu_amd.json, unit V4 of #129) records no equivalent of this driver setting."
+    },
+    "intel": {
+      "gap": "No Intel row ships (scripts/port_map/gpu_intel.json, unit V5 of #129): no equivalent is named on the Intel pages read."
+    }
+  },
   "restart": "none",
   "needs": [
     "native"

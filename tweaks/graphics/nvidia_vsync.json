@@ -25,6 +25,13 @@
   "gain": [
     "experience"
   ],
+  "vendor": "nvidia",
+  "siblings": {
+    "amd": "graphics:amd_vsync",
+    "intel": {
+      "gap": "Intel names frame synchronization, for DirectX 9 and 11 titles, but no page read gives its menu location; it is not offered on 11th Gen UHD graphics (000101734)."
+    }
+  },
   "restart": "none",
   "needs": [
     "native"

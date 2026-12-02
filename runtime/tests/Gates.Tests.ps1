@@ -822,7 +822,7 @@ Describe 'CP copy rules (AGENTS.md C3 for the new tree)' {
             if ($null -ne $Tr) { Set-Field $Data.$Field 'tr' $Tr }
         }
         $script:copyRow = 'tweaks/windows/copy.json'
-        $script:stepsRow = 'tweaks/bios/xmp_expo.json'
+        $script:stepsRow = 'tweaks/firmware/xmp_expo.json'
     }
 
     It 'finds nothing in the committed fixture' {
@@ -918,14 +918,16 @@ Describe 'CP15 a tweak folder is in the closed category list' {
         @{ Folder = 'game_' }
         @{ Folder = 'game_call_of_duty' }
         @{ Folder = 'games_mw4' }
+        @{ Folder = 'bios' }
+        @{ Folder = 'browsers' }
     ) {
         $root = New-GateRoot -Files @{ "tweaks/$Folder/unlisted.json" = $script:cp15Content }
         Assert-Finding (Invoke-Gate -Root $root) 'CP15' 'unlisted.json'
     }
 
     It 'allows tweaks/<Folder>' -ForEach @(
-        foreach ($folder in 'audio', 'background', 'bios', 'browsers', 'cleanup', 'display', 'firmware', 'graphics', 'input', 'memory',
-            'network', 'power', 'privacy', 'storage', 'windows', 'game_mw4', 'game_cs2') { @{ Folder = $folder } }
+        foreach ($folder in 'power', 'graphics', 'display', 'audio', 'input', 'network', 'adapters', 'dns', 'storage', 'memory',
+            'background', 'privacy', 'windows', 'firmware', 'conditions', 'cleanup', 'game_mw4', 'game_cs2') { @{ Folder = $folder } }
     ) {
         $root = New-GateRoot -Files @{ "tweaks/$Folder/unlisted.json" = $script:cp15Content }
         Assert-Clean (Invoke-Gate -Root $root)
@@ -939,6 +941,47 @@ Describe 'CP15 a tweak folder is in the closed category list' {
     It 'accepts the folder of every shipped row' {
         $result = Invoke-Gate -Root $script:repoRoot
         @($result.Findings | Where-Object { $_.Rule -eq 'CP15' }).Count | Should -Be 0 -Because $result.Text
+    }
+}
+
+Describe 'CP16 every category has a display name in en and tr' {
+    BeforeAll {
+        $script:categoryNames = 'power', 'graphics', 'display', 'audio', 'input', 'network', 'adapters', 'dns', 'storage', 'memory',
+        'background', 'privacy', 'windows', 'firmware', 'conditions', 'cleanup'
+        function script:New-NameTable([string[]]$Without = @()) {
+            $map = [ordered]@{ 'header.tagline' = 'x' }
+            foreach ($name in $script:categoryNames) { if ($Without -cnotcontains $name) { $map["category.$name"] = "Name of $name" } }
+            $map | ConvertTo-Json
+        }
+    }
+
+    It 'is clean when both tables name every category' {
+        $root = New-GateRoot -Files @{ 'runtime/strings/en.json' = (New-NameTable); 'runtime/strings/tr.json' = (New-NameTable) }
+        Assert-Clean (Invoke-Gate -Root $root)
+    }
+
+    It 'reports <File> when it has no name for <Missing>' -ForEach @(
+        @{ File = 'en.json'; Missing = 'adapters' }
+        @{ File = 'tr.json'; Missing = 'power' }
+    ) {
+        $files = @{ 'runtime/strings/en.json' = (New-NameTable); 'runtime/strings/tr.json' = (New-NameTable) }
+        $files["runtime/strings/$File"] = New-NameTable -Without $Missing
+        $result = Invoke-Gate -Root (New-GateRoot -Files $files)
+        Assert-Finding $result 'CP16' $File
+        $result.Text | Should -Match "category\.$Missing"
+    }
+
+    It 'asks for the name of a game folder that holds a row' {
+        $content = [IO.File]::ReadAllText((Join-Path $script:fixtures 'cp15/tweaks/misc/unlisted.json'), $script:utf8)
+        $files = @{ 'runtime/strings/en.json' = (New-NameTable); 'runtime/strings/tr.json' = (New-NameTable); 'tweaks/game_mw4/unlisted.json' = $content }
+        $result = Invoke-Gate -Root (New-GateRoot -Files $files)
+        @($result.Findings | Where-Object { $_.Rule -eq 'CP16' }).Count | Should -Be 2 -Because $result.Text
+        $result.Text | Should -Match 'category\.game_mw4'
+    }
+
+    It 'holds on the shipped tables' {
+        $result = Invoke-Gate -Root $script:repoRoot
+        @($result.Findings | Where-Object { $_.Rule -eq 'CP16' -or $_.Rule -eq 'CP15' }).Count | Should -Be 0 -Because $result.Text
     }
 }
 

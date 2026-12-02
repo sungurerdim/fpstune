@@ -65,5 +65,21 @@
   "main.advancedSkipped": "The advanced settings were left alone.",
   "main.restoreDisabled": "System Protection is off on this PC, so no restore point can be made. fpstune does not turn it on for you.",
   "main.restoreUnknown": "fpstune could not tell whether a restore point can be made on this PC. It will try before the first change.",
-  "main.otherUser": "Another account approved the administrator prompt. Settings that belong to a user account are left alone, because they would be changed for that account and not for yours."
+  "main.otherUser": "Another account approved the administrator prompt. Settings that belong to a user account are left alone, because they would be changed for that account and not for yours.",
+  "category.power": "Power",
+  "category.graphics": "Graphics",
+  "category.display": "Display",
+  "category.audio": "Sound",
+  "category.input": "Mouse and keyboard",
+  "category.network": "Network",
+  "category.adapters": "Network adapters",
+  "category.dns": "DNS",
+  "category.storage": "Storage",
+  "category.memory": "Memory",
+  "category.background": "Background apps and services",
+  "category.privacy": "Privacy",
+  "category.windows": "Windows",
+  "category.firmware": "BIOS/UEFI",
+  "category.conditions": "Conditions on this PC",
+  "category.cleanup": "Cleanup"
 }

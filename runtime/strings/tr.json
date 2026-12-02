@@ -65,5 +65,21 @@
   "main.advancedSkipped": "İleri düzey ayarlara dokunulmadı.",
   "main.restoreDisabled": "Bu bilgisayarda Sistem Koruması kapalı, bu yüzden geri yükleme noktası oluşturulamaz. fpstune bunu sizin yerinize açmaz.",
   "main.restoreUnknown": "fpstune bu bilgisayarda geri yükleme noktası oluşturulup oluşturulamayacağını anlayamadı. İlk değişiklikten önce deneyecek.",
-  "main.otherUser": "Yönetici onayını başka bir hesap verdi. Kullanıcı hesabına bağlı ayarlara dokunulmaz, çünkü sizin hesabınız için değil o hesap için değişirlerdi."
+  "main.otherUser": "Yönetici onayını başka bir hesap verdi. Kullanıcı hesabına bağlı ayarlara dokunulmaz, çünkü sizin hesabınız için değil o hesap için değişirlerdi.",
+  "category.power": "Güç",
+  "category.graphics": "Grafik",
+  "category.display": "Ekran",
+  "category.audio": "Ses",
+  "category.input": "Fare ve klavye",
+  "category.network": "Ağ",
+  "category.adapters": "Ağ bağdaştırıcıları",
+  "category.dns": "DNS",
+  "category.storage": "Depolama",
+  "category.memory": "Bellek",
+  "category.background": "Arka plan uygulamaları ve hizmetleri",
+  "category.privacy": "Gizlilik",
+  "category.windows": "Windows",
+  "category.firmware": "BIOS/UEFI",
+  "category.conditions": "Bu bilgisayardaki koşullar",
+  "category.cleanup": "Temizlik"
 }

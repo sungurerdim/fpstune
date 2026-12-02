@@ -34,6 +34,8 @@
 #   CP13 no leading, trailing or double space and no line break in a string
 #   CP14 fixed does not mention a restart; the runtime says it from restart
 #   CP15 the folder of a row is in the closed category list or is game_<title>
+#   CP16 every category of the list, and every game folder that holds a row,
+#       has the display name category.<folder> in strings/en.json and tr.json
 #   GD1 revert never repeats apply; a row that restores the default is a
 #       guard (guard: true) with no revert
 #   RK1 an advanced risk carries riskNote in en and tr
@@ -67,7 +69,9 @@ $script:compareRe = '^[ic]?(eq|ne|gt|ge|lt|le|like|notlike|match|notmatch|replac
 $script:keepTextMethods = 'ToLower', 'ToUpper', 'ToLowerInvariant', 'ToUpperInvariant', 'Trim', 'TrimStart', 'TrimEnd', 'ToString'
 $script:parseTextMethods = 'Contains', 'StartsWith', 'EndsWith', 'Split', 'Replace', 'IndexOf', 'LastIndexOf', 'Match', 'Matches', 'IsMatch', 'Substring', 'Remove', 'Insert'
 # CP15: the closed list of tweak folders, plus one folder per game.
-$script:categories = 'audio', 'background', 'bios', 'browsers', 'cleanup', 'display', 'firmware', 'graphics', 'input', 'memory', 'network', 'power', 'privacy', 'storage', 'windows'
+# A row id is <folder>:<name> and becomes a page address, so the list changes
+# only by an owner decision (#127 A7).
+$script:categories = 'power', 'graphics', 'display', 'audio', 'input', 'network', 'adapters', 'dns', 'storage', 'memory', 'background', 'privacy', 'windows', 'firmware', 'conditions', 'cleanup'
 $script:gameCategoryRe = '^game_[a-z0-9]+$'
 
 # ---- copy rules (CP) ---------------------------------------------------------
@@ -826,6 +830,21 @@ function Invoke-GateRules {
 
             # C4 in the runtime string tables: only tr.json may hold Turkish letters.
             $stringsRoot = Join-Path $runtimeRoot 'strings'
+            # CP16, once both tables exist: a name for every listed category and
+            # for every game folder in use.
+            $tables = @('en.json', 'tr.json' | ForEach-Object { Join-Path $stringsRoot $_ })
+            if ((Test-Path -LiteralPath $tables[0] -PathType Leaf) -and (Test-Path -LiteralPath $tables[1] -PathType Leaf)) {
+                $needed = @($categories) + @($rows | ForEach-Object { $_.Category } | Where-Object { $_ -cmatch $gameCategoryRe } | Sort-Object -Unique)
+                foreach ($table in $tables) {
+                    $strings = $null
+                    try { $strings = (Read-Utf8 $table) | ConvertFrom-Json } catch { $strings = $null }
+                    foreach ($category in $needed) {
+                        $name = $null
+                        if ($strings -is [pscustomobject] -and $strings.PSObject.Properties["category.$category"]) { $name = $strings.PSObject.Properties["category.$category"].Value }
+                        if ($name -isnot [string] -or $name.Trim().Length -eq 0) { Add-Finding 'CP16' (Get-Rel $table) "no display name 'category.$category' for the folder tweaks/$category" }
+                    }
+                }
+            }
             if (Test-Path -LiteralPath $stringsRoot -PathType Container) {
                 foreach ($item in @(Get-ChildItem -LiteralPath $stringsRoot -Filter '*.json' -File | Sort-Object Name)) {
                     if ($item.Name -ceq 'tr.json') { continue }

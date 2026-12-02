@@ -13,6 +13,9 @@
 #   pending-owner  "note": "<the open question>"   the owner decides
 #   pending        not ported yet ("unit" names the unit of #128 that ports it)
 # "unit" and "note" are free text on any entry.
+# A map may also hold "concepts": per-device settings the old tree built at
+# run time, which have no line in registered_ids.txt (adapters.json). Each is
+# an entry under the same state rules, listed once; it need not be an old id.
 #
 # pending and pending-owner are allowed while the phase runs; this file prints
 # how many are left. The phase-close unit S10 sets $allowOpen to $false.
@@ -37,13 +40,22 @@ BeforeAll {
         $known = New-Object 'Collections.Generic.HashSet[string]' ([StringComparer]::Ordinal)
         foreach ($id in $OldIds) { [void]$known.Add($id) }
         $seen = @{}
+        $seenConcept = @{}
         foreach ($map in $Maps) {
             if ([string]$map.Data.stream -cne $map.Name) { "$($map.Name).json: its stream field is '$($map.Data.stream)', not the file name" }
-            foreach ($entry in @($map.Data.ids)) {
+            $entries = @(foreach ($e in @($map.Data.ids)) { , @('', $e) })
+            if ($map.Data.PSObject.Properties['concepts']) { $entries += @(foreach ($e in @($map.Data.concepts)) { , @('concept ', $e) }) }
+            foreach ($pair in $entries) {
+                $entry = $pair[1]
                 $id = [string]$entry.id
-                $where = "$($map.Name).json $id"
-                if (-not $known.Contains($id)) { "${where}: not an id of the old tree"; continue }
-                if ($seen.ContainsKey($id)) { "${where}: already has a state in $($seen[$id]).json" } else { $seen[$id] = $map.Name }
+                $where = "$($map.Name).json $($pair[0])$id"
+                if ($pair[0]) {
+                    if ($seenConcept.ContainsKey($id)) { "${where}: already has a state in $($seenConcept[$id]).json" } else { $seenConcept[$id] = $map.Name }
+                }
+                else {
+                    if (-not $known.Contains($id)) { "${where}: not an id of the old tree"; continue }
+                    if ($seen.ContainsKey($id)) { "${where}: already has a state in $($seen[$id]).json" } else { $seen[$id] = $map.Name }
+                }
                 $state = [string]$entry.state
                 $rowId = $null
                 switch -CaseSensitive ($state) {
@@ -68,6 +80,16 @@ BeforeAll {
         foreach ($id in $OldIds) { if (-not $seen.ContainsKey($id)) { "${id}: has no state in any map" } }
     }
 
+    # "ported 3, replaced 0, ..." over the ids or the concepts of every map.
+    function script:Get-PortMapCounts([object[]]$Maps, [string]$Set) {
+        $states = @{}
+        foreach ($map in $Maps) {
+            if (-not $map.Data.PSObject.Properties[$Set]) { continue }
+            foreach ($entry in @($map.Data.$Set)) { $states[[string]$entry.state] = 1 + [int]$states[[string]$entry.state] }
+        }
+        @('ported', 'replaced', 'moved', 'dropped', 'pending-owner', 'pending' | ForEach-Object { "$_ $([int]$states[$_])" }) -join ', '
+    }
+
     $script:oldIds = [string[]]@([IO.File]::ReadAllLines((Join-Path $script:repoRoot 'tests/test_settings/registered_ids.txt'), $script:utf8) |
             ForEach-Object { $_.Trim() } | Where-Object {
                 # A game's ids count once its map file scripts/port_map/game_<title>.json exists (#129).
@@ -76,8 +98,8 @@ BeforeAll {
             })
     $script:maps = @(Read-PortMaps $script:mapRoot)
 
-    function script:New-Map([string]$Name, [object[]]$Entries) {
-        [pscustomobject]@{ Name = $Name; Data = [pscustomobject]@{ stream = $Name; ids = @($Entries | ForEach-Object { [pscustomobject]$_ }) } }
+    function script:New-Map([string]$Name, [object[]]$Entries, [object[]]$Concepts = @()) {
+        [pscustomobject]@{ Name = $Name; Data = [pscustomobject]@{ stream = $Name; ids = @($Entries | ForEach-Object { [pscustomobject]$_ }); concepts = @($Concepts | ForEach-Object { [pscustomobject]$_ }) } }
     }
 }
 
@@ -87,10 +109,8 @@ Describe 'Old-id map' {
         $findings = @(Get-PortMapFindings $script:oldIds $script:maps (Join-Path $script:repoRoot 'tweaks') $script:allowOpen)
         $findings.Count | Should -Be 0 -Because ($findings -join "`n")
 
-        $states = @{}
-        foreach ($map in $script:maps) { foreach ($entry in @($map.Data.ids)) { $states[[string]$entry.state] = 1 + [int]$states[[string]$entry.state] } }
-        $line = @('ported', 'replaced', 'moved', 'dropped', 'pending-owner', 'pending' | ForEach-Object { "$_ $([int]$states[$_])" }) -join ', '
-        Write-Host "  port map: $($script:oldIds.Count) old ids: $line"
+        Write-Host "  port map: $($script:oldIds.Count) old ids: $(Get-PortMapCounts $script:maps 'ids')"
+        Write-Host "  port map: concepts (no old id): $(Get-PortMapCounts $script:maps 'concepts')"
     }
 
     It 'catches <Case>' -ForEach @(
@@ -107,6 +127,24 @@ Describe 'Old-id map' {
         $maps = @($Maps | ForEach-Object { New-Map $_[0] $_[1] })
         $findings = @(Get-PortMapFindings @('x:one', 'x:two') $maps (Join-Path $script:repoRoot 'tweaks') (-not $Closed))
         @($findings | Where-Object { $_ -clike $Like }).Count | Should -Be 1 -Because ($findings -join "`n")
+    }
+
+    It 'holds a concept to the same state rules: <Case>' -ForEach @(
+        @{ Case = 'ported with no file'; Concepts = @(@{ id = 'net:<adapter>:x'; state = 'ported'; row = 'adapters:no_such_row' }); Like = '*concept net:<adapter>:x: ported as adapters:no_such_row, but*does not exist' }
+        @{ Case = 'dropped without a reason'; Concepts = @(@{ id = 'net:<adapter>:x'; state = 'dropped' }); Like = '*concept net:<adapter>:x: dropped needs a reason' }
+        @{ Case = 'an unknown state'; Concepts = @(@{ id = 'net:<adapter>:x'; state = 'done' }); Like = "*unknown state 'done'" }
+        @{ Case = 'listed twice'; Concepts = @(@{ id = 'net:<adapter>:x'; state = 'pending' }, @{ id = 'net:<adapter>:x'; state = 'pending' }); Like = '*concept net:<adapter>:x: already has a state in a.json' }
+        @{ Case = 'pending once the phase closes'; Closed = $true; Concepts = @(@{ id = 'net:<adapter>:x'; state = 'pending' }); Like = '*concept net:<adapter>:x: still pending' }
+    ) {
+        $maps = @(New-Map 'a' @(@{ id = 'x:one'; state = 'moved'; to = 129 }, @{ id = 'x:two'; state = 'moved'; to = 129 }) $Concepts)
+        $findings = @(Get-PortMapFindings @('x:one', 'x:two') $maps (Join-Path $script:repoRoot 'tweaks') (-not $Closed))
+        @($findings | Where-Object { $_ -clike $Like }).Count | Should -Be 1 -Because ($findings -join "`n")
+    }
+
+    It 'accepts a concept that is not an id of the old tree, and counts it apart' {
+        $maps = @(New-Map 'a' @(@{ id = 'x:one'; state = 'moved'; to = 129 }, @{ id = 'x:two'; state = 'moved'; to = 129 }) @(@{ id = 'net:<adapter>:x'; state = 'ported'; row = 'power:power_throttling' }))
+        @(Get-PortMapFindings @('x:one', 'x:two') $maps (Join-Path $script:repoRoot 'tweaks') $false).Count | Should -Be 0
+        (Get-PortMapCounts $maps 'concepts') | Should -BeExactly 'ported 1, replaced 0, moved 0, dropped 0, pending-owner 0, pending 0'
     }
 
     It 'accepts a map that is complete' {

@@ -133,6 +133,20 @@ function Get-FpsRowName {
     $name
 }
 
+function Split-FpsByRisk {
+    <#
+    .SYNOPSIS
+      The one place that decides what the first Enter covers (decision D-27).
+    .DESCRIPTION
+      Default: risk safe, low or moderate. Advanced: everything else, so a row
+      with an unknown or missing risk is never applied by the first Enter.
+    #>
+    param([AllowEmptyCollection()][object[]]$Rows = @())
+    $default = @($Rows | Where-Object { 'safe', 'low', 'moderate' -ccontains [string](Get-FpsEntryField -State $_ -Name 'risk') })
+    $advanced = @($Rows | Where-Object { 'safe', 'low', 'moderate' -cnotcontains [string](Get-FpsEntryField -State $_ -Name 'risk') })
+    [pscustomobject]@{ Default = $default; Advanced = $advanced }
+}
+
 function Format-FpsFixList {
     # The numbered list of settings to fix: title, a restart tag, and the risk note under it.
     param([object[]]$Rows, $Strings, [string]$Language)
@@ -173,8 +187,9 @@ function Format-FpsSummary {
     # Every state lands in exactly one list, so the counts always add up.
     $right = @($Rows | Where-Object { $_.Class -eq 'already-right' })
     $willFix = @($Rows | Where-Object { $_.Class -eq 'will-fix' })
-    $advanced = @($willFix | Where-Object { [string](Get-FpsEntryField -State $_ -Name 'risk') -ceq 'advanced' })
-    $fix = @($willFix | Where-Object { [string](Get-FpsEntryField -State $_ -Name 'risk') -cne 'advanced' })
+    $byRisk = Split-FpsByRisk -Rows $willFix
+    $advanced = @($byRisk.Advanced)
+    $fix = @($byRisk.Default)
     $manual = @($Rows | Where-Object { $_.Class -eq 'manual' })
     $unreadable = @($Rows | Where-Object { $_.Class -eq 'unreadable' })
     $notApplicable = @($Rows | Where-Object { $_.Class -eq 'not-applicable' })
@@ -255,18 +270,23 @@ function Format-FpsPrompt {
       lines before it as they are.
     .PARAMETER Count
       How many settings the Enter fixes (the will-fix ones that are not advanced).
+    .PARAMETER NoRestorePoint
+      No restore point can be made: the restore sentence is left out and the
+      question says the Enter goes on without one.
     #>
     param(
         [Parameter(Mandatory)][int]$Count,
-        [ValidateSet('en', 'tr')][string]$Language = 'en'
+        [ValidateSet('en', 'tr')][string]$Language = 'en',
+        [switch]$NoRestorePoint
     )
     $s = Get-FpsStrings -Language $Language
     $inv = [Globalization.CultureInfo]::InvariantCulture
     ''
-    Format-FpsWrapped -Text $s.'prompt.restore'
+    if (-not $NoRestorePoint) { Format-FpsWrapped -Text $s.'prompt.restore' }
     Format-FpsWrapped -Text $s.'prompt.scope'
     ''
     $question = if ($Count -eq 1) { $s.applyPromptOne } else { $s.applyPrompt }
+    if ($NoRestorePoint) { $question = $s.'prompt.noRestore' }
     # 78: Read-Host adds a colon and a space.
     Format-FpsWrapped -Text ([string]::Format($inv, $question, $Count)) -Width 78
 }
@@ -356,6 +376,9 @@ function Format-FpsClosing {
     .PARAMETER FailedNames
       One entry per setting that was not fixed, already as text, e.g.
       '<Get-FpsRowName> (<id>)': the id belongs here, for a bug report.
+    .PARAMETER NoRestorePoint
+      No restore point was made in this run, so the undo line does not name
+      System Restore.
     .PARAMETER SiteUrl
       The catalogue site, where each setting has its revert command. Left out when empty.
     #>
@@ -365,6 +388,7 @@ function Format-FpsClosing {
         [int]$Skipped = 0,
         [AllowEmptyCollection()][string[]]$FailedNames = @(),
         [switch]$RebootNeeded,
+        [switch]$NoRestorePoint,
         [AllowEmptyString()][string]$SiteUrl = '',
         [ValidateSet('en', 'tr')][string]$Language = 'en'
     )
@@ -383,6 +407,7 @@ function Format-FpsClosing {
     if ($RebootNeeded) { Format-FpsWrapped -Text $s.applyReboot }
     if ($Fixed -gt 0) {
         $undo = if ($SiteUrl) { $s.'closing.undo' } else { $s.'closing.undoNoSite' }
+        if ($NoRestorePoint) { $undo = $s.'closing.undoNoPoint' }
         Format-FpsWrapped -Text $undo
     }
     if ($SiteUrl) { Format-FpsWrapped -Text ([string]::Format($inv, $s.'closing.site', $SiteUrl)) }

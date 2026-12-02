@@ -8,7 +8,7 @@ BeforeAll {
 
     function script:New-Row([string]$Id, [string]$Class, $Instance, $Entry) {
         $rowId = if ($null -ne $Instance) { "$Id@$Instance" } else { $Id }
-        [pscustomobject]@{ RowId = $rowId; Id = $Id; Instance = $Instance; Label = $null; Class = $Class; Current = $null; Target = $null; Error = $null; Entry = $Entry }
+        [pscustomobject]@{ RowId = $rowId; Id = $Id; Instance = $Instance; Label = $null; Class = $Class; Current = $null; Target = $null; Risk = 'low'; Error = $null; Entry = $Entry }
     }
 
     # A will-fix state as Detect exposes it: plain properties, no catalogue entry needed.
@@ -16,7 +16,7 @@ BeforeAll {
         $row = New-Row $Id 'will-fix' $Instance
         $row.Label = $Label
         $row | Add-Member -NotePropertyName Title -NotePropertyValue $Title
-        $row | Add-Member -NotePropertyName Risk -NotePropertyValue $Risk
+        $row.Risk = $Risk
         $row | Add-Member -NotePropertyName RiskNote -NotePropertyValue $RiskNote
         $row | Add-Member -NotePropertyName Restart -NotePropertyValue $Restart
         $row
@@ -184,6 +184,11 @@ Describe 'Format-FpsSummary counts' {
         @(Format-FpsSummary -Rows $script:rows -Language en)[0] | Should -BeExactly 'Checked 9 settings.'
         @(Format-FpsSummary -Rows @(New-Row 'power:a' 'will-fix' $null) -Language en)[0] | Should -BeExactly 'Checked 1 setting.'
         @(Format-FpsSummary -Rows @() -Language en)[0] | Should -BeExactly 'Checked 0 settings.'
+    }
+    It 'counts a will-fix row with an unknown or missing risk as advanced (<_>)' -ForEach @('', 'Safe', 'new-level') {
+        $counts = Get-Counts @(Format-FpsSummary -Rows @((New-FixRow 'a:odd' 'Odd one' $_), (New-FixRow 'a:low' 'Low one')) -Language en)
+        $counts['Will fix'] | Should -Be 1
+        $counts['Advanced'] | Should -Be 1
     }
     It 'prints one count per class, by its plain name (en)' {
         $counts = Get-Counts @(Format-FpsSummary -Rows $script:allClasses -Language en)
@@ -474,7 +479,9 @@ Describe 'Format-FpsSummary will-fix list and risk' {
                 kind = 'tweak'; risk = 'advanced'; restart = 'reboot'
                 title = [pscustomobject]@{ en = 'Entry title'; tr = 'Baslik' }
                 riskNote = [pscustomobject]@{ en = 'Entry note.'; tr = 'Not.' } } }
-        $lines = @(Format-FpsSummary -Rows @(New-Row 'power:x' 'will-fix' $null $entry) -Language en)
+        $state = New-Row 'power:x' 'will-fix' $null $entry
+        $state.Risk = $null
+        $lines = @(Format-FpsSummary -Rows @($state) -Language en)
         $head = Find-Line $lines 'ADVANCED'
         $head | Should -BeGreaterOrEqual 0
         $lines[$head + 2] | Should -BeExactly ('  1. Entry title ' + $script:en.'summary.restartTag')

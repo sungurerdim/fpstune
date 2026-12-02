@@ -1,0 +1,30 @@
+{
+  "kind": "tweak",
+  "title": {
+    "en": "Restore the driver default for 2.4 GHz channel width",
+    "tr": "2.4 GHz kanal genişliğini sürücü varsayılanına döndür"
+  },
+  "why": {
+    "en": "Another tool or guide can lock the Wi-Fi adapter to narrow channels on the 2.4 GHz band, which caps the speed of the link even when the router offers wider ones.",
+    "tr": "Başka bir araç ya da kılavuz Wi-Fi bağdaştırıcısını 2.4 GHz bandında dar kanallara kilitleyebilir; bu, yönlendirici daha geniş kanallar sunsa bile bağlantının hızını sınırlar."
+  },
+  "fixed": {
+    "en": "This Wi-Fi adapter is back to the driver default for 2.4 GHz channel width.",
+    "tr": "Bu Wi-Fi bağdaştırıcısı 2.4 GHz kanal genişliğinde sürücü varsayılanına döndü."
+  },
+  "risk": "low",
+  "sources": [
+    "https://www.intel.com/content/www/us/en/support/articles/000005585/wireless.html"
+  ],
+  "gain": [
+    "network"
+  ],
+  "restart": "none",
+  "guard": true,
+  "instances": "foreach ($a in @(Get-NetAdapter -Physical -ErrorAction Stop)) { $p = @(Get-NetAdapterAdvancedProperty -Name $a.Name -ErrorAction SilentlyContinue | Where-Object { @('ChannelWidth24') -contains [string]$_.RegistryKeyword }); $p = $p[0]; if ($null -ne $p -and [string]$p.DefaultRegistryValue -ne '') { [pscustomobject]@{ id = $a.PnPDeviceID; label = $a.Name } } }",
+  "detect": "$a = Get-NetAdapter -Physical -ErrorAction Stop | Where-Object { $_.PnPDeviceID -ceq $Instance }; $p = @(Get-NetAdapterAdvancedProperty -Name $a.Name -ErrorAction SilentlyContinue | Where-Object { @('ChannelWidth24') -contains [string]$_.RegistryKeyword }); $p = $p[0]; [string]@($p.RegistryValue)[0]",
+  "target": {
+    "command": "$a = Get-NetAdapter -Physical -ErrorAction Stop | Where-Object { $_.PnPDeviceID -ceq $Instance }; $p = @(Get-NetAdapterAdvancedProperty -Name $a.Name -ErrorAction SilentlyContinue | Where-Object { @('ChannelWidth24') -contains [string]$_.RegistryKeyword }); $p = $p[0]; [string]$p.DefaultRegistryValue"
+  },
+  "apply": "$a = Get-NetAdapter -Physical -ErrorAction Stop | Where-Object { $_.PnPDeviceID -ceq $Instance }; $p = @(Get-NetAdapterAdvancedProperty -Name $a.Name -ErrorAction SilentlyContinue | Where-Object { @('ChannelWidth24') -contains [string]$_.RegistryKeyword }); $p = $p[0]; Reset-NetAdapterAdvancedProperty -InputObject $p -ErrorAction Stop"
+}

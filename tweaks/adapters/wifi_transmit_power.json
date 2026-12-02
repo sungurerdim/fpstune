@@ -1,0 +1,34 @@
+{
+  "kind": "tweak",
+  "title": {
+    "en": "Set Wi-Fi transmit power to the highest level",
+    "tr": "Wi-Fi iletim gücünü en yüksek düzeye ayarla"
+  },
+  "why": {
+    "en": "A laptop preset or another tool can lower the transmit power of the Wi-Fi adapter, which weakens the signal the router hears and with it the speed and stability of the link.",
+    "tr": "Bir dizüstü ön ayarı ya da başka bir araç Wi-Fi bağdaştırıcısının iletim gücünü düşürebilir; bu, yönlendiricinin duyduğu sinyali ve onunla birlikte bağlantının hızını ve kararlılığını zayıflatır."
+  },
+  "fixed": {
+    "en": "This Wi-Fi adapter now transmits at the highest level its driver offers.",
+    "tr": "Bu Wi-Fi bağdaştırıcısı artık sürücüsünün sunduğu en yüksek düzeyde yayın yapıyor."
+  },
+  "risk": "low",
+  "riskNote": {
+    "en": "The radio draws slightly more power, which shortens battery life a little on a laptop.",
+    "tr": "Radyo biraz daha fazla güç çeker; bu, dizüstünde pil süresini bir miktar kısaltır."
+  },
+  "sources": [
+    "https://www.intel.com/content/www/us/en/support/articles/000005585/wireless.html"
+  ],
+  "gain": [
+    "network"
+  ],
+  "restart": "none",
+  "instances": "foreach ($a in @(Get-NetAdapter -Physical -ErrorAction Stop)) { $p = @(Get-NetAdapterAdvancedProperty -Name $a.Name -ErrorAction SilentlyContinue | Where-Object { @('IbssTxPower') -contains [string]$_.RegistryKeyword }); $p = $p[0]; $v = @($p.ValidRegistryValues | ForEach-Object { $n = 0; if ([int]::TryParse([string]$_, [ref]$n)) { $n } }); if ($null -ne $p -and $v.Count -gt 1) { [pscustomobject]@{ id = $a.PnPDeviceID; label = $a.Name } } }",
+  "detect": "$a = Get-NetAdapter -Physical -ErrorAction Stop | Where-Object { $_.PnPDeviceID -ceq $Instance }; $p = @(Get-NetAdapterAdvancedProperty -Name $a.Name -ErrorAction SilentlyContinue | Where-Object { @('IbssTxPower') -contains [string]$_.RegistryKeyword }); $p = $p[0]; [int]@($p.RegistryValue)[0]",
+  "target": {
+    "command": "$a = Get-NetAdapter -Physical -ErrorAction Stop | Where-Object { $_.PnPDeviceID -ceq $Instance }; $p = @(Get-NetAdapterAdvancedProperty -Name $a.Name -ErrorAction SilentlyContinue | Where-Object { @('IbssTxPower') -contains [string]$_.RegistryKeyword }); $p = $p[0]; $v = @($p.ValidRegistryValues | ForEach-Object { $n = 0; if ([int]::TryParse([string]$_, [ref]$n)) { $n } }); [int]($v | Measure-Object -Maximum).Maximum"
+  },
+  "apply": "$a = Get-NetAdapter -Physical -ErrorAction Stop | Where-Object { $_.PnPDeviceID -ceq $Instance }; $p = @(Get-NetAdapterAdvancedProperty -Name $a.Name -ErrorAction SilentlyContinue | Where-Object { @('IbssTxPower') -contains [string]$_.RegistryKeyword }); $p = $p[0]; Set-NetAdapterAdvancedProperty -InputObject $p -RegistryValue ([string]$Target) -ErrorAction Stop",
+  "revert": "$a = Get-NetAdapter -Physical -ErrorAction Stop | Where-Object { $_.PnPDeviceID -ceq $Instance }; $p = @(Get-NetAdapterAdvancedProperty -Name $a.Name -ErrorAction SilentlyContinue | Where-Object { @('IbssTxPower') -contains [string]$_.RegistryKeyword }); $p = $p[0]; Reset-NetAdapterAdvancedProperty -InputObject $p -ErrorAction Stop"
+}

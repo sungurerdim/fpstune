@@ -1,0 +1,30 @@
+{
+  "kind": "tweak",
+  "title": {
+    "en": "Restore the driver default for wide-channel tolerance",
+    "tr": "Geniş kanal toleransını sürücü varsayılanına döndür"
+  },
+  "why": {
+    "en": "When this setting is on, the Wi-Fi adapter tells nearby networks that it does not tolerate wide channels on the 2.4 GHz band, which makes the router fall back to narrow ones and lowers the speed of the link.",
+    "tr": "Bu ayar açıkken Wi-Fi bağdaştırıcısı çevredeki ağlara 2.4 GHz bandında geniş kanalları kabul etmediğini bildirir; bu da yönlendiriciyi dar kanallara döndürür ve bağlantının hızını düşürür."
+  },
+  "fixed": {
+    "en": "This Wi-Fi adapter is back to the driver default for wide-channel tolerance.",
+    "tr": "Bu Wi-Fi bağdaştırıcısı geniş kanal toleransında sürücü varsayılanına döndü."
+  },
+  "risk": "low",
+  "sources": [
+    "https://www.intel.com/content/www/us/en/support/articles/000005585/wireless.html"
+  ],
+  "gain": [
+    "network"
+  ],
+  "restart": "none",
+  "guard": true,
+  "instances": "foreach ($a in @(Get-NetAdapter -Physical -ErrorAction Stop)) { $p = @(Get-NetAdapterAdvancedProperty -Name $a.Name -ErrorAction SilentlyContinue | Where-Object { @('FatChannelIntolerant') -contains [string]$_.RegistryKeyword }); $p = $p[0]; if ($null -ne $p -and [string]$p.DefaultRegistryValue -ne '') { [pscustomobject]@{ id = $a.PnPDeviceID; label = $a.Name } } }",
+  "detect": "$a = Get-NetAdapter -Physical -ErrorAction Stop | Where-Object { $_.PnPDeviceID -ceq $Instance }; $p = @(Get-NetAdapterAdvancedProperty -Name $a.Name -ErrorAction SilentlyContinue | Where-Object { @('FatChannelIntolerant') -contains [string]$_.RegistryKeyword }); $p = $p[0]; [string]@($p.RegistryValue)[0]",
+  "target": {
+    "command": "$a = Get-NetAdapter -Physical -ErrorAction Stop | Where-Object { $_.PnPDeviceID -ceq $Instance }; $p = @(Get-NetAdapterAdvancedProperty -Name $a.Name -ErrorAction SilentlyContinue | Where-Object { @('FatChannelIntolerant') -contains [string]$_.RegistryKeyword }); $p = $p[0]; [string]$p.DefaultRegistryValue"
+  },
+  "apply": "$a = Get-NetAdapter -Physical -ErrorAction Stop | Where-Object { $_.PnPDeviceID -ceq $Instance }; $p = @(Get-NetAdapterAdvancedProperty -Name $a.Name -ErrorAction SilentlyContinue | Where-Object { @('FatChannelIntolerant') -contains [string]$_.RegistryKeyword }); $p = $p[0]; Reset-NetAdapterAdvancedProperty -InputObject $p -ErrorAction Stop"
+}

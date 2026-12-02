@@ -15,6 +15,7 @@
   "gain": [
     "disk"
   ],
+  "group": "system",
   "detect": "[long](Get-ChildItem -LiteralPath $env:TEMP -File -Recurse -ErrorAction SilentlyContinue | Where-Object { $_.LastWriteTime -lt (Get-Date).AddHours(-24) } | Measure-Object -Property Length -Sum).Sum",
   "apply": "Get-ChildItem -LiteralPath $env:TEMP -File -Recurse -ErrorAction SilentlyContinue | Where-Object { $_.LastWriteTime -lt (Get-Date).AddHours(-24) } | Remove-Item -Force -ErrorAction SilentlyContinue"
 }

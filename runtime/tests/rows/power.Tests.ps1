@@ -128,6 +128,8 @@ Describe 'power:<Name> (plan guard)' -ForEach @(
     @{ Name = 'cpu_min_state'; Sub = 'cpu'; Setting = '893dee8e-2bef-41e0-89c6-b55d0929964c'; Wrong = 100; Default = 5; Auto = $null }
     @{ Name = 'cpu_max_state'; Sub = 'cpu'; Setting = 'bc5038f7-23e0-4960-96da-33abaf5935ec'; Wrong = 99; Default = 100; Auto = $null }
     @{ Name = 'cpu_idle_states'; Sub = 'cpu'; Setting = '5d76a2ca-e8c0-402f-a133-2158492d58ad'; Wrong = 1; Default = 0; Auto = $null }
+    @{ Name = 'cpu_increase_time'; Sub = 'cpu'; Setting = '984cf492-3bed-4488-a8f9-4286c97bf5aa'; Wrong = 5; Default = 1; Auto = 0 }
+    @{ Name = 'cpu_max_frequency'; Sub = 'cpu'; Setting = '75b0ae3f-bce0-45a7-8c89-c9611c25e100'; Wrong = 3000; Default = 0; Auto = $null }
 ) {
     BeforeAll { $subGuid = if ($Sub -ceq 'disk') { $script:disk } else { $script:sub } }
 
@@ -172,6 +174,12 @@ Describe 'power:<Name> (plan tweak)' -ForEach @(
     @{ Name = 'cpu_increase_threshold'; Sub = 'cpu'; Setting = '06cadf0e-64ed-448a-8927-ce7bf90eb35d'; Kind = 'min'; N = 15; Default = 60; Kept = 10; Auto = 0 }
     @{ Name = 'cpu_increase_policy'; Sub = 'cpu'; Setting = '465e1f50-b610-473a-ab58-00d1077dc418'; Kind = 'value'; N = 2; Default = 0; Kept = 2; Auto = 0 }
     @{ Name = 'cpu_epp'; Sub = 'cpu'; Setting = '36687f9e-e3a5-4dbf-b1dc-15eb381c6863'; Kind = 'min'; N = 25; Default = 33; Kept = 0; Auto = 1 }
+    @{ Name = 'cpu_perf_check_interval'; Sub = 'cpu'; Setting = '4d2b0152-7d5c-498b-88e2-34345392a2c5'; Kind = 'min'; N = 15; Default = 30; Kept = 10; Auto = $null }
+    @{ Name = 'cpu_decrease_time'; Sub = 'cpu'; Setting = 'd8edeb9b-95cf-4f95-a73c-b061973693c8'; Kind = 'max'; N = 3; Default = 1; Kept = 8; Auto = 0 }
+    @{ Name = 'cpu_latency_hint_unpark'; Sub = 'cpu'; Setting = '616cdaa5-695e-4545-97ad-97dc2d1bdd88'; Kind = 'value'; N = 100; Default = 50; Kept = 100; Auto = $null }
+    @{ Name = 'cpu_latency_hint_perf'; Sub = 'cpu'; Setting = '619b7505-003b-4e82-b7a6-4dd29c300971'; Kind = 'value'; N = 100; Default = 99; Kept = 100; Auto = $null }
+    @{ Name = 'cpu_parking_increase_policy'; Sub = 'cpu'; Setting = 'c7be0679-2817-4d69-9d02-519a537ed0c6'; Kind = 'value'; N = 2; Default = 0; Kept = 2; Auto = $null }
+    @{ Name = 'cpu_parking_increase_time'; Sub = 'cpu'; Setting = '2ddd5a84-5a71-437e-912a-db0b8c788732'; Kind = 'min'; N = 1; Default = 3; Kept = 0; Auto = $null }
 ) {
     BeforeAll { $subGuid = if ($Sub -ceq 'disk') { $script:disk } else { $script:sub } }
 

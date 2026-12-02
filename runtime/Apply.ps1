@@ -281,8 +281,21 @@ function Read-FpsRowAgain {
 }
 
 function Get-FpsFreeBytes {
-    # Free bytes on the system volume, or $null when they cannot be read.
-    try { [long](New-Object IO.DriveInfo ([string]$env:SystemDrive)).TotalFreeSpace } catch { $null }
+    # Free bytes on a drive (the system drive when none is named), or $null
+    # when they cannot be read.
+    param([string]$Drive)
+    if (-not $Drive) { $Drive = [string]$env:SystemDrive }
+    try { [long](New-Object IO.DriveInfo $Drive).TotalFreeSpace } catch { $null }
+}
+
+function Get-FpsCleanupDrive {
+    # The drive a cleanup state frees space on: what the row's volume command
+    # returns, else the system drive. $null when the row names a volume that
+    # cannot be told, so no size of another drive is ever reported for it.
+    param($State)
+    $data = $State.Entry.Data
+    if (-not $data.PSObject.Properties['volume']) { return [string]$env:SystemDrive }
+    try { Get-FpsScalar -Command $data.volume -Instance $State.Instance -Target $null } catch { $null }
 }
 
 function Invoke-FpsCleanupRow {
@@ -293,13 +306,15 @@ function Invoke-FpsCleanupRow {
       A row whose detect measured bytes: freed = that reading minus the
       reading after apply; nothing freed is the failure cleanup-none. A row
       that cannot measure first (detect -1, a tool does the work): freed =
-      the free-space difference of the system volume; when that is not a gain
-      the line carries no size at all.
+      the free-space difference of the row's own volume (its volume command,
+      else the system drive); when that is not a gain, or the volume cannot
+      be told, the line carries no size at all.
     #>
     param($State, $Journal, [string]$Language)
     $inv = [Globalization.CultureInfo]::InvariantCulture
     $before = [long]::Parse([string]$State.Current, $inv)
-    $freeBefore = Get-FpsFreeBytes
+    $drive = Get-FpsCleanupDrive -State $State
+    $freeBefore = if ($null -ne $drive -and $before -lt 0) { Get-FpsFreeBytes -Drive $drive } else { $null }
 
     $clock = [Diagnostics.Stopwatch]::StartNew()
     $failure = Invoke-FpsRowCommand -State $State -Name apply -ErrorReason 'apply-error'
@@ -326,7 +341,7 @@ function Invoke-FpsCleanupRow {
         }
     }
     else {
-        $freeAfter = Get-FpsFreeBytes
+        $freeAfter = if ($null -ne $freeBefore) { Get-FpsFreeBytes -Drive $drive } else { $null }
         if ($null -ne $freeBefore -and $null -ne $freeAfter) { $freed = [long]$freeAfter - [long]$freeBefore }
     }
     Add-FpsJournalEntry -Journal $Journal -Id $State.RowId -Phase verify -Outcome ok

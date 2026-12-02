@@ -35,6 +35,7 @@
 #   -Env       @{ TEMP = $folder }   environment variables for the run
 #   -Folders   real folders (use Pester's $TestDrive) the row may read and delete in
 #   -FreeBytes free space of the system volume; a tool block may raise $FpsPc.FreeBytes
+#   -DriveFreeBytes @{ 'D:' = <bytes> }   free space of another drive, for a cleanup row that names its volume
 #   -GameFiles @{ '<file>' = @{ '<key>' = '<value>' } }   a game's config file as a table. <file> is
 #              the text the row's locator returns; give the locator in -Commands
 #              ('Get-FpsMw4File' = { 'mw4-global' }). Get-FpsGameValue and Set-FpsGameValue are
@@ -75,7 +76,7 @@ $script:FpsRowHives = @(@('HKEY_LOCAL_MACHINE', 'HKLM:'), @('HKEY_CURRENT_USER',
 $script:FpsRowSwitches = @('Force', 'Recurse', 'File', 'Directory', 'Physical', 'PassThru', 'Wait', 'NoNewWindow', 'IncludeHidden', 'Confirm')
 $script:FpsRowPure = @('Where-Object', 'ForEach-Object', 'Sort-Object', 'Select-Object', 'Measure-Object', 'Group-Object', 'Out-Null', 'New-Object', 'Join-Path', 'Split-Path', 'Get-Date')
 $script:FpsRowShadows = @('Get-ItemProperty', 'Get-ItemPropertyValue', 'Set-ItemProperty', 'New-ItemProperty', 'Remove-ItemProperty', 'Test-Path', 'New-Item', 'Remove-Item', 'Get-ChildItem', 'Get-Command', 'Start-Process', 'Get-FpsGameValue', 'Set-FpsGameValue')
-$script:FpsRowFields = @('applicable', 'instances', 'detect', 'apply', 'revert')
+$script:FpsRowFields = @('applicable', 'instances', 'detect', 'volume', 'apply', 'revert')
 
 # The table form of a registry path (HKLM:\a\b), or $null when it is not one.
 function ConvertTo-FpsTestKey([string]$Path) {
@@ -120,9 +121,9 @@ function Get-FpsTestValue($Pc, [string]$Key, [string]$Name) {
 
 function New-FpsTestPc {
     param([hashtable]$Registry = @{}, [hashtable]$Commands = @{}, [hashtable]$Tools = @{}, [hashtable]$Env = @{}, [string[]]$Folders = @(), [long]$FreeBytes = 0, [hashtable]$State = @{},
-        [hashtable]$GameFiles = @{}, [string[]]$RunningGames = @(), [hashtable]$Com = @{})
+        [hashtable]$GameFiles = @{}, [string[]]$RunningGames = @(), [hashtable]$Com = @{}, [hashtable]$DriveFreeBytes = @{})
     $pc = [pscustomobject]@{
-        GameFiles = $GameFiles; RunningGames = $RunningGames; Com = $Com
+        GameFiles = $GameFiles; RunningGames = $RunningGames; Com = $Com; DriveFreeBytes = $DriveFreeBytes
         Registry = New-Object 'Collections.Generic.Dictionary[string,object]' ([StringComparer]::OrdinalIgnoreCase)
         Commands = $Commands; Tools = $Tools; Env = $Env; Folders = $Folders; FreeBytes = $FreeBytes; State = $State
         Log      = New-Object 'Collections.Generic.List[string]'
@@ -325,7 +326,7 @@ $script:FpsRowFakes = {
         if (-not $file.StartsWith('FpsFakeTool-', [StringComparison]::Ordinal)) { throw "Start-Process '$file': not a System32 tool path." }
         Invoke-FpsTestTool $file.Substring(12) @($call.Named['ArgumentList'])
     }
-    function Get-FpsFreeBytes { $FpsPc.FreeBytes }
+    function Get-FpsFreeBytes { param([string]$Drive) if ($Drive -and $FpsPc.DriveFreeBytes.ContainsKey($Drive)) { $FpsPc.DriveFreeBytes[$Drive] } else { $FpsPc.FreeBytes } }
     function Get-FpsGameValue {
         param([string]$Path, [string]$Format, [string[]]$Key, [switch]$ScopeOptional)
         if (-not $Path -or -not $FpsPc.GameFiles.ContainsKey($Path)) { throw 'file-missing: the config file is not there.' }

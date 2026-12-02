@@ -64,6 +64,10 @@
       "description": "Cleanup rows only: destructive (what it deletes cannot be rebuilt) or evidence-erasing (it deletes what a crash or fault leaves behind). Such a row never runs without its own confirmation, so it is never in the default set.",
       "enum": ["destructive", "evidence-erasing"]
     },
+    "volume": {
+      "description": "Cleanup rows only: a read command that returns the drive (for example D:) on which the row frees space, when that is not the system drive. It gets $Instance. A row whose detect answers -1 is then measured by the free space of that drive.",
+      "$ref": "#/$defs/command"
+    },
     "perUser": {
       "description": "true when the row reads or writes the signed-in user's own state (HKCU, the user profile). When another account approved the elevation, that state belongs to the approving account, so the row is not applicable (C9).",
       "type": "boolean"
@@ -130,7 +134,7 @@
       "if": { "properties": { "kind": { "const": "tweak" } }, "required": ["kind"] },
       "then": {
         "required": ["fixed", "detect", "target", "apply"],
-        "not": { "anyOf": [{ "required": ["steps"] }, { "required": ["default"] }, { "required": ["group"] }, { "required": ["caution"] }] }
+        "not": { "anyOf": [{ "required": ["steps"] }, { "required": ["default"] }, { "required": ["group"] }, { "required": ["caution"] }, { "required": ["volume"] }] }
       }
     },
     {
@@ -172,7 +176,8 @@
             { "required": ["guard"] },
             { "required": ["default"] },
             { "required": ["group"] },
-            { "required": ["caution"] }
+            { "required": ["caution"] },
+            { "required": ["volume"] }
           ]
         }
       }

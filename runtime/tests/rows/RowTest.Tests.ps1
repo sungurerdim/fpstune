@@ -96,6 +96,13 @@ Describe 'Row test helper: Test-FpsRow' {
         $r.Message | Should -BeLike '*3*GB*'
     }
 
+    It 'measures a row that names its volume on that volume (-DriveFreeBytes)' {
+        $pc = New-FpsTestPc -FreeBytes 1000 -DriveFreeBytes @{ 'D:' = 2000 } -Tools @{ 'vssadmin.exe' = { $FpsPc.DriveFreeBytes['D:'] += 2147483648 } }
+        $r = Test-FpsRow 'cleanup:volume_tool' $pc -Root $script:fixtures
+        $r.Applied | Should -Be 'fixed'
+        $r.Message | Should -BeLike '*2.0 GB*'
+    }
+
     It 'fails a row whose tool exits with an error, and skips one whose tool is absent' {
         $pc = New-FpsTestPc -Tools @{ 'dism.exe' = { $global:LASTEXITCODE = 5 } }
         $r = Test-FpsRow 'cleanup:component_store' $pc -Root $script:fixtures

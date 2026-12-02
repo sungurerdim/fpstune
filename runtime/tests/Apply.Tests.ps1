@@ -658,6 +658,26 @@ Describe 'Apply and revert of in-memory rows' {
             (Get-MemResult $r t).Message | Should -BeExactly 'Row t: 2.0 GB freed.'
         }
 
+        It 'measures the gain on the row''s own volume when the row names one' {
+            $script:freeOn = @{ 'C:' = 1000; 'D:' = 5000 }
+            $env:SystemDrive = 'C:'
+            Mock Get-FpsFreeBytes { $script:freeOn[$Drive] }
+            $row = New-CleanRow t @{ detect = '-1'; volume = '''D:'''; apply = '$script:freeOn[''D:''] += 3GB' }
+            $r = Invoke-FpsApply -Rows (Get-MemStates @($row))
+            (Get-MemResult $r t).Message | Should -BeExactly 'Row t: 3.0 GB freed.'
+            Should -Invoke Get-FpsFreeBytes -Times 2 -Exactly -ParameterFilter { $Drive -ceq 'D:' }
+            Should -Invoke Get-FpsFreeBytes -Times 0 -Exactly -ParameterFilter { $Drive -cne 'D:' }
+        }
+
+        It 'prints no size, and still runs, when the row''s volume cannot be told' {
+            Mock Get-FpsFreeBytes { 1000 }
+            $row = New-CleanRow t @{ detect = '-1'; volume = 'throw ''no volume'''; apply = '$unused = 1' }
+            $r = Invoke-FpsApply -Rows (Get-MemStates @($row))
+            (Get-MemResult $r t).Status | Should -BeExactly 'fixed'
+            (Get-MemResult $r t).Message | Should -BeExactly 'Row t: done.'
+            Should -Invoke Get-FpsFreeBytes -Times 0 -Exactly
+        }
+
         It 'prints no size when none was measured' {
             Mock Get-FpsFreeBytes { $null }
             $r = Invoke-FpsApply -Rows (Get-MemStates @(New-CleanRow t @{ detect = '-1'; apply = '$unused = 1' }))

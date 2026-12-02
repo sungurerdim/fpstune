@@ -68,6 +68,7 @@ BeforeDiscovery {
         'siblings-one-vendor'        = 'siblings answers both other vendors'
         'siblings-gap-without-reason' = 'a gap carries its reason'
         'vendor-unknown'             = 'vendor is nvidia, amd or intel'
+        'tweak-with-volume'          = 'volume belongs to a cleanup'
         'okexit-zero'                = 'okExit never lists 0'
         'okexit-text'                = 'okExit holds whole numbers'
         'manual-with-okexit'         = 'okExit belongs to a row with commands'

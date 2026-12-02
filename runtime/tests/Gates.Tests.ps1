@@ -706,6 +706,7 @@ Describe 'RD1 a read field writes nothing' {
         @{ Field = 'detect'; Command = '[IO.File]::WriteAllText((Join-Path $env:TEMP ''fpstune-note.txt''), ''1''); ''1''' }
         @{ Field = 'detect'; Command = '''1'' > (Join-Path $env:TEMP ''fpstune-note.txt''); ''1''' }
         @{ Field = 'applicable'; Command = 'New-Item -Path ''HKCU:\Software\FpsTuneFixture'' -Force | Out-Null; $true' }
+        @{ Field = 'volume'; Command = 'New-Item -Path ''HKCU:\Software\FpsTuneFixture'' -Force | Out-Null; ''D:''' }
         @{ Field = 'instances'; Command = 'Remove-Item -Path ''HKCU:\Software\FpsTuneFixture'' -Recurse; [pscustomobject]@{ id = ''a''; label = ''a'' }' }
         @{ Field = 'target.command'; Command = 'Set-ItemProperty -Path ''HKCU:\Software\FpsTuneFixture'' -Name Value -Value 1; ''1''' }
         @{ Field = 'target.command'; Command = 'Clear-ItemProperty -Path ''HKCU:\Software\FpsTuneFixture'' -Name Value; ''1''' }

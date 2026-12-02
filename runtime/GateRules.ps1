@@ -3,7 +3,7 @@
 # it defines functions and constants only and never exits. Invoke-GateRules
 # returns the findings of one root.
 #
-# Rules. The read fields are applicable, instances, detect and target.command.
+# Rules. The read fields are applicable, instances, detect, volume and target.command.
 #   LN1 native exe output never feeds a read field
 #   LN2 a human-text property is never compared, parsed or selected by name
 #   LN3 every command parses
@@ -187,7 +187,7 @@ function Get-JsonStrings($Node, [bool]$SkipTr) {
 }
 
 function Get-CommandFields($Data) {
-    foreach ($name in 'applicable', 'instances', 'detect', 'apply', 'revert') {
+    foreach ($name in 'applicable', 'instances', 'detect', 'volume', 'apply', 'revert') {
         $property = $Data.PSObject.Properties[$name]
         if ($property -and $property.Value -is [string]) { [pscustomobject]@{ Field = $name; Text = $property.Value } }
     }
@@ -1021,7 +1021,7 @@ function Invoke-GateRules {
                         foreach ($reason in @(Get-InstanceIdFindings $ast ($row.Category -ceq 'adapters'))) { Add-Finding 'IN1' $file "instances $reason" }
                     }
 
-                    if ($field -in 'applicable', 'instances', 'detect', 'target.command') {
+                    if ($field -in 'applicable', 'instances', 'detect', 'volume', 'target.command') {
                         foreach ($command in (Find-Ast $ast ([Management.Automation.Language.CommandAst]))) {
                             $name = $command.GetCommandName()
                             if ($name -and (Test-Native $name) -and (Test-OutputUsed $command)) {

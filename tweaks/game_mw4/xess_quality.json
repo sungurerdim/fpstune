@@ -1,0 +1,44 @@
+{
+  "kind": "tweak",
+  "title": {
+    "en": "Set XeSS to Balanced in Modern Warfare 4",
+    "tr": "Modern Warfare 4'te XeSS ayarını Dengeli yap"
+  },
+  "why": {
+    "en": "XeSS draws the game at a lower resolution and enlarges it to buy frames. Its top tier buys the fewest; Balanced gives frames back and a distant player is still easy to make out.",
+    "tr": "XeSS, kare kazanmak için oyunu daha düşük çözünürlükte çizip büyütür. En üst kademesi en az kareyi kazandırır; Dengeli kademe kareleri geri verir ve uzaktaki bir oyuncu yine kolayca seçilir."
+  },
+  "fixed": {
+    "en": "XeSS draws at its Balanced tier.",
+    "tr": "XeSS Dengeli kademesinde çiziyor."
+  },
+  "risk": "advanced",
+  "riskNote": {
+    "en": "Fine detail looks softer, most of all in motion and far away. If you used a lower tier than Balanced, this one costs frames.",
+    "tr": "İnce ayrıntılar, en çok hareket halinde ve uzakta, daha yumuşak görünür. Dengeli kademeden daha düşük bir kademe kullanıyorsan bu kademe kare kaybettirir."
+  },
+  "sources": [
+    {
+      "gameFile": "players/s.*.cod26.txt",
+      "quote": "XeSSQuality@0"
+    },
+    "https://github.com/intel/xess"
+  ],
+  "gain": [
+    "fps"
+  ],
+  "vendor": "intel",
+  "siblings": {
+    "nvidia": "game_mw4:dlss_perf_mode",
+    "amd": "game_mw4:amd_fsr_quality"
+  },
+  "perUser": true,
+  "restart": "none",
+  "applicable": "(Test-FpsRenderingVendor -Vendor 'intel') -and (@(foreach ($f in @(Get-FpsMw4File -Kind global)) { foreach ($k in @('XeSSQuality@0')) { try { Get-FpsGameValue -Path $f -Format line -Key $k } catch { } } }).Count -gt 0)",
+  "detect": "$v = @(@(foreach ($f in @(Get-FpsMw4File -Kind global)) { foreach ($k in @('XeSSQuality@0')) { try { Get-FpsGameValue -Path $f -Format line -Key $k } catch { } } }) | Select-Object -Unique); if ($v.Count -eq 0) { throw 'The key was not read.' }; if ($v.Count -eq 1) { [string]$v[0] } else { 'mixed' }",
+  "target": {
+    "value": "Balanced"
+  },
+  "apply": "foreach ($f in @(Get-FpsMw4File -Kind global)) { foreach ($k in @('XeSSQuality@0')) { $has = $true; try { [void](Get-FpsGameValue -Path $f -Format line -Key $k) } catch { $has = $false }; if ($has) { [void](Set-FpsGameValue -Path $f -Format line -Key $k -Value ([string]$Target) -Game mw4) } } }",
+  "revert": "foreach ($f in @(Get-FpsMw4File -Kind global)) { foreach ($k in @('XeSSQuality@0')) { $has = $true; try { [void](Get-FpsGameValue -Path $f -Format line -Key $k) } catch { $has = $false }; if ($has) { [void](Set-FpsGameValue -Path $f -Format line -Key $k -Value 'Ultra Quality' -Game mw4) } } }"
+}

@@ -58,7 +58,15 @@ BeforeAll {
         'WaterCausticsMode@0;140;7764 = Off // one of Off, Low Quality, High Quality',
         'WaterWaveWetness@0;141;7764 = false',
         'WeaponCycleDelay@0;142;7764 = 0 // 0 to 5000',
-        'WeaponMotionBlur@0;143;7764 = true'
+        'WeaponMotionBlur@0;143;7764 = true',
+        'NvidiaReflex@0;144;7764 = Disabled // one of Disabled, Enabled, Enabled + boost',
+        'AmdAntilag2@0;145;7764 = false',
+        'IntelXeLL@0;146;7764 = false',
+        'DLSSPerfModeMP@0;147;7764 = Maximum Quality // one of Ultra Performance, Maximum Performance, Balanced, Maximum Quality',
+        'AMDSuperResolution2Quality@0;148;7764 = Maximum Quality // one of Ultra Performance, Maximum Performance, Balanced, Maximum Quality, Native Resolution',
+        'XeSSQuality@0;149;7764 = Ultra Quality // one of Ultra Performance, Maximum Performance, Balanced, Maximum Quality, Ultra Quality, Ultra Quality Plus, Native Resolution',
+        'AMDSuperResolutionQuality@0;150;7764 = Maximum Quality // one of Maximum Performance, Balanced, Maximum Quality, Ultra Quality',
+        'VSync@0;151;7764 = disabled // one of disabled, 100%, 50%, 33%, 25%'
     )
     $script:mw4Profile = @(
         'ADSTimingSensitivity@1;102;35888 = interpolated // one of immediately, interpolated, delayed',
@@ -96,8 +104,10 @@ BeforeAll {
 
     # A PC with the game's files. -Set changes values in every file, -SetProfile
     # in the profile files only, -Drop removes lines, -NoGame leaves no file.
+    # -Gpu is the vendor games render on; -VrrPanel the vendor whose adapter
+    # drives a variable refresh rate panel ('' when no panel is one).
     function New-Mw4Pc {
-        param([hashtable]$Set = @{}, [hashtable]$SetProfile = @{}, [string[]]$Drop = @(), [int]$Accounts = 1, [switch]$NoGame, [switch]$NoBattery)
+        param([hashtable]$Set = @{}, [hashtable]$SetProfile = @{}, [string[]]$Drop = @(), [int]$Accounts = 1, [switch]$NoGame, [switch]$NoBattery, [string]$Gpu = '', [string]$VrrPanel = '')
         $script:mw4Home = Join-Path $TestDrive ([Guid]::NewGuid().ToString('N'))
         $script:mw4Processes = @()
         [void](New-Item -ItemType Directory -Path $script:mw4Home -Force)
@@ -108,7 +118,11 @@ BeforeAll {
             Write-Mw4File (Get-Mw4Path 'g') $script:mw4Global $Set $Drop
             for ($account = 1; $account -le $Accounts; $account++) { Write-Mw4File (Get-Mw4Path 'p' $account) $script:mw4Profile $own $Drop }
         }
-        New-FpsTestPc -Folders @($script:mw4Home) -State @{ Battery = (-not $NoBattery) } -Commands @{
+        $pacing = Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) 'FramePacing.ps1'
+        New-FpsTestPc -Folders @($script:mw4Home) -State @{ Battery = (-not $NoBattery); Gpu = $Gpu; VrrPanel = $VrrPanel; Pacing = $pacing } -Commands @{
+            'Test-FpsRenderingVendor' = { param($Vendor) $Vendor -ceq $FpsPc.State.Gpu }
+            'Test-FpsVrrPanel'        = { param($Vendor) $Vendor -ceq $FpsPc.State.VrrPanel }
+            'Get-FpsFramePacing'      = { param($Vendor, $Panels) . $FpsPc.State.Pacing; Get-FpsFramePacing -Vendor $Vendor -Panels $Panels }
             'Get-FpsMw4File'   = { Invoke-Mw4File @args }
             'Get-FpsGameValue' = { Invoke-Mw4Get @args }
             'Set-FpsGameValue' = { Invoke-Mw4Set @args }
@@ -304,5 +318,103 @@ Describe 'game_mw4: what every row shares' {
         $r.Writes.Count | Should -Be 1
         $r.After | Should -Be 'already-right'
         Get-Mw4Line 'g' 'VolumetricQuality@1' | Should -BeNullOrEmpty
+    }
+}
+
+Describe 'game_mw4: vendor rows' {
+    BeforeDiscovery {
+        $script:mw4VendorCases = @(
+            @{ Row = 'nvidia_reflex'; Gpu = 'nvidia'; Key = 'NvidiaReflex@0'; Start = 'Disabled'; Target = 'Enabled'; Stock = 'Disabled' },
+            @{ Row = 'amd_antilag'; Gpu = 'amd'; Key = 'AmdAntilag2@0'; Start = 'false'; Target = 'true'; Stock = 'false' },
+            @{ Row = 'intel_xell'; Gpu = 'intel'; Key = 'IntelXeLL@0'; Start = 'false'; Target = 'true'; Stock = 'false' },
+            @{ Row = 'dlss_perf_mode'; Gpu = 'nvidia'; Key = 'DLSSPerfModeMP@0'; Start = 'Ultra Performance'; Target = 'Balanced'; Stock = 'Maximum Quality' },
+            @{ Row = 'amd_fsr_quality'; Gpu = 'amd'; Key = 'AMDSuperResolution2Quality@0'; Start = 'Native Resolution'; Target = 'Balanced'; Stock = 'Maximum Quality' },
+            @{ Row = 'xess_quality'; Gpu = 'intel'; Key = 'XeSSQuality@0'; Start = 'Ultra Quality'; Target = 'Balanced'; Stock = 'Ultra Quality' },
+            @{ Row = 'amd_fsr1_quality'; Gpu = 'amd'; Key = 'AMDSuperResolutionQuality@0'; Start = 'Ultra Quality'; Target = 'Balanced'; Stock = 'Maximum Quality' }
+        )
+        $script:mw4Foreign = foreach ($case in $script:mw4VendorCases) {
+            foreach ($gpu in 'nvidia', 'amd', 'intel', '') { if ($gpu -cne $case.Gpu) { @{ Row = $case.Row; Key = $case.Key; Start = $case.Start; Other = $gpu } } }
+        }
+    }
+
+    It '<Row>: on a PC that renders on <Gpu>, writes <Target> and takes it back to <Stock>' -ForEach $script:mw4VendorCases {
+        $pc = New-Mw4Pc -Set @{ $Key = $Start } -Gpu $Gpu
+        $r = Test-FpsRow "game_mw4:$Row" $pc
+        $r.Before | Should -Be 'will-fix' -Because $r.Error
+        $r.Writes.Count | Should -Be 1
+        $r.Writes[0] | Should -BeLike "call Set-FpsGameValue -Path * -Format line -Key $Key -Value $Target -Game mw4"
+        $r.Applied | Should -Be 'fixed' -Because $r.Message
+        $r.After | Should -Be 'already-right'
+        $r.Reverted | Should -Be 'reverted'
+        $r.RevertWrites[0] | Should -BeLike "call Set-FpsGameValue * -Key $Key -Value $Stock -Game mw4"
+        Get-Mw4Values 'g' @($Key) | Should -Be @($Stock)
+        $r.Final | Should -Be 'will-fix'
+    }
+
+    It '<Row>: leaves a file that holds <Target> alone' -ForEach $script:mw4VendorCases {
+        $r = Test-FpsRow "game_mw4:$Row" (New-Mw4Pc -Set @{ $Key = $Target } -Gpu $Gpu)
+        $r.Before | Should -Be 'already-right'
+        $r.Writes.Count | Should -Be 0
+    }
+
+    It '<Row>: is not applicable when games render on "<Other>"' -ForEach $script:mw4Foreign {
+        $pc = New-Mw4Pc -Set @{ $Key = $Start } -Gpu $Other
+        (Test-FpsRow "game_mw4:$Row" $pc).Before | Should -Be 'not-applicable'
+        $pc.Log.Count | Should -Be 0
+    }
+
+    It '<Row>: is not applicable without its key or without the game' -ForEach $script:mw4VendorCases {
+        $pc = New-Mw4Pc -Drop @($Key) -Gpu $Gpu
+        (Test-FpsRow "game_mw4:$Row" $pc).Before | Should -Be 'not-applicable'
+        $pc.Log.Count | Should -Be 0
+        (Test-FpsRow "game_mw4:$Row" (New-Mw4Pc -NoGame -Gpu $Gpu)).Before | Should -Be 'not-applicable'
+    }
+
+    It 'nvidia_reflex: leaves the boost mode alone' {
+        $pc = New-Mw4Pc -Set @{ 'NvidiaReflex@0' = 'Enabled + boost' } -Gpu 'nvidia'
+        $r = Test-FpsRow 'game_mw4:nvidia_reflex' $pc
+        $r.Before | Should -Be 'already-right'
+        $r.Writes.Count | Should -Be 0
+        $r.Current | Should -Be 'Enabled'
+    }
+}
+
+Describe 'game_mw4: vsync' {
+    It 'is a guard that turns the V-Sync of the game off on a <Gpu> PC with a VRR panel' -ForEach @(
+        @{ Gpu = 'nvidia' }
+        @{ Gpu = 'amd' }
+        @{ Gpu = 'intel' }
+    ) {
+        $pc = New-Mw4Pc -Set @{ 'VSync@0' = '100%' } -Gpu $Gpu -VrrPanel $Gpu
+        $r = Test-FpsRow 'game_mw4:vsync' $pc
+        $r.Before | Should -Be 'will-fix' -Because $r.Error
+        $r.Writes.Count | Should -Be 1
+        $r.Writes[0] | Should -BeLike 'call Set-FpsGameValue -Path * -Format line -Key VSync@0 -Value disabled -Game mw4'
+        $r.After | Should -Be 'already-right'
+        $r.Reverted | Should -Be 'skipped'
+        Get-Mw4Values 'g' @('VSync@0') | Should -Be @('disabled')
+    }
+
+    It 'leaves a file that holds disabled alone' {
+        $r = Test-FpsRow 'game_mw4:vsync' (New-Mw4Pc -Gpu 'amd' -VrrPanel 'amd')
+        $r.Before | Should -Be 'already-right'
+        $r.Writes.Count | Should -Be 0
+    }
+
+    It 'is not applicable when <Case>' -ForEach @(
+        @{ Case = 'no panel has a variable refresh rate'; Gpu = 'nvidia'; VrrPanel = ''; Drop = @() }
+        @{ Case = 'the VRR panel hangs on another adapter than the one games render on'; Gpu = 'nvidia'; VrrPanel = 'intel'; Drop = @() }
+        @{ Case = 'no vendor driver renders'; Gpu = ''; VrrPanel = ''; Drop = @() }
+        @{ Case = 'the file lacks the key'; Gpu = 'nvidia'; VrrPanel = 'nvidia'; Drop = @('VSync@0') }
+    ) {
+        $pc = New-Mw4Pc -Set @{ 'VSync@0' = '100%' } -Drop $Drop -Gpu $Gpu -VrrPanel $VrrPanel
+        (Test-FpsRow 'game_mw4:vsync' $pc).Before | Should -Be 'not-applicable'
+        $pc.Log.Count | Should -Be 0
+        if ($Drop.Count -eq 0) { Get-Mw4Values 'g' @('VSync@0') | Should -Be @('100%') }
+    }
+
+    It 'takes the layer from the frame pacing table: the driver holds V-Sync for every vendor' {
+        . (Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) 'FramePacing.ps1')
+        foreach ($vendor in 'nvidia', 'amd', 'intel') { (Get-FpsFramePacing -Vendor $vendor -Panels @()).VSync | Should -BeExactly 'driver' }
     }
 }

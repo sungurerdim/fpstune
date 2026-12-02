@@ -1,0 +1,40 @@
+{
+  "kind": "tweak",
+  "title": {
+    "en": "Turn on Intel XeLL in Modern Warfare 4",
+    "tr": "Modern Warfare 4'te Intel XeLL'i aç"
+  },
+  "why": {
+    "en": "Without Intel XeLL, frames wait in a queue before the graphics card draws them, and each waiting frame delays what you do. Intel XeLL times the game so that the queue stays empty.",
+    "tr": "Intel XeLL olmadan kareler, ekran kartı onları çizmeden önce bir kuyrukta bekler ve bekleyen her kare yaptığın şeyi geciktirir. Intel XeLL, oyunu bu kuyruk boş kalacak şekilde zamanlar."
+  },
+  "fixed": {
+    "en": "Intel XeLL is on.",
+    "tr": "Intel XeLL açık."
+  },
+  "risk": "low",
+  "sources": [
+    {
+      "gameFile": "players/s.*.cod26.txt",
+      "quote": "IntelXeLL@0"
+    },
+    "https://github.com/intel/xess"
+  ],
+  "gain": [
+    "latency"
+  ],
+  "vendor": "intel",
+  "siblings": {
+    "nvidia": "game_mw4:nvidia_reflex",
+    "amd": "game_mw4:amd_antilag"
+  },
+  "perUser": true,
+  "restart": "none",
+  "applicable": "(Test-FpsRenderingVendor -Vendor 'intel') -and (@(foreach ($f in @(Get-FpsMw4File -Kind global)) { foreach ($k in @('IntelXeLL@0')) { try { Get-FpsGameValue -Path $f -Format line -Key $k } catch { } } }).Count -gt 0)",
+  "detect": "$v = @(@(foreach ($f in @(Get-FpsMw4File -Kind global)) { foreach ($k in @('IntelXeLL@0')) { try { Get-FpsGameValue -Path $f -Format line -Key $k } catch { } } }) | Select-Object -Unique); if ($v.Count -eq 0) { throw 'The key was not read.' }; if ($v.Count -eq 1) { [string]$v[0] } else { 'mixed' }",
+  "target": {
+    "value": "true"
+  },
+  "apply": "foreach ($f in @(Get-FpsMw4File -Kind global)) { foreach ($k in @('IntelXeLL@0')) { $has = $true; try { [void](Get-FpsGameValue -Path $f -Format line -Key $k) } catch { $has = $false }; if ($has) { [void](Set-FpsGameValue -Path $f -Format line -Key $k -Value ([string]$Target) -Game mw4) } } }",
+  "revert": "foreach ($f in @(Get-FpsMw4File -Kind global)) { foreach ($k in @('IntelXeLL@0')) { $has = $true; try { [void](Get-FpsGameValue -Path $f -Format line -Key $k) } catch { $has = $false }; if ($has) { [void](Set-FpsGameValue -Path $f -Format line -Key $k -Value 'false' -Game mw4) } } }"
+}

@@ -1,0 +1,36 @@
+{
+  "kind": "tweak",
+  "title": {
+    "en": "Turn off the Toggle Keys shortcut",
+    "tr": "Geçiş Tuşları kısayolunu kapat"
+  },
+  "why": {
+    "en": "Holding Num Lock for five seconds opens a Toggle Keys prompt that takes the keyboard away from the game. With the shortcut off, the key does only what the game uses it for.",
+    "tr": "Num Lock tuşunu beş saniye basılı tutmak, klavyeyi oyundan alan bir Geçiş Tuşları penceresi açar. Kısayol kapalıyken tuş yalnızca oyunun ona verdiği işi yapar."
+  },
+  "fixed": {
+    "en": "The Toggle Keys shortcut is off.",
+    "tr": "Geçiş Tuşları kısayolu kapalı."
+  },
+  "risk": "low",
+  "sources": [
+    "https://learn.microsoft.com/en-us/windows/win32/api/winuser/ns-winuser-togglekeys",
+    "https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-systemparametersinfow",
+    "https://support.microsoft.com/en-us/accessibility/windows/windows-keyboard-shortcuts-for-accessibility"
+  ],
+  "gain": [
+    "experience"
+  ],
+  "restart": "none",
+  "perUser": true,
+  "needs": [
+    "native"
+  ],
+  "applicable": "$m = [Runtime.InteropServices.Marshal]::AllocHGlobal(8); try { [Runtime.InteropServices.Marshal]::WriteInt32($m, 0, 8); [Runtime.InteropServices.Marshal]::WriteInt32($m, 4, 0); $r = Invoke-FpsNative -Library 'user32.dll' -Export 'SystemParametersInfoW' -Return 'int32' -Parameters 'uint32', 'uint32', 'intptr', 'uint32' -Arguments 0x0034, 8, $m, 0; [bool]($r.Available -and [int]$r.Value -ne 0 -and ([Runtime.InteropServices.Marshal]::ReadInt32($m, 4) -band 1) -eq 0) } finally { [Runtime.InteropServices.Marshal]::FreeHGlobal($m) }",
+  "detect": "$m = [Runtime.InteropServices.Marshal]::AllocHGlobal(8); try { [Runtime.InteropServices.Marshal]::WriteInt32($m, 0, 8); [Runtime.InteropServices.Marshal]::WriteInt32($m, 4, 0); $r = Invoke-FpsNative -Library 'user32.dll' -Export 'SystemParametersInfoW' -Return 'int32' -Parameters 'uint32', 'uint32', 'intptr', 'uint32' -Arguments 0x0034, 8, $m, 0; if (-not $r.Available -or [int]$r.Value -eq 0) { throw 'Windows did not answer for Toggle Keys.' }; [int](([Runtime.InteropServices.Marshal]::ReadInt32($m, 4) -band 4) -ne 0) } finally { [Runtime.InteropServices.Marshal]::FreeHGlobal($m) }",
+  "target": {
+    "value": 0
+  },
+  "apply": "$m = [Runtime.InteropServices.Marshal]::AllocHGlobal(8); try { [Runtime.InteropServices.Marshal]::WriteInt32($m, 0, 8); [Runtime.InteropServices.Marshal]::WriteInt32($m, 4, 0); $r = Invoke-FpsNative -Library 'user32.dll' -Export 'SystemParametersInfoW' -Return 'int32' -Parameters 'uint32', 'uint32', 'intptr', 'uint32' -Arguments 0x0034, 8, $m, 0; if (-not $r.Available -or [int]$r.Value -eq 0) { throw 'Windows did not answer for Toggle Keys.' }; [Runtime.InteropServices.Marshal]::WriteInt32($m, 4, ([Runtime.InteropServices.Marshal]::ReadInt32($m, 4) -band (-bnot 4))); $r = Invoke-FpsNative -Library 'user32.dll' -Export 'SystemParametersInfoW' -Return 'int32' -Parameters 'uint32', 'uint32', 'intptr', 'uint32' -Arguments 0x0035, 8, $m, 3; if (-not $r.Available -or [int]$r.Value -eq 0) { throw 'Windows did not answer for Toggle Keys.' } } finally { [Runtime.InteropServices.Marshal]::FreeHGlobal($m) }",
+  "revert": "$m = [Runtime.InteropServices.Marshal]::AllocHGlobal(8); try { [Runtime.InteropServices.Marshal]::WriteInt32($m, 0, 8); [Runtime.InteropServices.Marshal]::WriteInt32($m, 4, 0); $r = Invoke-FpsNative -Library 'user32.dll' -Export 'SystemParametersInfoW' -Return 'int32' -Parameters 'uint32', 'uint32', 'intptr', 'uint32' -Arguments 0x0034, 8, $m, 0; if (-not $r.Available -or [int]$r.Value -eq 0) { throw 'Windows did not answer for Toggle Keys.' }; [Runtime.InteropServices.Marshal]::WriteInt32($m, 4, ([Runtime.InteropServices.Marshal]::ReadInt32($m, 4) -bor 4)); $r = Invoke-FpsNative -Library 'user32.dll' -Export 'SystemParametersInfoW' -Return 'int32' -Parameters 'uint32', 'uint32', 'intptr', 'uint32' -Arguments 0x0035, 8, $m, 3; if (-not $r.Available -or [int]$r.Value -eq 0) { throw 'Windows did not answer for Toggle Keys.' } } finally { [Runtime.InteropServices.Marshal]::FreeHGlobal($m) }"
+}

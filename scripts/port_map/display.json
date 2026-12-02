@@ -1,7 +1,7 @@
 {
   "stream": "display",
   "ids": [
-    {"id": "display:mpo_disable", "state": "pending", "note": "Blocked outside this lane. On Windows 11 24H2 and later the old row wrote two values (Dwm OverlayTestMode and GraphicsDrivers DisableOverlays), which C8 allows only as a named compound and the schema has no such name. Neither value is documented by Microsoft, and the NVIDIA answer the old row cited could not be re-read. If no primary source for 24H2 and 25H2 is found, drop it: turning the overlay off can stop variable refresh rate from engaging."},
+    {"id": "display:mpo_disable", "state": "dropped", "reason": "No Microsoft page for Windows 11 24H2 or 25H2 documents either value the old row wrote (Dwm OverlayTestMode, GraphicsDrivers DisableOverlays); the earlier lane found none and the NVIDIA answer the old row cited could not be re-read. Turning the overlay off can stop variable refresh rate from engaging (Product Goal 3). No guard: without a source there is no documented harmful state to undo."},
     {"id": "display:windowed_flip_model", "state": "ported", "row": "display:windowed_flip_model"}
   ]
 }

@@ -1,0 +1,36 @@
+{
+  "kind": "manual",
+  "title": {
+    "en": "Set your router to a current Wi-Fi security type",
+    "tr": "Yönlendiricini güncel bir Wi-Fi güvenlik türüne ayarla"
+  },
+  "why": {
+    "en": "This Wi-Fi connection is encrypted with WEP or TKIP, old methods that are no longer safe. Newer Wi-Fi standards also do not use their faster speeds with them.",
+    "tr": "Bu Wi-Fi bağlantısı, artık güvenli olmayan eski yöntemler olan WEP ya da TKIP ile şifreleniyor. Yeni Wi-Fi standartları da bu yöntemlerle daha yüksek hızlarını kullanmaz."
+  },
+  "steps": {
+    "en": [
+      "Open the settings page of your router; its address and password are usually printed on the router.",
+      "In the wireless security settings, select WPA2 or WPA3 with AES instead of WEP or TKIP.",
+      "On this PC, forget the network in the Wi-Fi settings and connect to it again."
+    ],
+    "tr": [
+      "Yönlendiricinizin ayar sayfasını açın; adresi ve parolası çoğunlukla yönlendiricinin üzerinde yazar.",
+      "Kablosuz güvenlik ayarlarında WEP ya da TKIP yerine AES kullanan WPA2 ya da WPA3 seçin.",
+      "Bu bilgisayarda Wi-Fi ayarlarından ağı unutun ve ağa yeniden bağlanın."
+    ]
+  },
+  "risk": "safe",
+  "sources": [
+    "https://learn.microsoft.com/en-us/windows/win32/nativewifi/dot11-cipher-algorithm",
+    "https://learn.microsoft.com/en-us/windows/win32/api/wlanapi/ns-wlanapi-wlan_security_attributes"
+  ],
+  "gain": [
+    "security",
+    "network"
+  ],
+  "needs": [
+    "native"
+  ],
+  "applicable": "$found = $false; foreach ($l in @(Get-FpsWlanLinks)) { if ($l.OldCipher -eq $true) { $found = $true } }; $found"
+}

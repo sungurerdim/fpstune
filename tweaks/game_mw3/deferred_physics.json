@@ -1,0 +1,42 @@
+{
+  "kind": "tweak",
+  "title": {
+    "en": "Set physics detail to the low tier in MW3",
+    "tr": "MW3'te fizik ayrıntısını düşük kademeye al"
+  },
+  "why": {
+    "en": "Debris and smoke that react to the world are worked out by the CPU, the part a fast shooter leans on hardest. The low tier keeps the effects and leaves more of the CPU to the match itself.",
+    "tr": "Dünyaya tepki veren enkaz ve dumanı işlemci hesaplar; hızlı bir nişancı oyununun en çok yüklendiği parça da odur. Düşük kademe efektleri korur ve işlemcinin daha çoğunu maçın kendisine bırakır."
+  },
+  "fixed": {
+    "en": "Debris and smoke physics now take less of the CPU.",
+    "tr": "Enkaz ve duman fiziği artık işlemciden daha az pay alıyor."
+  },
+  "risk": "advanced",
+  "riskNote": {
+    "en": "Debris and smoke react to the world in a simpler way.",
+    "tr": "Enkaz ve duman dünyaya daha basit biçimde tepki verir."
+  },
+  "sources": [
+    {
+      "gameFile": "players/options.4.cod23.cst",
+      "quote": "DeferredPhysics"
+    },
+    "https://detonated.com/modern-warfare-3-warzone-best-pc-settings-for-fps-graphics-visibility/",
+    "https://www.charlieintel.com/call-of-duty/best-modern-warfare-3-pc-settings-279371/",
+    "https://www.dexerto.com/call-of-duty/modern-warfare-3-best-settings-on-pc-for-fps-graphics-visibility-more-2336306/",
+    "https://www.digitaltrends.com/computing/call-of-duty-modern-warfare-3-best-settings-pc-benchmarks-performance/"
+  ],
+  "gain": [
+    "fps"
+  ],
+  "perUser": true,
+  "restart": "none",
+  "applicable": "$f = Get-FpsMw3OptionsFile; if (-not $f) { $false } else { try { $null = Get-FpsGameValue -Path $f -Format cst -Key 'DeferredPhysics'; $true } catch { if ($_.FullyQualifiedErrorId -cnotlike 'key-missing*' -and $_.FullyQualifiedErrorId -cnotlike 'file-missing*') { throw }; $false } }",
+  "detect": "Get-FpsGameValue -Path (Get-FpsMw3OptionsFile) -Format cst -Key 'DeferredPhysics'",
+  "target": {
+    "value": "Low Quality"
+  },
+  "apply": "$null = Set-FpsGameValue -Path (Get-FpsMw3OptionsFile) -Format cst -Key 'DeferredPhysics' -Value ([string]$Target) -Game 'mw3'",
+  "revert": "$null = Set-FpsGameValue -Path (Get-FpsMw3OptionsFile) -Format cst -Key 'DeferredPhysics' -Value 'Medium Quality' -Game 'mw3'"
+}

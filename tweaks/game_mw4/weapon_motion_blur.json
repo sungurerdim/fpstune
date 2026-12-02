@@ -1,0 +1,30 @@
+{
+  "kind": "tweak",
+  "title": {
+    "en": "Turn off weapon motion blur in Modern Warfare 4",
+    "tr": "Modern Warfare 4'te silah hareket bulanıklığını kapat"
+  },
+  "why": {
+    "en": "The game blurs the weapon model while it moves. That is the part of the screen you aim with.",
+    "tr": "Oyun, silah modelini hareket ederken bulanıklaştırır. Burası ekranın nişan aldığın bölümüdür."
+  },
+  "fixed": {
+    "en": "The weapon is no longer blurred while it moves.",
+    "tr": "Silah artık hareket ederken bulanıklaştırılmıyor."
+  },
+  "risk": "low",
+  "sources": [
+    {
+      "gameFile": "players/s.*.cod26.txt",
+      "quote": "WeaponMotionBlur@0"
+    }
+  ],
+  "gain": ["fps"],
+  "restart": "none",
+  "perUser": true,
+  "applicable": "@(foreach ($f in @(Get-FpsMw4File -Kind global)) { foreach ($k in @('WeaponMotionBlur@0')) { try { Get-FpsGameValue -Path $f -Format line -Key $k } catch { } } }).Count -gt 0",
+  "detect": "$v = @(@(foreach ($f in @(Get-FpsMw4File -Kind global)) { foreach ($k in @('WeaponMotionBlur@0')) { try { Get-FpsGameValue -Path $f -Format line -Key $k } catch { } } }) | Select-Object -Unique); if ($v.Count -eq 0) { throw 'The key was not read.' }; if ($v.Count -eq 1) { [string]$v[0] } else { 'mixed' }",
+  "target": { "value": "false" },
+  "apply": "foreach ($f in @(Get-FpsMw4File -Kind global)) { foreach ($k in @('WeaponMotionBlur@0')) { $has = $true; try { [void](Get-FpsGameValue -Path $f -Format line -Key $k) } catch { $has = $false }; if ($has) { [void](Set-FpsGameValue -Path $f -Format line -Key $k -Value ([string]$Target) -Game mw4) } } }",
+  "revert": "foreach ($f in @(Get-FpsMw4File -Kind global)) { foreach ($k in @('WeaponMotionBlur@0')) { $has = $true; try { [void](Get-FpsGameValue -Path $f -Format line -Key $k) } catch { $has = $false }; if ($has) { [void](Set-FpsGameValue -Path $f -Format line -Key $k -Value 'true' -Game mw4) } } }"
+}

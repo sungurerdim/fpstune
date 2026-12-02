@@ -1,0 +1,41 @@
+{
+  "kind": "tweak",
+  "title": {
+    "en": "Turn off weapon motion blur in MW3",
+    "tr": "MW3'te silah hareket bulanıklığını kapat"
+  },
+  "why": {
+    "en": "This blurs the weapon in your hands whenever you move or turn quickly, which smears the sights at the moment you need them. Turning it off also saves the graphics card a little work.",
+    "tr": "Bu ayar, hızlı hareket ettiğinizde ya da döndüğünüzde elinizdeki silahı bulanıklaştırır ve nişangahı tam ihtiyaç duyduğunuz anda dağıtır. Kapatmak ekran kartına da biraz iş kazandırır."
+  },
+  "fixed": {
+    "en": "The weapon and its sights stay sharp while you move and turn.",
+    "tr": "Silah ve nişangahı, hareket ederken ve dönerken net kalıyor."
+  },
+  "risk": "advanced",
+  "riskNote": {
+    "en": "The weapon no longer blurs when you turn quickly, so fast movement looks sharper and a little less smooth.",
+    "tr": "Hızlı döndüğünüzde silah artık bulanıklaşmaz; hızlı hareket daha keskin ve biraz daha az akıcı görünür."
+  },
+  "sources": [
+    {
+      "gameFile": "players/options.4.cod23.cst",
+      "quote": "WeaponMotionBlur"
+    },
+    "https://www.charlieintel.com/call-of-duty/best-modern-warfare-3-pc-settings-279371/",
+    "https://www.dexerto.com/call-of-duty/modern-warfare-3-best-settings-on-pc-for-fps-graphics-visibility-more-2336306/",
+    "https://www.digitaltrends.com/computing/call-of-duty-modern-warfare-3-best-settings-pc-benchmarks-performance/"
+  ],
+  "gain": [
+    "fps"
+  ],
+  "perUser": true,
+  "restart": "none",
+  "applicable": "$f = Get-FpsMw3OptionsFile; if (-not $f) { $false } else { try { $null = Get-FpsGameValue -Path $f -Format cst -Key 'WeaponMotionBlur'; $true } catch { if ($_.FullyQualifiedErrorId -cnotlike 'key-missing*' -and $_.FullyQualifiedErrorId -cnotlike 'file-missing*') { throw }; $false } }",
+  "detect": "Get-FpsGameValue -Path (Get-FpsMw3OptionsFile) -Format cst -Key 'WeaponMotionBlur'",
+  "target": {
+    "value": "false"
+  },
+  "apply": "$null = Set-FpsGameValue -Path (Get-FpsMw3OptionsFile) -Format cst -Key 'WeaponMotionBlur' -Value ([string]$Target) -Game 'mw3'",
+  "revert": "$null = Set-FpsGameValue -Path (Get-FpsMw3OptionsFile) -Format cst -Key 'WeaponMotionBlur' -Value 'true' -Game 'mw3'"
+}

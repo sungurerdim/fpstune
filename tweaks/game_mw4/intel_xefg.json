@@ -1,0 +1,30 @@
+{
+  "kind": "tweak",
+  "title": {
+    "en": "Turn off XeSS frame generation in Modern Warfare 4",
+    "tr": "Modern Warfare 4'te XeSS kare üretimini kapat"
+  },
+  "why": {
+    "en": "Frame generation inserts made-up frames between real ones. The counter rises, but your input takes longer to reach the screen.",
+    "tr": "Kare üretimi, gerçek karelerin arasına uydurma kareler ekler. Sayaç yükselir ama girdinin ekrana ulaşması daha uzun sürer."
+  },
+  "fixed": {
+    "en": "XeSS frame generation is off.",
+    "tr": "XeSS kare üretimi kapalı."
+  },
+  "risk": "low",
+  "sources": [
+    {
+      "gameFile": "players/s.*.cod26.txt",
+      "quote": "IntelXeFG@0"
+    }
+  ],
+  "gain": ["latency"],
+  "restart": "none",
+  "guard": true,
+  "perUser": true,
+  "applicable": "@(foreach ($f in @(Get-FpsMw4File -Kind global)) { foreach ($k in @('IntelXeFG@0')) { try { Get-FpsGameValue -Path $f -Format line -Key $k } catch { } } }).Count -gt 0",
+  "detect": "$v = @(@(foreach ($f in @(Get-FpsMw4File -Kind global)) { foreach ($k in @('IntelXeFG@0')) { try { Get-FpsGameValue -Path $f -Format line -Key $k } catch { } } }) | Select-Object -Unique); if ($v.Count -eq 0) { throw 'The key was not read.' }; if ($v.Count -eq 1) { [string]$v[0] } else { 'mixed' }",
+  "target": { "value": "false" },
+  "apply": "foreach ($f in @(Get-FpsMw4File -Kind global)) { foreach ($k in @('IntelXeFG@0')) { $has = $true; try { [void](Get-FpsGameValue -Path $f -Format line -Key $k) } catch { $has = $false }; if ($has) { [void](Set-FpsGameValue -Path $f -Format line -Key $k -Value ([string]$Target) -Game mw4) } } }"
+}

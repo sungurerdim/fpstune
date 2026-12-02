@@ -1,0 +1,30 @@
+{
+  "kind": "tweak",
+  "title": {
+    "en": "Set ray tracing quality to off in Modern Warfare 4",
+    "tr": "Modern Warfare 4'te ışın izleme kalitesini kapalıya al"
+  },
+  "why": {
+    "en": "The game keeps a ray tracing quality level beside the main switch. Left at a high level, it takes effect the moment ray tracing is turned on.",
+    "tr": "Oyun, ana anahtarın yanında bir ışın izleme kalite seviyesi tutar. Yüksek bir seviyede bırakılırsa ışın izleme açıldığı anda devreye girer."
+  },
+  "fixed": {
+    "en": "Ray tracing quality is set to off.",
+    "tr": "Işın izleme kalitesi kapalıya alındı."
+  },
+  "risk": "low",
+  "sources": [
+    {
+      "gameFile": "players/s.*.cod26.txt",
+      "quote": "DxrMode@1"
+    }
+  ],
+  "gain": ["fps"],
+  "restart": "none",
+  "guard": true,
+  "perUser": true,
+  "applicable": "@(foreach ($f in @(Get-FpsMw4File -Kind global)) { foreach ($k in @('DxrMode@1')) { try { Get-FpsGameValue -Path $f -Format line -Key $k } catch { } } }).Count -gt 0",
+  "detect": "$v = @(@(foreach ($f in @(Get-FpsMw4File -Kind global)) { foreach ($k in @('DxrMode@1')) { try { Get-FpsGameValue -Path $f -Format line -Key $k } catch { } } }) | Select-Object -Unique); if ($v.Count -eq 0) { throw 'The key was not read.' }; if ($v.Count -eq 1) { [string]$v[0] } else { 'mixed' }",
+  "target": { "value": "Off" },
+  "apply": "foreach ($f in @(Get-FpsMw4File -Kind global)) { foreach ($k in @('DxrMode@1')) { $has = $true; try { [void](Get-FpsGameValue -Path $f -Format line -Key $k) } catch { $has = $false }; if ($has) { [void](Set-FpsGameValue -Path $f -Format line -Key $k -Value ([string]$Target) -Game mw4) } } }"
+}

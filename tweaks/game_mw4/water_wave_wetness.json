@@ -1,0 +1,30 @@
+{
+  "kind": "tweak",
+  "title": {
+    "en": "Turn off wave wetness in Modern Warfare 4",
+    "tr": "Modern Warfare 4'te dalga ıslaklığını kapat"
+  },
+  "why": {
+    "en": "The game can keep surfaces looking wet after a wave has passed over them. The effect is still being drawn long after the wave is gone.",
+    "tr": "Oyun, üzerinden dalga geçen yüzeyleri ıslak göstermeyi sürdürebilir. Efekt, dalga gittikten çok sonra bile çizilmeye devam eder."
+  },
+  "fixed": {
+    "en": "Surfaces no longer stay wet after a wave.",
+    "tr": "Yüzeyler artık dalgadan sonra ıslak kalmıyor."
+  },
+  "risk": "low",
+  "sources": [
+    {
+      "gameFile": "players/s.*.cod26.txt",
+      "quote": "WaterWaveWetness@0"
+    }
+  ],
+  "gain": ["fps"],
+  "restart": "none",
+  "guard": true,
+  "perUser": true,
+  "applicable": "@(foreach ($f in @(Get-FpsMw4File -Kind global)) { foreach ($k in @('WaterWaveWetness@0')) { try { Get-FpsGameValue -Path $f -Format line -Key $k } catch { } } }).Count -gt 0",
+  "detect": "$v = @(@(foreach ($f in @(Get-FpsMw4File -Kind global)) { foreach ($k in @('WaterWaveWetness@0')) { try { Get-FpsGameValue -Path $f -Format line -Key $k } catch { } } }) | Select-Object -Unique); if ($v.Count -eq 0) { throw 'The key was not read.' }; if ($v.Count -eq 1) { [string]$v[0] } else { 'mixed' }",
+  "target": { "value": "false" },
+  "apply": "foreach ($f in @(Get-FpsMw4File -Kind global)) { foreach ($k in @('WaterWaveWetness@0')) { $has = $true; try { [void](Get-FpsGameValue -Path $f -Format line -Key $k) } catch { $has = $false }; if ($has) { [void](Set-FpsGameValue -Path $f -Format line -Key $k -Value ([string]$Target) -Game mw4) } } }"
+}

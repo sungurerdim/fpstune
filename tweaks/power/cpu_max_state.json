@@ -18,7 +18,8 @@
     "tr": "İki tür çekirdeği olan işlemcilerde ikinci türün kendi ayarı vardır ve o değişmez."
   },
   "sources": [
-    "https://learn.microsoft.com/en-us/windows-hardware/customize/power-settings/options-for-perf-state-engine-maxperformance"
+    "https://learn.microsoft.com/en-us/windows-hardware/customize/power-settings/options-for-perf-state-engine-maxperformance",
+    "https://github.com/microsoft/windows-rs/blob/0.58.0/crates/libs/sys/src/Windows/Win32/System/SystemServices/mod.rs"
   ],
   "gain": [
     "fps"

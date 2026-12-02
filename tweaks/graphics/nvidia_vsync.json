@@ -1,0 +1,42 @@
+{
+  "kind": "tweak",
+  "title": {
+    "en": "Turn on V-Sync in the NVIDIA driver for G-SYNC",
+    "tr": "G-SYNC için NVIDIA sürücüsünde V-Sync'i aç"
+  },
+  "why": {
+    "en": "With G-SYNC and a frame rate limit, V-Sync in the driver only acts when a frame briefly runs past the refresh rate, and stops the tearing that would show then.",
+    "tr": "G-SYNC ve kare hızı sınırıyla birlikte sürücüdeki V-Sync yalnızca bir kare yenileme hızını kısa süreliğine aştığında devreye girer ve o anda görülecek yırtılmayı önler."
+  },
+  "fixed": {
+    "en": "V-Sync is on in the NVIDIA driver.",
+    "tr": "V-Sync NVIDIA sürücüsünde açık."
+  },
+  "risk": "advanced",
+  "riskNote": {
+    "en": "If a game runs without a frame rate limit, V-Sync holds frames back at the refresh rate and adds input delay.",
+    "tr": "Oyun kare hızı sınırı olmadan çalışırsa V-Sync kareleri yenileme hızında bekletir ve giriş gecikmesi ekler."
+  },
+  "sources": [
+    "https://github.com/NVIDIA/nvapi/blob/51e5aae4bc40c3ccd3fb7d4dfd94256e7bfc496e/NvApiDriverSettings.h",
+    "https://www.nvidia.com/content/Control-Panel-Help/vLatest/en-gb/mergedProjects/nv3dENG/Manage_3D_Settings_(reference).htm",
+    "https://www.nvidia.com/en-us/geforce/guides/system-latency-optimization-guide"
+  ],
+  "gain": [
+    "experience"
+  ],
+  "restart": "none",
+  "needs": [
+    "native"
+  ],
+  "applicable": "(Test-FpsRenderingVendor -Vendor 'nvidia') -and (Test-FpsVrrPanel -Vendor 'nvidia' -Every)",
+  "detect": "Test-FpsNvidiaSetting -Id 0x00A879CF -Default 0x60925292 -Value 0x47814940",
+  "target": {
+    "value": true
+  },
+  "apply": "Set-FpsNvidiaSetting -Id 0x00A879CF -Value 0x47814940",
+  "revert": "Restore-FpsNvidiaSetting -Id 0x00A879CF",
+  "after": [
+    "graphics:nvidia_fps_limit"
+  ]
+}

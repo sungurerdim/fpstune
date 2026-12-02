@@ -1,0 +1,15 @@
+"InstallConfigStore"
+{
+	"Software"
+	{
+		"Valve"
+		{
+			"Steam"
+			{
+				"AutoUpdateWindowEnabled"		"0"
+				"AllowDownloadsDuringGameplay"		"1"
+				"DownloadThrottleKbps"		"2000"
+			}
+		}
+	}
+}

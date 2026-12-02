@@ -1,0 +1,30 @@
+{
+  "kind": "tweak",
+  "title": {
+    "en": "Turn off weapon blur in Modern Warfare 4",
+    "tr": "Modern Warfare 4'te silah bulanıklığını kapat"
+  },
+  "why": {
+    "en": "The game blurs the weapon in your hands when the focus shifts. It has its own switch, so it stays on after depth of field is turned off.",
+    "tr": "Oyun, odak değiştiğinde elindeki silahı bulanıklaştırır. Kendi anahtarı vardır, bu yüzden alan derinliği kapatıldıktan sonra da açık kalır."
+  },
+  "fixed": {
+    "en": "The weapon in your hands is no longer blurred.",
+    "tr": "Elindeki silah artık bulanıklaştırılmıyor."
+  },
+  "risk": "low",
+  "sources": [
+    {
+      "gameFile": "players/s.*.cod26.txt",
+      "quote": "DofWeaponDisable@0"
+    }
+  ],
+  "gain": ["fps"],
+  "restart": "none",
+  "perUser": true,
+  "applicable": "@(foreach ($f in @(Get-FpsMw4File -Kind global)) { foreach ($k in @('DofWeaponDisable@0')) { try { Get-FpsGameValue -Path $f -Format line -Key $k } catch { } } }).Count -gt 0",
+  "detect": "$v = @(@(foreach ($f in @(Get-FpsMw4File -Kind global)) { foreach ($k in @('DofWeaponDisable@0')) { try { Get-FpsGameValue -Path $f -Format line -Key $k } catch { } } }) | Select-Object -Unique); if ($v.Count -eq 0) { throw 'The key was not read.' }; if ($v.Count -eq 1) { [string]$v[0] } else { 'mixed' }",
+  "target": { "value": "true" },
+  "apply": "foreach ($f in @(Get-FpsMw4File -Kind global)) { foreach ($k in @('DofWeaponDisable@0')) { $has = $true; try { [void](Get-FpsGameValue -Path $f -Format line -Key $k) } catch { $has = $false }; if ($has) { [void](Set-FpsGameValue -Path $f -Format line -Key $k -Value ([string]$Target) -Game mw4) } } }",
+  "revert": "foreach ($f in @(Get-FpsMw4File -Kind global)) { foreach ($k in @('DofWeaponDisable@0')) { $has = $true; try { [void](Get-FpsGameValue -Path $f -Format line -Key $k) } catch { $has = $false }; if ($has) { [void](Set-FpsGameValue -Path $f -Format line -Key $k -Value 'false' -Game mw4) } } }"
+}

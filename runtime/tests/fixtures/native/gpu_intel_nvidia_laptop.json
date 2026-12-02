@@ -1,0 +1,14 @@
+[
+  {
+    "PnpDeviceId": "PCI\\VEN_8086&DEV_9A60&SUBSYS_00000000&REV_01\\3&11583659&0&10",
+    "Service": "igfxn",
+    "Working": true,
+    "DedicatedBytes": 134217728
+  },
+  {
+    "PnpDeviceId": "PCI\\VEN_10DE&DEV_24DD&SUBSYS_00000000&REV_A1\\4&1A2B3C4D&0&0008",
+    "Service": "nvlddmkm",
+    "Working": true,
+    "DedicatedBytes": 8589934592
+  }
+]

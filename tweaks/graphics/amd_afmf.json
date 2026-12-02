@@ -1,0 +1,35 @@
+{
+  "kind": "manual",
+  "title": {
+    "en": "Turn off AMD Fluid Motion Frames",
+    "tr": "AMD Fluid Motion Frames özelliğini kapat"
+  },
+  "why": {
+    "en": "AMD Fluid Motion Frames puts generated frames between the real ones, so the counter rises while the game still reacts at the real frame rate. Each real frame is also held back to make room, which adds delay between your hand and the screen.",
+    "tr": "AMD Fluid Motion Frames gerçek karelerin arasına üretilmiş kareler koyar; sayaç yükselir ama oyun hâlâ gerçek kare hızında tepki verir. Yer açmak için her gerçek kare de bekletilir, bu da eliniz ile ekran arasındaki gecikmeyi artırır."
+  },
+  "steps": {
+    "en": [
+      "Open AMD Software and go to the Graphics sub-tab of the Gaming section.",
+      "Set AMD Fluid Motion Frames to Disabled in the feature list.",
+      "If the HYPR-RX profile is selected, pick another profile; HYPR-RX turns AMD Fluid Motion Frames on.",
+      "Check each game under the Games sub-tab and turn it off there as well.",
+      "If the option is not in the list, this graphics card does not have it and nothing needs doing."
+    ],
+    "tr": [
+      "AMD Software uygulamasını açın ve Gaming bölümündeki Graphics alt sekmesine gidin.",
+      "Özellik listesinde AMD Fluid Motion Frames ayarını Disabled yapın.",
+      "HYPR-RX profili seçiliyse başka bir profil seçin; HYPR-RX, AMD Fluid Motion Frames özelliğini açar.",
+      "Games alt sekmesindeki her oyunu kontrol edin ve orada da kapatın.",
+      "Seçenek listede yoksa bu ekran kartında bu özellik yoktur ve yapılacak bir şey kalmaz."
+    ]
+  },
+  "risk": "low",
+  "sources": [
+    "https://www.amd.com/en/products/software/adrenalin/afmf.html"
+  ],
+  "gain": [
+    "latency"
+  ],
+  "applicable": "Test-FpsRenderingVendor -Vendor 'amd'"
+}

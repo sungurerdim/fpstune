@@ -1,0 +1,38 @@
+{
+  "kind": "tweak",
+  "title": {
+    "en": "Turn on NVIDIA anisotropic sample optimization",
+    "tr": "NVIDIA anizotropik örnek iyileştirmesini aç"
+  },
+  "why": {
+    "en": "With this on, the driver uses fewer texture samples where the difference is small, which saves GPU work in DirectX games.",
+    "tr": "Bu ayar açıkken sürücü, farkın küçük olduğu yerlerde daha az doku örneği kullanır; bu da DirectX oyunlarında GPU'nun işini azaltır."
+  },
+  "fixed": {
+    "en": "Anisotropic sample optimization is on.",
+    "tr": "Anizotropik örnek iyileştirmesi açık."
+  },
+  "risk": "advanced",
+  "riskNote": {
+    "en": "Textures seen at a steep angle can look slightly less sharp.",
+    "tr": "Dik açıyla görülen dokular biraz daha az keskin görünebilir."
+  },
+  "sources": [
+    "https://github.com/NVIDIA/nvapi/blob/51e5aae4bc40c3ccd3fb7d4dfd94256e7bfc496e/NvApiDriverSettings.h",
+    "https://www.nvidia.com/content/Control-Panel-Help/vLatest/en-gb/mergedProjects/nv3dENG/Manage_3D_Settings_(reference).htm"
+  ],
+  "gain": [
+    "fps"
+  ],
+  "restart": "none",
+  "needs": [
+    "native"
+  ],
+  "applicable": "Test-FpsRenderingVendor -Vendor 'nvidia'",
+  "detect": "Test-FpsNvidiaSetting -Id 0x00E73211 -Default 0x00000000 -Value 0x00000001",
+  "target": {
+    "value": true
+  },
+  "apply": "Set-FpsNvidiaSetting -Id 0x00E73211 -Value 0x00000001",
+  "revert": "Restore-FpsNvidiaSetting -Id 0x00E73211"
+}

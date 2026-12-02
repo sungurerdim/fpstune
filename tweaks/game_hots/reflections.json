@@ -1,0 +1,39 @@
+{
+  "kind": "tweak",
+  "title": {
+    "en": "Turn off reflections in Heroes of the Storm",
+    "tr": "Heroes of the Storm'da yansımaları kapat"
+  },
+  "why": {
+    "en": "To show a reflection in water the game draws part of the scene a second time. Nothing in that second picture is ever something you act on.",
+    "tr": "Oyun, suda yansıma göstermek için sahnenin bir bölümünü ikinci kez çizer. O ikinci görüntüdeki hiçbir şey, üzerine hareket ettiğiniz bir şey değildir."
+  },
+  "fixed": {
+    "en": "Water and shiny surfaces no longer draw the scene a second time.",
+    "tr": "Su ve parlak yüzeyler artık sahneyi ikinci kez çizmiyor."
+  },
+  "risk": "advanced",
+  "riskNote": {
+    "en": "Water and shiny surfaces no longer mirror the scene.",
+    "tr": "Su ve parlak yüzeyler artık sahneyi yansıtmaz."
+  },
+  "sources": [
+    {
+      "gameFile": "Heroes of the Storm/Variables.txt",
+      "quote": "GraphicsOptionReflections"
+    },
+    "https://us.forums.blizzard.com/en/heroes/t/performance-guide/"
+  ],
+  "gain": [
+    "fps"
+  ],
+  "perUser": true,
+  "restart": "none",
+  "applicable": "$d = Get-FpsGameFolder -Name 'MyDocuments'; if (-not $d) { $false } else { $f = Join-Path -Path (Join-Path -Path $d -ChildPath 'Heroes of the Storm') -ChildPath 'Variables.txt'; try { $null = Get-FpsGameValue -Path $f -Format ini -Key 'GraphicsOptionReflections'; $true } catch { if ($_.FullyQualifiedErrorId -cnotlike 'key-missing*' -and $_.FullyQualifiedErrorId -cnotlike 'file-missing*') { throw }; $false } }",
+  "detect": "$d = Get-FpsGameFolder -Name 'MyDocuments'; $f = Join-Path -Path (Join-Path -Path $d -ChildPath 'Heroes of the Storm') -ChildPath 'Variables.txt'; Get-FpsGameValue -Path $f -Format ini -Key 'GraphicsOptionReflections'",
+  "target": {
+    "value": "0"
+  },
+  "apply": "$d = Get-FpsGameFolder -Name 'MyDocuments'; $f = Join-Path -Path (Join-Path -Path $d -ChildPath 'Heroes of the Storm') -ChildPath 'Variables.txt'; $null = Set-FpsGameValue -Path $f -Format ini -Key 'GraphicsOptionReflections' -Value ([string]$Target) -Game 'hots' -Executable 'HeroesOfTheStorm_x64.exe', 'Heroes of the Storm.exe'",
+  "revert": "$d = Get-FpsGameFolder -Name 'MyDocuments'; $f = Join-Path -Path (Join-Path -Path $d -ChildPath 'Heroes of the Storm') -ChildPath 'Variables.txt'; $null = Set-FpsGameValue -Path $f -Format ini -Key 'GraphicsOptionReflections' -Value '1' -Game 'hots' -Executable 'HeroesOfTheStorm_x64.exe', 'Heroes of the Storm.exe'"
+}

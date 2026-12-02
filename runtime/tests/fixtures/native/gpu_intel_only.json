@@ -1,0 +1,8 @@
+[
+  {
+    "PnpDeviceId": "PCI\\VEN_8086&DEV_9A49&SUBSYS_00000000&REV_01\\3&11583659&0&10",
+    "Service": "igfxn",
+    "Working": true,
+    "DedicatedBytes": 134217728
+  }
+]

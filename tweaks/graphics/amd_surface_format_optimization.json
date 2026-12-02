@@ -1,0 +1,33 @@
+{
+  "kind": "manual",
+  "title": {
+    "en": "Turn on Surface Format Optimization",
+    "tr": "Surface Format Optimization ayarını aç"
+  },
+  "why": {
+    "en": "Surface Format Optimization lets the graphics driver use lighter surface formats where a game allows it, which can raise performance and lower video memory use. AMD recommends leaving it on.",
+    "tr": "Surface Format Optimization, oyunun izin verdiği yerlerde ekran kartı sürücüsünün daha hafif yüzey biçimleri kullanmasını sağlar; bu, performansı artırıp görüntü belleği kullanımını azaltabilir. AMD açık bırakılmasını önerir."
+  },
+  "steps": {
+    "en": [
+      "Open AMD Software, type Graphics in its search box and select Graphics Settings.",
+      "On the Global Graphics page, select Advanced to show the full list.",
+      "Set Surface Format Optimization to Enabled.",
+      "If a game has its own profile under Gaming, make the same change there; a game profile overrides the global setting."
+    ],
+    "tr": [
+      "AMD Software uygulamasını açın, arama kutusuna Graphics yazın ve Graphics Settings sonucunu seçin.",
+      "Global Graphics sayfasında tam listeyi görmek için Advanced seçeneğine tıklayın.",
+      "Surface Format Optimization ayarını Enabled yapın.",
+      "Bir oyunun Gaming bölümünde kendi profili varsa aynı değişikliği orada da yapın; oyun profili genel ayarın önüne geçer."
+    ]
+  },
+  "risk": "low",
+  "sources": [
+    "https://www.amd.com/en/resources/support-articles/faqs/DH3-012.html"
+  ],
+  "gain": [
+    "fps"
+  ],
+  "applicable": "Test-FpsRenderingVendor -Vendor 'amd'"
+}

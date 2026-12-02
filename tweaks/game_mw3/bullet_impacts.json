@@ -1,0 +1,41 @@
+{
+  "kind": "tweak",
+  "guard": true,
+  "title": {
+    "en": "Restore bullet impact marks in MW3",
+    "tr": "MW3'te mermi isabet izlerini geri aç"
+  },
+  "why": {
+    "en": "The mark a bullet leaves on a wall points back at whoever fired it, so turning the marks off hides where shots are coming from. The game ships them on.",
+    "tr": "Bir merminin duvarda bıraktığı iz, onu ateşleyeni işaret eder; izleri kapatmak atışların nereden geldiğini gizler. Oyun bunları açık sunar."
+  },
+  "fixed": {
+    "en": "Bullet impacts are drawn again, so you can see where shots come from.",
+    "tr": "Mermi isabetleri yeniden çiziliyor, böylece atışların nereden geldiğini görebilirsiniz."
+  },
+  "risk": "advanced",
+  "riskNote": {
+    "en": "Bullet marks appear on surfaces again, which changes how the map looks during a fight.",
+    "tr": "Mermi izleri yeniden yüzeylerde belirir; bu, çatışma sırasında haritanın görünümünü değiştirir."
+  },
+  "sources": [
+    {
+      "gameFile": "players/options.4.cod23.cst",
+      "quote": "BulletImpacts"
+    },
+    "https://www.charlieintel.com/call-of-duty/best-modern-warfare-3-pc-settings-279371/",
+    "https://www.dexerto.com/call-of-duty/modern-warfare-3-best-settings-on-pc-for-fps-graphics-visibility-more-2336306/",
+    "https://www.digitaltrends.com/computing/call-of-duty-modern-warfare-3-best-settings-pc-benchmarks-performance/"
+  ],
+  "gain": [
+    "experience"
+  ],
+  "perUser": true,
+  "restart": "none",
+  "applicable": "$f = Get-FpsMw3OptionsFile; if (-not $f) { $false } else { try { $null = Get-FpsGameValue -Path $f -Format cst -Key 'BulletImpacts'; $true } catch { if ($_.FullyQualifiedErrorId -cnotlike 'key-missing*' -and $_.FullyQualifiedErrorId -cnotlike 'file-missing*') { throw }; $false } }",
+  "detect": "Get-FpsGameValue -Path (Get-FpsMw3OptionsFile) -Format cst -Key 'BulletImpacts'",
+  "target": {
+    "value": "true"
+  },
+  "apply": "$null = Set-FpsGameValue -Path (Get-FpsMw3OptionsFile) -Format cst -Key 'BulletImpacts' -Value ([string]$Target) -Game 'mw3'"
+}

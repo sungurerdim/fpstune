@@ -14,7 +14,8 @@
   },
   "risk": "low",
   "sources": [
-    "https://github.com/microsoft/windows-rs/blob/0.58.0/crates/libs/sys/src/Windows/Win32/System/SystemServices/mod.rs"
+    "https://github.com/microsoft/windows-rs/blob/0.58.0/crates/libs/sys/src/Windows/Win32/System/SystemServices/mod.rs",
+    "https://learn.microsoft.com/en-us/previous-versions/windows/hardware/design/dn613985(v=vs.85)"
   ],
   "gain": [
     "thermal"

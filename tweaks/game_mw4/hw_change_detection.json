@@ -1,0 +1,30 @@
+{
+  "kind": "tweak",
+  "title": {
+    "en": "Restore hardware change detection in Modern Warfare 4",
+    "tr": "Modern Warfare 4'te donanım değişikliği algılamayı geri aç"
+  },
+  "why": {
+    "en": "The game checks its settings again after a new graphics card or driver. An earlier fpstune release or another tool can switch that check off, which leaves old settings on new hardware.",
+    "tr": "Oyun, yeni bir ekran kartı ya da sürücüden sonra ayarlarını yeniden denetler. Eski bir fpstune sürümü ya da başka bir araç bu denetimi kapatabilir; bu da yeni donanımda eski ayarları bırakır."
+  },
+  "fixed": {
+    "en": "The game checks its settings again after a hardware change.",
+    "tr": "Oyun, donanım değişikliğinden sonra ayarlarını yeniden denetliyor."
+  },
+  "risk": "low",
+  "sources": [
+    {
+      "gameFile": "players/s.*.cod26.txt",
+      "quote": "DisableHWChangeDetection@0"
+    }
+  ],
+  "gain": ["experience"],
+  "restart": "none",
+  "guard": true,
+  "perUser": true,
+  "applicable": "@(foreach ($f in @(Get-FpsMw4File -Kind global)) { foreach ($k in @('DisableHWChangeDetection@0')) { try { Get-FpsGameValue -Path $f -Format line -Key $k } catch { } } }).Count -gt 0",
+  "detect": "$v = @(@(foreach ($f in @(Get-FpsMw4File -Kind global)) { foreach ($k in @('DisableHWChangeDetection@0')) { try { Get-FpsGameValue -Path $f -Format line -Key $k } catch { } } }) | Select-Object -Unique); if ($v.Count -eq 0) { throw 'The key was not read.' }; if ($v.Count -eq 1) { [string]$v[0] } else { 'mixed' }",
+  "target": { "value": "false" },
+  "apply": "foreach ($f in @(Get-FpsMw4File -Kind global)) { foreach ($k in @('DisableHWChangeDetection@0')) { $has = $true; try { [void](Get-FpsGameValue -Path $f -Format line -Key $k) } catch { $has = $false }; if ($has) { [void](Set-FpsGameValue -Path $f -Format line -Key $k -Value ([string]$Target) -Game mw4) } } }"
+}

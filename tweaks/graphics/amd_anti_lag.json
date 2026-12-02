@@ -1,0 +1,34 @@
+{
+  "kind": "manual",
+  "title": {
+    "en": "Turn on Radeon Anti-Lag",
+    "tr": "Radeon Anti-Lag özelliğini aç"
+  },
+  "why": {
+    "en": "The CPU can prepare frames ahead of the graphics card, and each waiting frame adds delay between your hand and the screen. Radeon Anti-Lag adjusts frame timing so that this queue stays short.",
+    "tr": "İşlemci, kareleri ekran kartından önce hazırlayabilir ve bekleyen her kare eliniz ile ekran arasındaki gecikmeyi artırır. Radeon Anti-Lag kare zamanlamasını ayarlayarak bu kuyruğu kısa tutar."
+  },
+  "steps": {
+    "en": [
+      "Open AMD Software, type Graphics in its search box and select Graphics Settings.",
+      "On the Global Graphics page, set Radeon Anti-Lag to Enabled.",
+      "Leave Radeon Chill disabled; AMD Software turns Radeon Anti-Lag off while Radeon Chill is on.",
+      "If a game has its own profile under Gaming, make the same change there; a game profile overrides the global setting."
+    ],
+    "tr": [
+      "AMD Software uygulamasını açın, arama kutusuna Graphics yazın ve Graphics Settings sonucunu seçin.",
+      "Global Graphics sayfasında Radeon Anti-Lag ayarını Enabled yapın.",
+      "Radeon Chill kapalı kalsın; Radeon Chill açıkken AMD Software, Radeon Anti-Lag özelliğini kapatır.",
+      "Bir oyunun Gaming bölümünde kendi profili varsa aynı değişikliği orada da yapın; oyun profili genel ayarın önüne geçer."
+    ]
+  },
+  "risk": "low",
+  "sources": [
+    "https://www.amd.com/en/resources/support-articles/faqs/DH3-033.html",
+    "https://www.amd.com/en/resources/support-articles/faqs/DH3-012.html"
+  ],
+  "gain": [
+    "latency"
+  ],
+  "applicable": "Test-FpsRenderingVendor -Vendor 'amd'"
+}

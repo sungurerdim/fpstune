@@ -1,0 +1,34 @@
+{
+  "kind": "tweak",
+  "title": {
+    "en": "Remove the weapon switch delay in Modern Warfare 4",
+    "tr": "Modern Warfare 4'te silah değiştirme gecikmesini kaldır"
+  },
+  "why": {
+    "en": "The game can enforce a wait between weapon switches made with the mouse wheel. That is a delay put between your input and the swap on purpose.",
+    "tr": "Oyun, fare tekerleğiyle yapılan silah değişimleri arasına bir bekleme koyabilir. Bu, girdin ile değişim arasına bilerek konmuş bir gecikmedir."
+  },
+  "fixed": {
+    "en": "Weapon switches with the mouse wheel happen without a delay.",
+    "tr": "Fare tekerleğiyle silah değişimi gecikmesiz gerçekleşiyor."
+  },
+  "risk": "low",
+  "sources": [
+    {
+      "gameFile": "players/s.*.cod26.txt",
+      "quote": "WeaponCycleDelay@0"
+    },
+    {
+      "gameFile": "players/*/g.*cod26.*.l.txt",
+      "quote": "WeaponCycleDelay@0"
+    }
+  ],
+  "gain": ["latency"],
+  "restart": "none",
+  "guard": true,
+  "perUser": true,
+  "applicable": "@(foreach ($f in @(Get-FpsMw4File -Kind global) + @(Get-FpsMw4File -Kind profile)) { foreach ($k in @('WeaponCycleDelay@0')) { try { Get-FpsGameValue -Path $f -Format line -Key $k } catch { } } }).Count -gt 0",
+  "detect": "$v = @(@(foreach ($f in @(Get-FpsMw4File -Kind global) + @(Get-FpsMw4File -Kind profile)) { foreach ($k in @('WeaponCycleDelay@0')) { try { Get-FpsGameValue -Path $f -Format line -Key $k } catch { } } }) | ForEach-Object { [double]::Parse([string]$_, [Globalization.CultureInfo]::InvariantCulture) } | Select-Object -Unique); if ($v.Count -eq 0) { throw 'The key was not read.' }; if ($v.Count -eq 1) { $v[0] } else { 'mixed' }",
+  "target": { "value": 0 },
+  "apply": "foreach ($f in @(Get-FpsMw4File -Kind global) + @(Get-FpsMw4File -Kind profile)) { foreach ($k in @('WeaponCycleDelay@0')) { $has = $true; try { [void](Get-FpsGameValue -Path $f -Format line -Key $k) } catch { $has = $false }; if ($has) { [void](Set-FpsGameValue -Path $f -Format line -Key $k -Value ([string]$Target) -Game mw4) } } }"
+}

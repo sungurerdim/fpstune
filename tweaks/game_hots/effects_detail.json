@@ -1,0 +1,39 @@
+{
+  "kind": "tweak",
+  "guard": true,
+  "title": {
+    "en": "Restore readable ability effects in Heroes of the Storm",
+    "tr": "Heroes of the Storm'da okunur yetenek efektlerini geri getir"
+  },
+  "why": {
+    "en": "An ability in this game announces itself by its effect, so this is the one graphics option that decides what you can read in a fight. The tier the game ships keeps every cast readable, and the top tier adds only density.",
+    "tr": "Bu oyunda bir yetenek kendini efektiyle duyurur, bu yüzden çatışmada neyi okuyabileceğinizi belirleyen tek grafik seçeneği budur. Oyunun sunduğu kademe, her yeteneği okunur tutar; en üst kademe ise yalnızca yoğunluk ekler."
+  },
+  "fixed": {
+    "en": "Ability effects are drawn at the tier that keeps every cast readable.",
+    "tr": "Yetenek efektleri, her yeteneği okunur tutan kademede çiziliyor."
+  },
+  "risk": "advanced",
+  "riskNote": {
+    "en": "If the game is on a lower tier now, this raises effect detail and costs a few frames in a team fight. If it is on the top tier, effects become a little less dense.",
+    "tr": "Oyun şu an daha düşük bir kademedeyse bu satır efekt ayrıntısını yükseltir ve takım savaşında birkaç kareye mal olur. En üst kademedeyse efektler biraz seyrekleşir."
+  },
+  "sources": [
+    {
+      "gameFile": "Heroes of the Storm/Variables.txt",
+      "quote": "GraphicsOptionEffectsDetail"
+    },
+    "https://us.forums.blizzard.com/en/heroes/t/performance-guide/"
+  ],
+  "gain": [
+    "experience"
+  ],
+  "perUser": true,
+  "restart": "none",
+  "applicable": "$d = Get-FpsGameFolder -Name 'MyDocuments'; if (-not $d) { $false } else { $f = Join-Path -Path (Join-Path -Path $d -ChildPath 'Heroes of the Storm') -ChildPath 'Variables.txt'; try { $null = Get-FpsGameValue -Path $f -Format ini -Key 'GraphicsOptionEffectsDetail'; $true } catch { if ($_.FullyQualifiedErrorId -cnotlike 'key-missing*' -and $_.FullyQualifiedErrorId -cnotlike 'file-missing*') { throw }; $false } }",
+  "detect": "$d = Get-FpsGameFolder -Name 'MyDocuments'; $f = Join-Path -Path (Join-Path -Path $d -ChildPath 'Heroes of the Storm') -ChildPath 'Variables.txt'; Get-FpsGameValue -Path $f -Format ini -Key 'GraphicsOptionEffectsDetail'",
+  "target": {
+    "value": "2"
+  },
+  "apply": "$d = Get-FpsGameFolder -Name 'MyDocuments'; $f = Join-Path -Path (Join-Path -Path $d -ChildPath 'Heroes of the Storm') -ChildPath 'Variables.txt'; $null = Set-FpsGameValue -Path $f -Format ini -Key 'GraphicsOptionEffectsDetail' -Value ([string]$Target) -Game 'hots' -Executable 'HeroesOfTheStorm_x64.exe', 'Heroes of the Storm.exe'"
+}

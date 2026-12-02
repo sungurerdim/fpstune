@@ -1,0 +1,22 @@
+{
+  "stream": "gpu_nvidia",
+  "ids": [
+    {"id": "gpu-nvidia:aniso_sample_opt", "state": "ported", "row": "graphics:nvidia_aniso_sample_opt", "unit": "V2"},
+    {"id": "gpu-nvidia:battery_boost", "state": "pending", "unit": "V3", "note": "Blocked: NVIDIA laptop rows are a later lane (unit V3 of #129)."},
+    {"id": "gpu-nvidia:bg_app_fps", "state": "pending-owner", "unit": "V2", "note": "The setting id the old tree wrote (0x10835005) is not in NVIDIA's NvApiDriverSettings.h, so no automatic row can ship (N4). Should a manual row tell the player to keep Background Application Max Frame Rate off (Product Goal 3: a background cap can cap the foreground game) or to turn it on (Product Goal 4: heat saved while the game is not in focus)?"},
+    {"id": "gpu-nvidia:cuda_force_p2", "state": "dropped", "reason": "Out of scope by #129: a compute setting games do not use; its id is not in NVIDIA's NvApiDriverSettings.h either."},
+    {"id": "gpu-nvidia:fps_limit", "state": "ported", "row": "graphics:nvidia_fps_limit", "unit": "V1"},
+    {"id": "gpu-nvidia:low_latency", "state": "ported", "row": "graphics:nvidia_low_latency", "unit": "V1", "note": "Only the published pre-render limit is written (On); the Ultra switch and the control panel record are not in NvApiDriverSettings.h."},
+    {"id": "gpu-nvidia:nvapp_auto_optimize", "state": "pending", "unit": "V3", "note": "Blocked: NVIDIA laptop and NVIDIA App rows are a later lane (unit V3 of #129)."},
+    {"id": "gpu-nvidia:power_mode", "state": "ported", "row": "graphics:nvidia_power_mode", "unit": "V2"},
+    {"id": "gpu-nvidia:shader_cache", "state": "ported", "row": "graphics:nvidia_shader_cache", "unit": "V2"},
+    {"id": "gpu-nvidia:texture_lod_bias", "state": "dropped", "reason": "No primary source says Clamp is the better value: NVIDIA's own help only says a negative bias sharpens texture filtering. The driver default (Allow) is not a harmful state, so there is no guard either."},
+    {"id": "gpu-nvidia:texture_quality", "state": "ported", "row": "graphics:nvidia_texture_quality", "unit": "V2", "note": "A guard for High quality only; Performance and High performance are left alone."},
+    {"id": "gpu-nvidia:threaded_opt", "state": "ported", "row": "graphics:nvidia_threaded_opt", "unit": "V2", "note": "A guard for forced Off only."},
+    {"id": "gpu-nvidia:triple_buffer", "state": "dropped", "reason": "OpenGL only, and NVIDIA's own help names only a benefit with V-Sync on. No primary source for the old tree's claim of added delay, so On is not a harmful state to guard (Product Goal 6, no guards without a harm on record)."},
+    {"id": "gpu-nvidia:vrr_app_override", "state": "ported", "row": "graphics:nvidia_vrr_app_override", "unit": "V1"},
+    {"id": "gpu-nvidia:vrr_mode", "state": "ported", "row": "graphics:nvidia_vrr_mode", "unit": "V1", "note": "A guard for G-SYNC disabled; the old target (fullscreen and windowed) has no primary source and is not written."},
+    {"id": "gpu-nvidia:vsync", "state": "ported", "row": "graphics:nvidia_vsync", "unit": "V1", "note": "The fixed-refresh variant (force V-Sync off) is not ported: the driver default leaves V-Sync to the game."},
+    {"id": "gpu-nvidia:whisper_mode", "state": "pending", "unit": "V3", "note": "Blocked: NVIDIA laptop rows are a later lane (unit V3 of #129)."}
+  ]
+}

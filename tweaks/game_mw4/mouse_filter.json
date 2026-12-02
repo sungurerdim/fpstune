@@ -1,0 +1,30 @@
+{
+  "kind": "tweak",
+  "title": {
+    "en": "Turn off mouse filtering in Modern Warfare 4",
+    "tr": "Modern Warfare 4'te fare filtrelemeyi kapat"
+  },
+  "why": {
+    "en": "Mouse filtering averages several readings of the mouse into one. The aim then trails behind the hand.",
+    "tr": "Fare filtreleme, farenin birkaç okumasını tek bir değerde ortalar. Nişan da elin gerisinden gelir."
+  },
+  "fixed": {
+    "en": "The aim follows the mouse without filtering.",
+    "tr": "Nişan fareyi filtreleme olmadan izliyor."
+  },
+  "risk": "low",
+  "sources": [
+    {
+      "gameFile": "players/*/g.*cod26.*.l.txt",
+      "quote": "MouseFilter@1"
+    }
+  ],
+  "gain": ["latency"],
+  "restart": "none",
+  "guard": true,
+  "perUser": true,
+  "applicable": "@(foreach ($f in @(Get-FpsMw4File -Kind profile)) { foreach ($k in @('MouseFilter@1')) { try { Get-FpsGameValue -Path $f -Format line -Key $k } catch { } } }).Count -gt 0",
+  "detect": "$v = @(@(foreach ($f in @(Get-FpsMw4File -Kind profile)) { foreach ($k in @('MouseFilter@1')) { try { Get-FpsGameValue -Path $f -Format line -Key $k } catch { } } }) | ForEach-Object { [double]::Parse([string]$_, [Globalization.CultureInfo]::InvariantCulture) } | Select-Object -Unique); if ($v.Count -eq 0) { throw 'The key was not read.' }; if ($v.Count -eq 1) { $v[0] } else { 'mixed' }",
+  "target": { "value": 0 },
+  "apply": "foreach ($f in @(Get-FpsMw4File -Kind profile)) { foreach ($k in @('MouseFilter@1')) { $has = $true; try { [void](Get-FpsGameValue -Path $f -Format line -Key $k) } catch { $has = $false }; if ($has) { [void](Set-FpsGameValue -Path $f -Format line -Key $k -Value ([string]$Target) -Game mw4) } } }"
+}

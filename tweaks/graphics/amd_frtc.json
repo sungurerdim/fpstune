@@ -1,0 +1,38 @@
+{
+  "kind": "manual",
+  "title": {
+    "en": "Set Frame Rate Target Control below the refresh rate",
+    "tr": "Frame Rate Target Control ile yenileme hızının altında kal"
+  },
+  "why": {
+    "en": "With AMD FreeSync active, frames above the screen's refresh rate leave its variable range. A limit just below the refresh rate keeps every frame inside it and saves the heat of frames nobody sees.",
+    "tr": "AMD FreeSync etkinken ekranın yenileme hızını aşan kareler değişken aralığın dışına çıkar. Yenileme hızının hemen altındaki bir sınır her kareyi aralığın içinde tutar ve kimsenin görmediği karelerin ısısından kurtarır."
+  },
+  "steps": {
+    "en": [
+      "Do this only when AMD FreeSync is active on the screen you play on; without it, leave Frame Rate Target Control off.",
+      "Open AMD Software, type Graphics in its search box and select Graphics Settings.",
+      "On the Global Graphics page, select Advanced to show the full list.",
+      "Enable Frame Rate Target Control.",
+      "Set Max FPS just below the screen's highest refresh rate: 57 on a 60 Hz screen, 138 on 144 Hz, 224 on 240 Hz.",
+      "If a game has its own profile under Gaming, make the same change there; a game profile overrides the global setting."
+    ],
+    "tr": [
+      "Bunu yalnızca oyun oynadığınız ekranda AMD FreeSync etkinse yapın; etkin değilse Frame Rate Target Control kapalı kalsın.",
+      "AMD Software uygulamasını açın, arama kutusuna Graphics yazın ve Graphics Settings sonucunu seçin.",
+      "Global Graphics sayfasında tam listeyi görmek için Advanced seçeneğine tıklayın.",
+      "Frame Rate Target Control ayarını etkinleştirin.",
+      "Max FPS değerini ekranın en yüksek yenileme hızının hemen altına ayarlayın: 60 Hz ekranda 57, 144 Hz ekranda 138, 240 Hz ekranda 224.",
+      "Bir oyunun Gaming bölümünde kendi profili varsa aynı değişikliği orada da yapın; oyun profili genel ayarın önüne geçer."
+    ]
+  },
+  "risk": "low",
+  "sources": [
+    "https://www.amd.com/en/resources/support-articles/faqs/DH3-012.html"
+  ],
+  "gain": [
+    "latency",
+    "thermal"
+  ],
+  "applicable": "Test-FpsRenderingVendor -Vendor 'amd'"
+}

@@ -1,0 +1,39 @@
+{
+  "kind": "tweak",
+  "title": {
+    "en": "Turn off ambient occlusion in Heroes of the Storm",
+    "tr": "Heroes of the Storm'da ortam perdelemesini kapat"
+  },
+  "why": {
+    "en": "Ambient occlusion adds soft shading where objects meet the ground. It is a pass over every pixel whose whole result is a little shading that tells you nothing about the fight.",
+    "tr": "Ortam perdelemesi nesnelerin zemine değdiği yerlere yumuşak gölge ekler. Bütün piksellerin üzerinden yapılan bir geçiştir ve tüm sonucu, çatışma hakkında hiçbir şey söylemeyen biraz gölgedir."
+  },
+  "fixed": {
+    "en": "The extra soft shading pass is off.",
+    "tr": "Ek yumuşak gölge geçişi kapalı."
+  },
+  "risk": "advanced",
+  "riskNote": {
+    "en": "The battleground looks flatter, because the soft shading under objects is gone.",
+    "tr": "Nesnelerin altındaki yumuşak gölge kalktığı için savaş alanı daha düz görünür."
+  },
+  "sources": [
+    {
+      "gameFile": "Heroes of the Storm/Variables.txt",
+      "quote": "GraphicsOptionSSAO"
+    },
+    "https://us.forums.blizzard.com/en/heroes/t/performance-guide/"
+  ],
+  "gain": [
+    "fps"
+  ],
+  "perUser": true,
+  "restart": "none",
+  "applicable": "$d = Get-FpsGameFolder -Name 'MyDocuments'; if (-not $d) { $false } else { $f = Join-Path -Path (Join-Path -Path $d -ChildPath 'Heroes of the Storm') -ChildPath 'Variables.txt'; try { $null = Get-FpsGameValue -Path $f -Format ini -Key 'GraphicsOptionSSAO'; $true } catch { if ($_.FullyQualifiedErrorId -cnotlike 'key-missing*' -and $_.FullyQualifiedErrorId -cnotlike 'file-missing*') { throw }; $false } }",
+  "detect": "$d = Get-FpsGameFolder -Name 'MyDocuments'; $f = Join-Path -Path (Join-Path -Path $d -ChildPath 'Heroes of the Storm') -ChildPath 'Variables.txt'; Get-FpsGameValue -Path $f -Format ini -Key 'GraphicsOptionSSAO'",
+  "target": {
+    "value": "0"
+  },
+  "apply": "$d = Get-FpsGameFolder -Name 'MyDocuments'; $f = Join-Path -Path (Join-Path -Path $d -ChildPath 'Heroes of the Storm') -ChildPath 'Variables.txt'; $null = Set-FpsGameValue -Path $f -Format ini -Key 'GraphicsOptionSSAO' -Value ([string]$Target) -Game 'hots' -Executable 'HeroesOfTheStorm_x64.exe', 'Heroes of the Storm.exe'",
+  "revert": "$d = Get-FpsGameFolder -Name 'MyDocuments'; $f = Join-Path -Path (Join-Path -Path $d -ChildPath 'Heroes of the Storm') -ChildPath 'Variables.txt'; $null = Set-FpsGameValue -Path $f -Format ini -Key 'GraphicsOptionSSAO' -Value '1' -Game 'hots' -Executable 'HeroesOfTheStorm_x64.exe', 'Heroes of the Storm.exe'"
+}

@@ -1,0 +1,39 @@
+{
+  "kind": "tweak",
+  "title": {
+    "en": "Use flat hero portraits in Heroes of the Storm",
+    "tr": "Heroes of the Storm'da düz kahraman portreleri kullan"
+  },
+  "why": {
+    "en": "Live hero portraits are drawn again in every frame, in a corner of the screen nobody reads during a fight. Flat portraits show the same hero and leave that work to the match.",
+    "tr": "Canlı kahraman portreleri her karede yeniden çizilir, üstelik çatışma sırasında kimsenin bakmadığı bir ekran köşesinde. Düz portreler aynı kahramanı gösterir ve bu işi maça bırakır."
+  },
+  "fixed": {
+    "en": "Hero portraits are now flat pictures instead of live models.",
+    "tr": "Kahraman portreleri artık canlı modeller yerine düz resimler."
+  },
+  "risk": "advanced",
+  "riskNote": {
+    "en": "Hero portraits stop moving and become flat pictures.",
+    "tr": "Kahraman portreleri hareket etmeyi bırakır ve düz resimlere dönüşür."
+  },
+  "sources": [
+    {
+      "gameFile": "Heroes of the Storm/Variables.txt",
+      "quote": "GraphicsOptionPortraits"
+    },
+    "https://us.forums.blizzard.com/en/heroes/t/performance-guide/"
+  ],
+  "gain": [
+    "fps"
+  ],
+  "perUser": true,
+  "restart": "none",
+  "applicable": "$d = Get-FpsGameFolder -Name 'MyDocuments'; if (-not $d) { $false } else { $f = Join-Path -Path (Join-Path -Path $d -ChildPath 'Heroes of the Storm') -ChildPath 'Variables.txt'; try { $null = Get-FpsGameValue -Path $f -Format ini -Key 'GraphicsOptionPortraits'; $true } catch { if ($_.FullyQualifiedErrorId -cnotlike 'key-missing*' -and $_.FullyQualifiedErrorId -cnotlike 'file-missing*') { throw }; $false } }",
+  "detect": "$d = Get-FpsGameFolder -Name 'MyDocuments'; $f = Join-Path -Path (Join-Path -Path $d -ChildPath 'Heroes of the Storm') -ChildPath 'Variables.txt'; Get-FpsGameValue -Path $f -Format ini -Key 'GraphicsOptionPortraits'",
+  "target": {
+    "value": "0"
+  },
+  "apply": "$d = Get-FpsGameFolder -Name 'MyDocuments'; $f = Join-Path -Path (Join-Path -Path $d -ChildPath 'Heroes of the Storm') -ChildPath 'Variables.txt'; $null = Set-FpsGameValue -Path $f -Format ini -Key 'GraphicsOptionPortraits' -Value ([string]$Target) -Game 'hots' -Executable 'HeroesOfTheStorm_x64.exe', 'Heroes of the Storm.exe'",
+  "revert": "$d = Get-FpsGameFolder -Name 'MyDocuments'; $f = Join-Path -Path (Join-Path -Path $d -ChildPath 'Heroes of the Storm') -ChildPath 'Variables.txt'; $null = Set-FpsGameValue -Path $f -Format ini -Key 'GraphicsOptionPortraits' -Value '1' -Game 'hots' -Executable 'HeroesOfTheStorm_x64.exe', 'Heroes of the Storm.exe'"
+}

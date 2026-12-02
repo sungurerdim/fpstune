@@ -1,0 +1,32 @@
+{
+  "stream": "network",
+  "ids": [
+    {"id": "network:congestion_provider", "state": "pending", "unit": "S2a"},
+    {"id": "network:default_ttl", "state": "pending", "unit": "S2b"},
+    {"id": "network:dns_hosts_priority", "state": "pending", "unit": "S2d"},
+    {"id": "network:dns_local_priority", "state": "pending", "unit": "S2d"},
+    {"id": "network:dns_netbt_priority", "state": "pending", "unit": "S2d"},
+    {"id": "network:dns_query_priority", "state": "pending", "unit": "S2d"},
+    {"id": "network:ipv6_privacy", "state": "pending", "unit": "S2b"},
+    {"id": "network:ipv6_random_identifiers", "state": "pending", "unit": "S2b"},
+    {"id": "network:max_user_port", "state": "pending", "unit": "S2d"},
+    {"id": "network:nagle_algorithm", "state": "pending", "unit": "S2a"},
+    {"id": "network:qos_bandwidth", "state": "pending", "unit": "S2a"},
+    {"id": "network:receive_segment_coalescing", "state": "pending", "unit": "S2a"},
+    {"id": "network:receive_side_scaling", "state": "pending", "unit": "S2a"},
+    {"id": "network:tcp_ack_frequency", "state": "pending", "unit": "S2a"},
+    {"id": "network:tcp_auto_tuning", "state": "pending", "unit": "S2a"},
+    {"id": "network:tcp_del_ack_ticks", "state": "pending", "unit": "S2d"},
+    {"id": "network:tcp_ecn", "state": "pending", "unit": "S2b"},
+    {"id": "network:tcp_fast_open", "state": "dropped", "reason": "No effect on Windows client game traffic (#128 drop list)."},
+    {"id": "network:tcp_num_connections", "state": "pending", "unit": "S2d"},
+    {"id": "network:tcp_timestamps", "state": "pending", "unit": "S2b"},
+    {"id": "network:teredo", "state": "ported", "row": "network:teredo"},
+    {"id": "network:throttling_index", "state": "pending", "unit": "S2c"},
+    {"id": "network:time_wait_delay", "state": "pending", "unit": "S2d"},
+    {"id": "network:wifi_radio_when_wired", "state": "pending", "unit": "S2a"},
+    {"id": "system:network_afd_receive_window", "state": "pending", "unit": "S2c"},
+    {"id": "system:network_afd_send_window", "state": "pending", "unit": "S2c"},
+    {"id": "system:network_dscp_qos", "state": "pending", "unit": "S2b"}
+  ]
+}

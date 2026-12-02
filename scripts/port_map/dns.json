@@ -1,0 +1,7 @@
+{
+  "stream": "dns",
+  "ids": [
+    {"id": "network:dns_over_https", "state": "pending", "unit": "S4b", "note": "To be replaced by the DoH row of S4b (D-15): set state replaced and by when that row exists."},
+    {"id": "network:dns_security", "state": "pending", "unit": "S4a", "note": "To be replaced by the resolver row of S4a (D-15): set state replaced and by when that row exists."}
+  ]
+}

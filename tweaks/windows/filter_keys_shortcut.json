@@ -1,0 +1,36 @@
+{
+  "kind": "tweak",
+  "title": {
+    "en": "Turn off the Filter Keys shortcut",
+    "tr": "Filtre Tuşları kısayolunu kapat"
+  },
+  "why": {
+    "en": "Holding the right Shift key for eight seconds opens a Filter Keys prompt that takes the keyboard away from the game. With the shortcut off, a held key stays in the game.",
+    "tr": "Sağ Shift tuşunu sekiz saniye basılı tutmak, klavyeyi oyundan alan bir Filtre Tuşları penceresi açar. Kısayol kapalıyken basılı tutulan tuş oyunda kalır."
+  },
+  "fixed": {
+    "en": "The Filter Keys shortcut is off.",
+    "tr": "Filtre Tuşları kısayolu kapalı."
+  },
+  "risk": "low",
+  "sources": [
+    "https://learn.microsoft.com/en-us/windows/win32/api/winuser/ns-winuser-filterkeys",
+    "https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-systemparametersinfow",
+    "https://support.microsoft.com/en-us/accessibility/windows/windows-keyboard-shortcuts-for-accessibility"
+  ],
+  "gain": [
+    "experience"
+  ],
+  "restart": "none",
+  "perUser": true,
+  "needs": [
+    "native"
+  ],
+  "applicable": "$m = [Runtime.InteropServices.Marshal]::AllocHGlobal(24); try { [Runtime.InteropServices.Marshal]::WriteInt32($m, 0, 24); [Runtime.InteropServices.Marshal]::WriteInt32($m, 4, 0); [Runtime.InteropServices.Marshal]::WriteInt32($m, 8, 0); [Runtime.InteropServices.Marshal]::WriteInt32($m, 12, 0); [Runtime.InteropServices.Marshal]::WriteInt32($m, 16, 0); [Runtime.InteropServices.Marshal]::WriteInt32($m, 20, 0); $r = Invoke-FpsNative -Library 'user32.dll' -Export 'SystemParametersInfoW' -Return 'int32' -Parameters 'uint32', 'uint32', 'intptr', 'uint32' -Arguments 0x0032, 24, $m, 0; [bool]($r.Available -and [int]$r.Value -ne 0 -and ([Runtime.InteropServices.Marshal]::ReadInt32($m, 4) -band 1) -eq 0) } finally { [Runtime.InteropServices.Marshal]::FreeHGlobal($m) }",
+  "detect": "$m = [Runtime.InteropServices.Marshal]::AllocHGlobal(24); try { [Runtime.InteropServices.Marshal]::WriteInt32($m, 0, 24); [Runtime.InteropServices.Marshal]::WriteInt32($m, 4, 0); [Runtime.InteropServices.Marshal]::WriteInt32($m, 8, 0); [Runtime.InteropServices.Marshal]::WriteInt32($m, 12, 0); [Runtime.InteropServices.Marshal]::WriteInt32($m, 16, 0); [Runtime.InteropServices.Marshal]::WriteInt32($m, 20, 0); $r = Invoke-FpsNative -Library 'user32.dll' -Export 'SystemParametersInfoW' -Return 'int32' -Parameters 'uint32', 'uint32', 'intptr', 'uint32' -Arguments 0x0032, 24, $m, 0; if (-not $r.Available -or [int]$r.Value -eq 0) { throw 'Windows did not answer for Filter Keys.' }; [int](([Runtime.InteropServices.Marshal]::ReadInt32($m, 4) -band 4) -ne 0) } finally { [Runtime.InteropServices.Marshal]::FreeHGlobal($m) }",
+  "target": {
+    "value": 0
+  },
+  "apply": "$m = [Runtime.InteropServices.Marshal]::AllocHGlobal(24); try { [Runtime.InteropServices.Marshal]::WriteInt32($m, 0, 24); [Runtime.InteropServices.Marshal]::WriteInt32($m, 4, 0); [Runtime.InteropServices.Marshal]::WriteInt32($m, 8, 0); [Runtime.InteropServices.Marshal]::WriteInt32($m, 12, 0); [Runtime.InteropServices.Marshal]::WriteInt32($m, 16, 0); [Runtime.InteropServices.Marshal]::WriteInt32($m, 20, 0); $r = Invoke-FpsNative -Library 'user32.dll' -Export 'SystemParametersInfoW' -Return 'int32' -Parameters 'uint32', 'uint32', 'intptr', 'uint32' -Arguments 0x0032, 24, $m, 0; if (-not $r.Available -or [int]$r.Value -eq 0) { throw 'Windows did not answer for Filter Keys.' }; [Runtime.InteropServices.Marshal]::WriteInt32($m, 4, ([Runtime.InteropServices.Marshal]::ReadInt32($m, 4) -band (-bnot 4))); $r = Invoke-FpsNative -Library 'user32.dll' -Export 'SystemParametersInfoW' -Return 'int32' -Parameters 'uint32', 'uint32', 'intptr', 'uint32' -Arguments 0x0033, 24, $m, 3; if (-not $r.Available -or [int]$r.Value -eq 0) { throw 'Windows did not answer for Filter Keys.' } } finally { [Runtime.InteropServices.Marshal]::FreeHGlobal($m) }",
+  "revert": "$m = [Runtime.InteropServices.Marshal]::AllocHGlobal(24); try { [Runtime.InteropServices.Marshal]::WriteInt32($m, 0, 24); [Runtime.InteropServices.Marshal]::WriteInt32($m, 4, 0); [Runtime.InteropServices.Marshal]::WriteInt32($m, 8, 0); [Runtime.InteropServices.Marshal]::WriteInt32($m, 12, 0); [Runtime.InteropServices.Marshal]::WriteInt32($m, 16, 0); [Runtime.InteropServices.Marshal]::WriteInt32($m, 20, 0); $r = Invoke-FpsNative -Library 'user32.dll' -Export 'SystemParametersInfoW' -Return 'int32' -Parameters 'uint32', 'uint32', 'intptr', 'uint32' -Arguments 0x0032, 24, $m, 0; if (-not $r.Available -or [int]$r.Value -eq 0) { throw 'Windows did not answer for Filter Keys.' }; [Runtime.InteropServices.Marshal]::WriteInt32($m, 4, ([Runtime.InteropServices.Marshal]::ReadInt32($m, 4) -bor 4)); $r = Invoke-FpsNative -Library 'user32.dll' -Export 'SystemParametersInfoW' -Return 'int32' -Parameters 'uint32', 'uint32', 'intptr', 'uint32' -Arguments 0x0033, 24, $m, 3; if (-not $r.Available -or [int]$r.Value -eq 0) { throw 'Windows did not answer for Filter Keys.' } } finally { [Runtime.InteropServices.Marshal]::FreeHGlobal($m) }"
+}

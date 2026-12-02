@@ -62,6 +62,16 @@ BeforeDiscovery {
         'source-game-file-without-quote' = 'a game-file source quotes the text it read'
         'source-game-file-unknown-key' = 'a game-file source has gameFile and quote only'
         'source-not-https'           = 'a URL source is https'
+        'game-not-a-name'            = 'game is one lower-case name'
+        'vendor-without-siblings'    = 'a vendor row names its siblings (C10)'
+        'siblings-without-vendor'    = 'siblings belongs to a vendor row'
+        'siblings-one-vendor'        = 'siblings answers both other vendors'
+        'siblings-gap-without-reason' = 'a gap carries its reason'
+        'vendor-unknown'             = 'vendor is nvidia, amd or intel'
+        'tweak-with-volume'          = 'volume belongs to a cleanup'
+        'okexit-zero'                = 'okExit never lists 0'
+        'okexit-text'                = 'okExit holds whole numbers'
+        'manual-with-okexit'         = 'okExit belongs to a row with commands'
     }
     $script:invalidCases = @(foreach ($key in $rules.Keys) {
             @{ Name = $key; Rule = $rules[$key]; Path = Join-Path $fixtureRoot "invalid/$key.json" }

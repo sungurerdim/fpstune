@@ -60,7 +60,7 @@ Describe 'Row test helper: the registry table' {
 
 Describe 'Row test helper: Test-FpsRow' {
     It 'stops on a cmdlet the test does not fake' {
-        { Test-FpsRow 'network:teredo' (New-FpsTestPc) } | Should -Throw '*calls Get-NetTeredoConfiguration, which this test does not fake*'
+        { Test-FpsRow 'network:teredo' (New-FpsTestPc) } | Should -Throw '*calls Get-CimInstance, which this test does not fake*'
     }
 
     It 'runs a file-list cleanup row inside a folder of the test and restores the environment' {
@@ -96,11 +96,76 @@ Describe 'Row test helper: Test-FpsRow' {
         $r.Message | Should -BeLike '*3*GB*'
     }
 
+    It 'measures a row that names its volume on that volume (-DriveFreeBytes)' {
+        $pc = New-FpsTestPc -FreeBytes 1000 -DriveFreeBytes @{ 'D:' = 2000 } -Tools @{ 'vssadmin.exe' = { $FpsPc.DriveFreeBytes['D:'] += 2147483648 } }
+        $r = Test-FpsRow 'cleanup:volume_tool' $pc -Root $script:fixtures
+        $r.Applied | Should -Be 'fixed'
+        $r.Message | Should -BeLike '*2.0 GB*'
+    }
+
     It 'fails a row whose tool exits with an error, and skips one whose tool is absent' {
         $pc = New-FpsTestPc -Tools @{ 'dism.exe' = { $global:LASTEXITCODE = 5 } }
         $r = Test-FpsRow 'cleanup:component_store' $pc -Root $script:fixtures
         $r.Applied | Should -Be 'failed'
         $r.ApplyReason | Should -Be 'native-exit'
         (Test-FpsRow 'cleanup:component_store' (New-FpsTestPc) -Root $script:fixtures).Before | Should -Be 'not-applicable'
+    }
+}
+
+Describe 'Row test helper: a game config file as a table' {
+    BeforeAll {
+        function script:New-GamePc([hashtable]$File, [string[]]$Running = @()) {
+            $files = @{}
+            if ($File) { $files['title-options'] = $File }
+            New-FpsTestPc -GameFiles $files -RunningGames $Running -State @{ Has = [bool]$File } -Commands @{ 'Get-FpsTitleFile' = { if ($FpsPc.State.Has) { 'title-options' } } }
+        }
+    }
+
+    It 'runs a game row like a registry row: read, write, read, revert, read' {
+        $pc = New-GamePc @{ Bloom = '1'; Other = 'x' }
+        $r = Test-FpsRow 'game_title:bloom' $pc -Root $script:fixtures
+        $r.Before | Should -Be 'will-fix'
+        $r.Writes | Should -Be @('game-set title-options Bloom=0')
+        $r.After | Should -Be 'already-right'
+        $r.RevertWrites | Should -Be @('game-set title-options Bloom=1')
+        $r.Final | Should -Be 'will-fix'
+        $pc.GameFiles['title-options'].Other | Should -Be 'x'
+    }
+
+    It 'refuses the write while the game runs, like the real writer' {
+        $pc = New-GamePc @{ Bloom = '1' } @('title')
+        $r = Test-FpsRow 'game_title:bloom' $pc -Root $script:fixtures
+        $r.Applied | Should -Be 'failed'
+        $r.Writes.Count | Should -Be 0
+        $pc.GameFiles['title-options'].Bloom | Should -Be '1'
+    }
+
+    It 'reads <Class> when <Case>' -ForEach @(
+        @{ Class = 'unreadable'; Case = 'the key is not in the file'; File = @{ Other = 'x' } }
+        @{ Class = 'not-applicable'; Case = 'the game is not installed'; File = $null }
+    ) {
+        (Test-FpsRow 'game_title:bloom' (New-GamePc $File) -Root $script:fixtures).Before | Should -Be $Class
+    }
+}
+
+Describe 'Row test helper: a COM object' {
+    It 'hands the row the object of the test, logs the call and leaves every other New-Object real' {
+        $bin = [pscustomobject]@{ }
+        $bin | Add-Member -MemberType ScriptMethod -Name Size -Value { $FpsPc.State.Bytes }
+        $bin | Add-Member -MemberType ScriptMethod -Name Empty -Value { $FpsPc.State.Bytes = 0 }
+        $shell = [pscustomobject]@{ Bin = $bin }
+        $shell | Add-Member -MemberType ScriptMethod -Name Namespace -Value { param($Id) if ($Id -eq 10) { $this.Bin } }
+        $pc = New-FpsTestPc -State @{ Bytes = 5MB } -Com @{ 'Shell.Application' = $shell }
+        $r = Test-FpsRow 'cleanup:com_bin' $pc -Root $script:fixtures
+        $r.Before | Should -Be 'cleanup'
+        $r.Applied | Should -Be 'fixed'
+        $r.Writes | Should -Contain 'com Shell.Application'
+        $r.After | Should -Be 'already-right'
+    }
+
+    It 'stops a row that asks for a COM object the test did not give' {
+        $r = Test-FpsRow 'cleanup:com_bin' (New-FpsTestPc) -Root $script:fixtures
+        $r.Before | Should -Be 'unreadable'
+        $r.Error | Should -BeLike '*not a COM object of this test*'
     }
 }

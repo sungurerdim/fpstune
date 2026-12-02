@@ -34,5 +34,12 @@
     "latency",
     "thermal"
   ],
+  "vendor": "amd",
+  "siblings": {
+    "nvidia": "graphics:nvidia_fps_limit",
+    "intel": {
+      "gap": "No frame limiter is named on the Intel pages read."
+    }
+  },
   "applicable": "Test-FpsRenderingVendor -Vendor 'amd'"
 }

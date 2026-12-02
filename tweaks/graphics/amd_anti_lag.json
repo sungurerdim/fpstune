@@ -30,5 +30,12 @@
   "gain": [
     "latency"
   ],
+  "vendor": "amd",
+  "siblings": {
+    "nvidia": "graphics:nvidia_low_latency",
+    "intel": {
+      "gap": "Intel's product page names a low latency mode for DirectX 9 and 11 titles but gives no menu location."
+    }
+  },
   "applicable": "Test-FpsRenderingVendor -Vendor 'amd'"
 }

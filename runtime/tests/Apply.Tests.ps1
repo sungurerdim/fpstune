@@ -524,7 +524,7 @@ Describe 'Apply and revert of in-memory rows' {
         It 'has an en and a tr sentence for the code <_>' -ForEach @(
             'no-entry', 'apply-error', 'native-exit', 'not-verified', 'after-cycle', 'no-restore-point',
             'restore-point-disabled', 'restore-point-failed', 'restore-point-unconfirmed',
-            'no-revert', 'revert-error', 'revert-unreadable', 'revert-no-change', 'cleanup-none'
+            'no-revert', 'revert-error', 'revert-unreadable', 'revert-no-change', 'cleanup-none', 'game-running'
         ) {
             $script:FpsApplyReasonCodes | Should -Contain $_
             $en = Get-ReasonString en $_
@@ -552,6 +552,57 @@ Describe 'Apply and revert of in-memory rows' {
             $found = @([regex]::Matches($text, "(?:-Reason|Reason\s*=|-ErrorReason)\s+'([a-z-]+)'") | ForEach-Object { $_.Groups[1].Value } | Sort-Object -Unique)
             $found.Count | Should -BeGreaterThan 8
             foreach ($code in $found) { $script:FpsApplyReasonCodes | Should -Contain $code }
+        }
+    }
+
+    Context 'preflight: a running game or launcher (#113)' {
+        BeforeAll {
+            # GameConfig.ps1 is not loaded here: the seam is the one function Apply calls.
+            function script:Get-FpsGameRunState { param([string]$Game) }
+            function script:Get-GameStates {
+                foreach ($n in 'a', 'b', 'c', 'd') { $global:FpsMem[$n] = 0 }
+                $mw4 = New-MemRow 'a'; $mw4.Id = 'game_mw4:a'
+                $steam = New-MemRow 'b' @{ game = 'steam' }
+                $hots = New-MemRow 'c'; $hots.Id = 'game_hots:c'
+                Get-MemStates @($mw4, $steam, $hots, (New-MemRow 'd'))
+            }
+        }
+
+        It 'skips the settings of what runs with the reason game-running, writes nothing for them, fixes the rest' {
+            Mock Get-FpsGameRunState { [pscustomobject]@{ State = $(if ($Game -ceq 'mw4' -or $Game -ceq 'steam') { 'running' } else { 'not-running' }) } }
+            $result = Invoke-FpsApply -Rows (Get-GameStates) -Language tr
+            foreach ($id in 'game_mw4:a', 'mem:b') {
+                $row = @($result.Rows | Where-Object { $_.RowId -ceq $id })[0]
+                $row.Status | Should -BeExactly 'skipped'
+                $row.Reason | Should -BeExactly 'game-running'
+                $row.Message | Should -BeExactly (Get-ReasonString tr 'game-running')
+            }
+            $global:FpsMem['a'] | Should -Be 0
+            $global:FpsMem['b'] | Should -Be 0
+            @($result.Rows | Where-Object { $_.Status -ceq 'fixed' } | ForEach-Object { $_.RowId }) | Should -Be @('game_hots:c', 'mem:d')
+            @($result.Journal | Where-Object { $_.Reason -ceq 'game-running' }).Count | Should -Be 2
+        }
+
+        It 'does not skip a game that is closed or whose state cannot be told (the writer decides)' {
+            Mock Get-FpsGameRunState { if ($Game -ceq 'mw4') { throw 'no process list' }; [pscustomobject]@{ State = 'unknown' } }
+            $result = Invoke-FpsApply -Rows (Get-GameStates) -Language en
+            @($result.Rows | Where-Object { $_.Status -ceq 'fixed' }).Count | Should -Be 4
+        }
+
+        It 'takes no restore point when every setting to fix is skipped' {
+            Mock Get-FpsGameRunState { [pscustomobject]@{ State = 'running' } }
+            $all = Get-GameStates
+            $states = @($all | Where-Object { $_.Id -cne 'mem:d' })
+            $result = Invoke-FpsApply -Rows $states -Language en
+            $result.RestorePointState | Should -BeExactly 'not-needed'
+            Should -Invoke Get-ComputerRestorePoint -Times 0
+        }
+
+        It 'asks about no process when no setting belongs to a game' {
+            Mock Get-FpsGameRunState { throw 'must not be asked' }
+            $global:FpsMem['d'] = 0
+            (Invoke-FpsApply -Rows (Get-MemStates @(New-MemRow 'd')) -Language en).Rows[0].Status | Should -BeExactly 'fixed'
+            Should -Invoke Get-FpsGameRunState -Times 0
         }
     }
 
@@ -605,6 +656,26 @@ Describe 'Apply and revert of in-memory rows' {
             $r = Invoke-FpsApply -Rows (Get-MemStates @(New-CleanRow t @{ detect = '-1'; apply = '$script:free = 1000 + 2GB' }))
             (Get-MemResult $r t).Status | Should -BeExactly 'fixed'
             (Get-MemResult $r t).Message | Should -BeExactly 'Row t: 2.0 GB freed.'
+        }
+
+        It 'measures the gain on the row''s own volume when the row names one' {
+            $script:freeOn = @{ 'C:' = 1000; 'D:' = 5000 }
+            $env:SystemDrive = 'C:'
+            Mock Get-FpsFreeBytes { $script:freeOn[$Drive] }
+            $row = New-CleanRow t @{ detect = '-1'; volume = '''D:'''; apply = '$script:freeOn[''D:''] += 3GB' }
+            $r = Invoke-FpsApply -Rows (Get-MemStates @($row))
+            (Get-MemResult $r t).Message | Should -BeExactly 'Row t: 3.0 GB freed.'
+            Should -Invoke Get-FpsFreeBytes -Times 2 -Exactly -ParameterFilter { $Drive -ceq 'D:' }
+            Should -Invoke Get-FpsFreeBytes -Times 0 -Exactly -ParameterFilter { $Drive -cne 'D:' }
+        }
+
+        It 'prints no size, and still runs, when the row''s volume cannot be told' {
+            Mock Get-FpsFreeBytes { 1000 }
+            $row = New-CleanRow t @{ detect = '-1'; volume = 'throw ''no volume'''; apply = '$unused = 1' }
+            $r = Invoke-FpsApply -Rows (Get-MemStates @($row))
+            (Get-MemResult $r t).Status | Should -BeExactly 'fixed'
+            (Get-MemResult $r t).Message | Should -BeExactly 'Row t: done.'
+            Should -Invoke Get-FpsFreeBytes -Times 0 -Exactly
         }
 
         It 'prints no size when none was measured' {

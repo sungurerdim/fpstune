@@ -64,9 +64,34 @@
       "description": "Cleanup rows only: destructive (what it deletes cannot be rebuilt) or evidence-erasing (it deletes what a crash or fault leaves behind). Such a row never runs without its own confirmation, so it is never in the default set.",
       "enum": ["destructive", "evidence-erasing"]
     },
+    "volume": {
+      "description": "Cleanup rows only: a read command that returns the drive (for example D:) on which the row frees space, when that is not the system drive. It gets $Instance. A row whose detect answers -1 is then measured by the free space of that drive.",
+      "$ref": "#/$defs/command"
+    },
     "perUser": {
       "description": "true when the row reads or writes the signed-in user's own state (HKCU, the user profile). When another account approved the elevation, that state belongs to the approving account, so the row is not applicable (C9).",
       "type": "boolean"
+    },
+    "game": {
+      "description": "The game or launcher whose own file the row writes, when the folder does not say it (a Steam row under tweaks/background). A row under tweaks/game_<title> belongs to <title> and needs no game field. While it runs, the row is skipped (#113).",
+      "type": "string",
+      "pattern": "^[a-z0-9]+$"
+    },
+    "vendor": {
+      "description": "The GPU vendor a vendor-specific row is for. Such a row names its siblings (C10).",
+      "enum": ["nvidia", "amd", "intel"]
+    },
+    "siblings": {
+      "description": "C10: for each other GPU vendor, the row that does the same thing there (its id), or a gap with the reason no such row ships. The gate checks that both other vendors are answered.",
+      "type": "object",
+      "additionalProperties": false,
+      "minProperties": 2,
+      "maxProperties": 2,
+      "properties": {
+        "nvidia": { "$ref": "#/$defs/sibling" },
+        "amd": { "$ref": "#/$defs/sibling" },
+        "intel": { "$ref": "#/$defs/sibling" }
+      }
     },
     "applicable": { "$ref": "#/$defs/command" },
     "instances": { "$ref": "#/$defs/command" },
@@ -85,6 +110,13 @@
     },
     "apply": { "$ref": "#/$defs/command" },
     "revert": { "$ref": "#/$defs/command" },
+    "okExit": {
+      "description": "Exit codes, besides 0, with which the native tool of apply or revert reports success (verifier.exe /reset answers 2, Dism answers 3010 for 'restart needed'). Any other non-zero code fails the row.",
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": { "type": "integer", "not": { "const": 0 } }
+    },
     "restart": { "enum": ["none", "reboot"] },
     "after": {
       "type": "array",
@@ -96,12 +128,13 @@
       "enum": ["mouse_acceleration", "dns_servers", "telemetry", "dscp_qos", "browser_cache_cleanup"]
     }
   },
+  "dependentRequired": { "vendor": ["siblings"], "siblings": ["vendor"] },
   "allOf": [
     {
       "if": { "properties": { "kind": { "const": "tweak" } }, "required": ["kind"] },
       "then": {
         "required": ["fixed", "detect", "target", "apply"],
-        "not": { "anyOf": [{ "required": ["steps"] }, { "required": ["default"] }, { "required": ["group"] }, { "required": ["caution"] }] }
+        "not": { "anyOf": [{ "required": ["steps"] }, { "required": ["default"] }, { "required": ["group"] }, { "required": ["caution"] }, { "required": ["volume"] }] }
       }
     },
     {
@@ -138,10 +171,13 @@
             { "required": ["target"] },
             { "required": ["fixed"] },
             { "required": ["restart"] },
+            { "required": ["okExit"] },
+            { "required": ["game"] },
             { "required": ["guard"] },
             { "required": ["default"] },
             { "required": ["group"] },
-            { "required": ["caution"] }
+            { "required": ["caution"] },
+            { "required": ["volume"] }
           ]
         }
       }
@@ -156,6 +192,7 @@
       "then": { "required": ["riskNote"] }
     },
     {
+      "description": "A row whose risk is moderate or advanced needs at least two sources. (A validator reports this as minItems at /sources; the gate says it in words as SR2.)",
       "if": { "properties": { "risk": { "enum": ["moderate", "advanced"] } }, "required": ["risk"] },
       "then": { "properties": { "sources": { "minItems": 2 } } }
     }
@@ -194,6 +231,17 @@
         "gameFile": { "type": "string", "minLength": 1 },
         "quote": { "type": "string", "minLength": 1 }
       }
+    },
+    "sibling": {
+      "oneOf": [
+        { "$ref": "#/$defs/rowId" },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["gap"],
+          "properties": { "gap": { "type": "string", "minLength": 10 } }
+        }
+      ]
     },
     "rowId": { "type": "string", "pattern": "^[a-z0-9_]+:[a-z0-9_]+$" }
   }

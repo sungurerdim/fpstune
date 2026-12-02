@@ -1,0 +1,28 @@
+{
+  "kind": "tweak",
+  "title": {
+    "en": "Check a mapped exit code",
+    "tr": "Eslenen bir cikis kodunu denetle"
+  },
+  "why": {
+    "en": "Fixture for one gate rule.",
+    "tr": "Tek bir kapi kurali icin fikstur."
+  },
+  "fixed": {
+    "en": "Fixture fixed.",
+    "tr": "Fikstur duzeldi."
+  },
+  "risk": "safe",
+  "sources": [
+    "https://learn.microsoft.com/powershell/module/microsoft.powershell.management/set-itemproperty"
+  ],
+  "gain": [
+    "experience"
+  ],
+  "detect": "[string](Get-ItemProperty -Path 'HKLM:\\SOFTWARE\\FpsTuneFixture' -Name Value -ErrorAction Stop).Value",
+  "target": {
+    "value": "1"
+  },
+  "apply": "& \"$env:SystemRoot\\System32\\verifier.exe\" /reset | Out-Null; if ($LASTEXITCODE -eq 2) { $global:LASTEXITCODE = 0 }",
+  "revert": "Remove-ItemProperty -Path 'HKLM:\\SOFTWARE\\FpsTuneFixture' -Name Value"
+}

@@ -21,6 +21,15 @@
     "fps",
     "experience"
   ],
+  "vendor": "nvidia",
+  "siblings": {
+    "amd": {
+      "gap": "AMD documents only Reset Shader Cache, an action; no on/off switch is named on an AMD page, so gpu-amd:shader_cache is held."
+    },
+    "intel": {
+      "gap": "No shader cache switch is named on the Intel pages read."
+    }
+  },
   "restart": "none",
   "guard": true,
   "needs": [

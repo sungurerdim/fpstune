@@ -27,5 +27,12 @@
   "gain": [
     "latency"
   ],
+  "vendor": "amd",
+  "siblings": {
+    "nvidia": "graphics:nvidia_vsync",
+    "intel": {
+      "gap": "No menu location for frame synchronization on an Intel page."
+    }
+  },
   "applicable": "Test-FpsRenderingVendor -Vendor 'amd'"
 }

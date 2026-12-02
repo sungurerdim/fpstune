@@ -1,0 +1,32 @@
+{
+  "kind": "tweak",
+  "title": {
+    "en": "Turn on variable refresh rate for older games",
+    "tr": "Eski oyunlar için değişken yenileme hızını aç"
+  },
+  "why": {
+    "en": "Some full screen DirectX 11 games do not use variable refresh rate on their own, so the image tears or needs V-Sync and its input delay. With this on, Windows adds it for those games.",
+    "tr": "Bazı tam ekran DirectX 11 oyunları değişken yenileme hızını kendiliğinden kullanmaz; görüntü yırtılır ya da V-Sync ve getirdiği giriş gecikmesi gerekir. Bu ayar açıkken Windows bu oyunlara onu ekler."
+  },
+  "fixed": {
+    "en": "Windows now adds variable refresh rate to games that lack it.",
+    "tr": "Windows artık değişken yenileme hızını onu kullanmayan oyunlara ekliyor."
+  },
+  "risk": "low",
+  "sources": [
+    "https://devblogs.microsoft.com/directx/navigating-the-redesigned-graphics-settings-page/"
+  ],
+  "gain": [
+    "experience",
+    "latency"
+  ],
+  "restart": "none",
+  "perUser": true,
+  "applicable": "try { $p = Get-FpsPanels; [bool](@($p | Where-Object { $null -ne $_ -and $_.Vrr -eq $true }).Count -gt 0) } catch { $false }",
+  "detect": "$cur = [string](Get-ItemProperty -Path 'HKCU:\\Software\\Microsoft\\DirectX\\UserGpuPreferences' -ErrorAction SilentlyContinue).DirectXUserGlobalSettings; $t = @($cur.Split(';') | Where-Object { $_.Trim().StartsWith('VRROptimizeEnable=', [StringComparison]::Ordinal) } | Select-Object -Last 1); if ($t.Count -eq 1 -and $t[0].Split('=')[1].Trim() -ceq '1') { 1 } else { 0 }",
+  "target": {
+    "value": 1
+  },
+  "apply": "$k = 'HKCU:\\Software\\Microsoft\\DirectX\\UserGpuPreferences'; if (-not (Test-Path -LiteralPath $k)) { New-Item -Path $k -Force | Out-Null }; $cur = [string](Get-ItemProperty -Path 'HKCU:\\Software\\Microsoft\\DirectX\\UserGpuPreferences' -ErrorAction SilentlyContinue).DirectXUserGlobalSettings; $keep = @($cur.Split(';') | Where-Object { $_.Trim() -and -not $_.Trim().StartsWith('VRROptimizeEnable=', [StringComparison]::Ordinal) }); Set-ItemProperty -LiteralPath $k -Name DirectXUserGlobalSettings -Value (((@($keep) + ('VRROptimizeEnable=' + [int]$Target)) -join ';') + ';') -Type String -ErrorAction Stop",
+  "revert": "$k = 'HKCU:\\Software\\Microsoft\\DirectX\\UserGpuPreferences'; $cur = [string](Get-ItemProperty -Path 'HKCU:\\Software\\Microsoft\\DirectX\\UserGpuPreferences' -ErrorAction SilentlyContinue).DirectXUserGlobalSettings; $keep = @($cur.Split(';') | Where-Object { $_.Trim() -and -not $_.Trim().StartsWith('VRROptimizeEnable=', [StringComparison]::Ordinal) }); if ($keep.Count -eq 0) { Remove-ItemProperty -Path $k -Name DirectXUserGlobalSettings -ErrorAction SilentlyContinue } else { Set-ItemProperty -LiteralPath $k -Name DirectXUserGlobalSettings -Value ((@($keep) -join ';') + ';') -Type String -ErrorAction Stop }"
+}

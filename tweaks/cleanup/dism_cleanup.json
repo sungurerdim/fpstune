@@ -19,5 +19,8 @@
   "group": "system",
   "applicable": "$v = Get-Volume -DriveLetter ([string]$env:SystemDrive).Substring(0, 1) -ErrorAction Stop; [long]$v.SizeRemaining -lt 20GB -or [long]$v.SizeRemaining * 10 -lt [long]$v.Size",
   "detect": "-1",
-  "apply": "& \"$env:SystemRoot\\System32\\Dism.exe\" /Online /Cleanup-Image /StartComponentCleanup /NoRestart | Out-Null; if ($LASTEXITCODE -eq 3010) { $global:LASTEXITCODE = 0 }"
+  "apply": "& \"$env:SystemRoot\\System32\\Dism.exe\" /Online /Cleanup-Image /StartComponentCleanup /NoRestart | Out-Null",
+  "okExit": [
+    3010
+  ]
 }

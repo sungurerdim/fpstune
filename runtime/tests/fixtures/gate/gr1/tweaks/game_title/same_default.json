@@ -1,0 +1,32 @@
+{
+  "kind": "tweak",
+  "title": {
+    "en": "Set a game value for the fixture",
+    "tr": "Fikstur icin bir oyun degeri ayarla"
+  },
+  "why": {
+    "en": "GR1 fixture: the revert writes the target again.",
+    "tr": "GR1 fiksturu: geri alma hedefi yeniden yazar."
+  },
+  "fixed": {
+    "en": "Fixture fixed.",
+    "tr": "Fikstur duzeldi."
+  },
+  "risk": "safe",
+  "perUser": true,
+  "sources": [
+    {
+      "gameFile": "players/options.txt",
+      "quote": "Bloom = 1 // 0 or 1"
+    }
+  ],
+  "gain": [
+    "fps"
+  ],
+  "detect": "Get-FpsGameValue -Path (Get-FpsTitleFile) -Format line -Key Bloom",
+  "target": {
+    "value": "0"
+  },
+  "apply": "Set-FpsGameValue -Path (Get-FpsTitleFile) -Format line -Key Bloom -Value $Target -Game title",
+  "revert": "Set-FpsGameValue -Path (Get-FpsTitleFile) -Format line -Key Bloom -Value '0' -Game title"
+}

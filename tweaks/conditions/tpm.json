@@ -1,0 +1,36 @@
+{
+  "kind": "manual",
+  "title": {
+    "en": "Turn on the security chip (TPM) in the BIOS/UEFI setup",
+    "tr": "BIOS/UEFI ayarlarında güvenlik yongasını (TPM) aç"
+  },
+  "why": {
+    "en": "Windows finds no security chip (TPM) that is ready for use on this PC. Riot Vanguard can ask for one, and Battlefield 6 does not start without it.",
+    "tr": "Windows bu bilgisayarda kullanıma hazır bir güvenlik yongası (TPM) bulamıyor. Riot Vanguard bunu isteyebilir, Battlefield 6 da bu olmadan açılmaz."
+  },
+  "risk": "low",
+  "sources": [
+    "https://learn.microsoft.com/en-us/powershell/module/trustedplatformmodule/get-tpm",
+    "https://support.riotgames.com/en-us/riot/performance/vanguard-security-requirements",
+    "https://help.ea.com/en/articles/technical-issues/tpm-2-0/"
+  ],
+  "gain": [
+    "security",
+    "experience"
+  ],
+  "applicable": "$t = $null; try { $t = Get-Tpm -ErrorAction Stop } catch { $t = $null }; ($null -ne $t) -and (-not ([bool]$t.TpmPresent -and [bool]$t.TpmReady))",
+  "steps": {
+    "en": [
+      "Restart the PC and open the BIOS/UEFI setup (usually the Delete or F2 key while the PC starts).",
+      "Find the option named Trusted Platform Module, Intel PTT or AMD fTPM, often on the Security or Advanced page.",
+      "Enable it, then save and exit.",
+      "If there is no such option, look on the PC or board maker's support site for a BIOS/UEFI update."
+    ],
+    "tr": [
+      "Bilgisayarı yeniden başlatın ve BIOS/UEFI ayarlarını açın (genellikle bilgisayar açılırken Delete ya da F2 tuşu).",
+      "Çoğunlukla Security ya da Advanced sayfasında bulunan Trusted Platform Module, Intel PTT ya da AMD fTPM adlı seçeneği bulun.",
+      "Seçeneği etkinleştirin, ardından kaydedip çıkın.",
+      "Böyle bir seçenek yoksa bilgisayar ya da anakart üreticisinin destek sitesinde BIOS/UEFI güncellemesi arayın."
+    ]
+  }
+}

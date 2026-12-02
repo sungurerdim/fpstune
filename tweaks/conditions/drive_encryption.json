@@ -1,0 +1,30 @@
+{
+  "kind": "manual",
+  "title": {
+    "en": "Check what drive encryption costs on this PC",
+    "tr": "Sürücü şifrelemesinin bu bilgisayardaki bedelini incele"
+  },
+  "why": {
+    "en": "Windows encrypts the Windows drive in software (BitLocker), which takes a small share of the drive's speed. It also keeps your files unreadable if the PC is lost or stolen, so this tool never turns it off.",
+    "tr": "Windows, Windows sürücüsünü yazılımla şifreliyor (BitLocker); bu, sürücü hızından küçük bir pay alır. Aynı şifreleme, bilgisayar kaybolur ya da çalınırsa dosyalarınızı okunamaz tutar; bu yüzden bu araç onu asla kapatmaz."
+  },
+  "risk": "safe",
+  "sources": [
+    "https://learn.microsoft.com/en-us/windows/security/operating-system-security/data-protection/bitlocker/faq",
+    "https://learn.microsoft.com/en-us/windows/win32/secprov/win32-encryptablevolume"
+  ],
+  "gain": [
+    "security"
+  ],
+  "applicable": "$v = @(Get-CimInstance -Namespace 'root\\CIMV2\\Security\\MicrosoftVolumeEncryption' -ClassName Win32_EncryptableVolume -ErrorAction SilentlyContinue | Where-Object { [string]$_.DriveLetter -eq [string]$env:SystemDrive }); ($v.Count -gt 0) -and ([int]$v[0].ProtectionStatus -eq 1) -and (@(1, 2, 3, 4, 6, 7) -contains [int]$v[0].EncryptionMethod)",
+  "steps": {
+    "en": [
+      "Leave the encryption on; nothing needs to be changed.",
+      "Expect reading from and writing to this drive to be slightly slower than without encryption."
+    ],
+    "tr": [
+      "Şifrelemeyi açık bırakın; değiştirilmesi gereken bir şey yok.",
+      "Bu sürücüde okuma ve yazmanın şifreleme olmadan olacağından biraz daha yavaş olmasını bekleyin."
+    ]
+  }
+}

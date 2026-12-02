@@ -29,5 +29,14 @@
   "gain": [
     "fps"
   ],
+  "vendor": "amd",
+  "siblings": {
+    "nvidia": {
+      "gap": "No such driver option."
+    },
+    "intel": {
+      "gap": "No such driver option is named."
+    }
+  },
   "applicable": "Test-FpsRenderingVendor -Vendor 'amd'"
 }

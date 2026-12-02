@@ -14,14 +14,15 @@
   },
   "risk": "low",
   "sources": [
-    "https://learn.microsoft.com/en-us/powershell/module/nettcpip/set-netoffloadglobalsetting"
+    "https://learn.microsoft.com/en-us/powershell/module/nettcpip/set-netoffloadglobalsetting",
+    "https://learn.microsoft.com/en-us/windows/win32/fwp/wmi/nettcpipprov/msft-netoffloadglobalsetting"
   ],
   "gain": [
     "network"
   ],
   "restart": "none",
   "guard": true,
-  "detect": "[string](Get-NetOffloadGlobalSetting -ErrorAction Stop).ReceiveSegmentCoalescing -ceq 'Enabled'",
+  "detect": "$s = @(Get-CimInstance -Namespace 'root\\StandardCimv2' -ClassName MSFT_NetOffloadGlobalSetting -ErrorAction Stop); if ($s.Count -ne 1) { throw 'The offload settings could not be read.' }; [int]$s[0].ReceiveSegmentCoalescing -eq 1",
   "target": {
     "value": true
   },

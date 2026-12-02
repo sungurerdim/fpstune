@@ -706,6 +706,7 @@ Describe 'RD1 a read field writes nothing' {
         @{ Field = 'detect'; Command = '[IO.File]::WriteAllText((Join-Path $env:TEMP ''fpstune-note.txt''), ''1''); ''1''' }
         @{ Field = 'detect'; Command = '''1'' > (Join-Path $env:TEMP ''fpstune-note.txt''); ''1''' }
         @{ Field = 'applicable'; Command = 'New-Item -Path ''HKCU:\Software\FpsTuneFixture'' -Force | Out-Null; $true' }
+        @{ Field = 'volume'; Command = 'New-Item -Path ''HKCU:\Software\FpsTuneFixture'' -Force | Out-Null; ''D:''' }
         @{ Field = 'instances'; Command = 'Remove-Item -Path ''HKCU:\Software\FpsTuneFixture'' -Recurse; [pscustomobject]@{ id = ''a''; label = ''a'' }' }
         @{ Field = 'target.command'; Command = 'Set-ItemProperty -Path ''HKCU:\Software\FpsTuneFixture'' -Name Value -Value 1; ''1''' }
         @{ Field = 'target.command'; Command = 'Clear-ItemProperty -Path ''HKCU:\Software\FpsTuneFixture'' -Name Value; ''1''' }
@@ -761,6 +762,127 @@ Describe 'GD1 a revert that repeats the apply marks a guard' {
     }
 }
 
+Describe 'EX1 a tool exit code that means success is declared, not mapped' {
+    BeforeAll { $script:ex1Row = 'tweaks/windows/mapped_exit.json' }
+
+    It 'reports the committed fixture (an if that sets LASTEXITCODE to 0)' {
+        Assert-Finding (Invoke-Gate -Root (New-GateRoot -Overlay 'ex1')) 'EX1' 'mapped_exit.json'
+    }
+
+    It 'reports okExit on a row that starts no native tool' {
+        $root = New-GateRoot -Overlay 'ex1'
+        Edit-GateJson $root $script:ex1Row { param($d) Set-Field $d 'apply' 'Set-ItemProperty -Path ''HKLM:\SOFTWARE\FpsTuneFixture'' -Name Value -Value 1'; Set-Field $d 'okExit' @(2) }
+        Assert-Finding (Invoke-Gate -Root $root) 'EX1' 'mapped_exit.json'
+    }
+
+    It 'allows apply = <Command>' -ForEach @(
+        @{ Command = '& "$env:SystemRoot\System32\verifier.exe" /reset | Out-Null' }
+        @{ Command = '& "$env:SystemRoot\System32\verifier.exe" /reset | Out-Null; if ($LASTEXITCODE -ne 0) { throw ''failed'' }' }
+        @{ Command = '$bad = 0; & "$env:SystemRoot\System32\wevtutil.exe" cl x | Out-Null; if ($LASTEXITCODE -ne 0) { $bad++ }; $global:LASTEXITCODE = 0' }
+    ) {
+        $root = New-GateRoot -Overlay 'ex1'
+        Edit-GateJson $root $script:ex1Row { param($d) Set-Field $d 'apply' $Command; Set-Field $d 'okExit' @(2) }
+        Assert-Clean (Invoke-Gate -Root $root)
+    }
+}
+
+Describe 'GR1 a game row reverts to the game''s own default' {
+    BeforeAll { $script:gr1Row = 'tweaks/game_title/same_default.json' }
+
+    It 'reports the committed fixture (revert writes the target again)' {
+        Assert-Finding (Invoke-Gate -Root (New-GateRoot -Overlay 'gr1')) 'GR1' 'same_default.json'
+    }
+
+    It 'reports <Case>' -ForEach @(
+        @{ Case = 'a revert that writes $Target'; Revert = 'Set-FpsGameValue -Game title -Path (Get-FpsTitleFile) -Format line -Key Bloom -Value $Target' }
+        @{ Case = 'a revert that writes another way'; Revert = 'Remove-ItemProperty -Path ''HKCU:\Software\FpsTuneFixture'' -Name Value' }
+        @{ Case = 'a default no game-file source records'; Revert = 'Set-FpsGameValue -Path (Get-FpsTitleFile) -Format line -Key Bloom -Value ''1'' -Game title'; Sources = @('https://example.com/guide') }
+    ) {
+        $root = New-GateRoot -Overlay 'gr1'
+        Edit-GateJson $root $script:gr1Row { param($d) Set-Field $d 'revert' $Revert; if ($Sources) { Set-Field $d 'sources' $Sources } }
+        Assert-Finding (Invoke-Gate -Root $root) 'GR1' 'same_default.json'
+    }
+
+    It 'allows a revert that writes <Case>' -ForEach @(
+        @{ Case = 'a recorded default other than the target'; Value = '''1''' }
+        @{ Case = 'the default the file''s own comment states'; Value = '(Get-FpsTitleDefault -Key Bloom)' }
+    ) {
+        $root = New-GateRoot -Overlay 'gr1'
+        Edit-GateJson $root $script:gr1Row { param($d) Set-Field $d 'revert' "Set-FpsGameValue -Path (Get-FpsTitleFile) -Format line -Key Bloom -Value $Value -Game title" }
+        Assert-Clean (Invoke-Gate -Root $root)
+    }
+
+    It 'allows a guard: it restores the default and carries no revert' {
+        $root = New-GateRoot -Overlay 'gr1'
+        Edit-GateJson $root $script:gr1Row { param($d) Set-Field $d 'guard' $true; $d.PSObject.Properties.Remove('revert') }
+        Assert-Clean (Invoke-Gate -Root $root)
+    }
+}
+
+Describe 'VN1 a vendor row names its sibling or a gap for each other vendor (C10)' {
+    BeforeAll {
+        $script:vn1Row = 'tweaks/graphics/nvidia_only.json'
+        $script:vn1Gap = [pscustomobject]@{ gap = 'This vendor exposes no such switch.' }
+        function script:New-Vn1Root($Siblings, [string]$SiblingVendor) {
+            $root = New-GateRoot -Overlay 'vn1'
+            Edit-GateJson $root $script:vn1Row { param($d) Set-Field $d 'siblings' $Siblings }
+            if ($SiblingVendor) {
+                $text = [IO.File]::ReadAllText((Join-Path $root $script:vn1Row), $script:utf8)
+                [IO.File]::WriteAllText((Join-Path $root 'tweaks/graphics/amd_twin.json'), $text, $script:utf8)
+                Edit-GateJson $root 'tweaks/graphics/amd_twin.json' {
+                    param($d)
+                    Set-Field $d 'title' ([pscustomobject]@{ en = 'Check the twin row'; tr = 'Ikiz satiri denetle' })
+                    if ($SiblingVendor -ceq 'none') { $d.PSObject.Properties.Remove('vendor'); $d.PSObject.Properties.Remove('siblings') }
+                    else { Set-Field $d 'vendor' $SiblingVendor; Set-Field $d 'siblings' ([pscustomobject]@{ nvidia = 'graphics:nvidia_only'; intel = $script:vn1Gap }) }
+                }
+            }
+            $root
+        }
+    }
+
+    It 'reports the committed fixture (nothing said about Intel)' {
+        Assert-Finding (Invoke-Gate -Root (New-GateRoot -Overlay 'vn1')) 'VN1' 'nvidia_only.json'
+    }
+
+    It 'reports <Case>' -ForEach @(
+        @{ Case = 'a sibling id that is no row'; Siblings = @{ amd = 'graphics:amd_twin'; intel = @{ gap = 'Intel exposes no such switch.' } } }
+        @{ Case = 'a sibling row of another vendor'; Siblings = @{ amd = 'graphics:amd_twin'; intel = @{ gap = 'Intel exposes no such switch.' } }; Twin = 'intel' }
+        @{ Case = 'a sibling row with no vendor'; Siblings = @{ amd = 'graphics:amd_twin'; intel = @{ gap = 'Intel exposes no such switch.' } }; Twin = 'none' }
+        @{ Case = 'a gap with no reason'; Siblings = @{ amd = @{ gap = 'n/a' }; intel = @{ gap = 'Intel exposes no such switch.' } } }
+        @{ Case = 'its own vendor among the siblings'; Siblings = @{ amd = @{ gap = 'AMD exposes no such switch.' }; intel = @{ gap = 'Intel exposes no such switch.' }; nvidia = 'graphics:nvidia_only' } }
+    ) {
+        $root = New-Vn1Root ([pscustomobject]($Siblings | ConvertTo-Json -Depth 5 | ConvertFrom-Json)) $Twin
+        $result = Invoke-Gate -Root $root
+        @($result.Findings | Where-Object { $_.Rule -ceq 'VN1' -and $_.Leaf -ceq 'nvidia_only.json' }).Count | Should -BeGreaterThan 0 -Because $result.Text
+        @($result.Findings | Where-Object { $_.Rule -cne 'VN1' }).Count | Should -Be 0 -Because $result.Text
+    }
+
+    It 'allows a sibling row of that vendor and a gap with a reason' {
+        $root = New-Vn1Root ([pscustomobject]@{ amd = 'graphics:amd_twin'; intel = $script:vn1Gap }) 'amd'
+        Assert-Clean (Invoke-Gate -Root $root)
+    }
+
+    It 'reports a row gated on a vendor''s GPU that names <Case>' -ForEach @(
+        @{ Case = 'no vendor'; Vendor = $null }
+        @{ Case = 'another vendor'; Vendor = 'intel' }
+    ) {
+        $root = New-GateRoot -Overlay 'vn1'
+        Edit-GateJson $root $script:vn1Row {
+            param($d)
+            Set-Field $d 'applicable' 'Test-FpsRenderingVendor -Vendor ''nvidia'''
+            $d.PSObject.Properties.Remove('siblings'); $d.PSObject.Properties.Remove('vendor')
+            if ($Vendor) { Set-Field $d 'vendor' $Vendor; Set-Field $d 'siblings' ([pscustomobject]@{ nvidia = $script:vn1Gap; amd = $script:vn1Gap }) }
+        }
+        Assert-Finding (Invoke-Gate -Root $root) 'VN1' 'nvidia_only.json'
+    }
+
+    It 'reports siblings on a row that names no vendor' {
+        $root = New-GateRoot -Overlay 'vn1'
+        Edit-GateJson $root $script:vn1Row { param($d) $d.PSObject.Properties.Remove('vendor') }
+        Assert-Finding (Invoke-Gate -Root $root) 'VN1' 'nvidia_only.json'
+    }
+}
+
 Describe 'SR1 a game-file source belongs to a game folder and names no machine' {
     It 'reports the committed fixture (game-file source outside game_<title>)' {
         Assert-Finding (Invoke-Gate -Root (New-GateRoot -Overlay 'sr1')) 'SR1' 'game_source.json'
@@ -782,6 +904,26 @@ Describe 'SR1 a game-file source belongs to a game folder and names no machine' 
     It 'allows a relative game-file source in tweaks/game_<title>' {
         $content = [IO.File]::ReadAllText((Join-Path $script:fixtures 'sr1/tweaks/windows/game_source.json'), $script:utf8)
         $root = New-GateRoot -Files @{ 'tweaks/game_title/game_source.json' = $content }
+        Assert-Clean (Invoke-Gate -Root $root)
+    }
+}
+
+Describe 'SR2 a moderate or advanced risk names two sources' {
+    It 'reports risk <Risk> with one source, and says how many are needed' -ForEach @(@{ Risk = 'moderate' }, @{ Risk = 'advanced' }) {
+        $root = New-GateRoot
+        Edit-GateJson $root 'tweaks/power/power_throttling.json' {
+            param($d)
+            Set-Field $d 'risk' $Risk
+            Set-Field $d 'riskNote' ([pscustomobject]@{ en = 'Fixture note.'; tr = 'Fikstur notu.' })
+        }
+        $result = Invoke-Gate -Root $root
+        Assert-Finding $result 'SR2' 'power_throttling.json'
+        $result.Text | Should -BeLike "*risk is $Risk*needs at least 2 sources*has 1*"
+    }
+
+    It 'allows risk moderate with two sources, and risk low with one' {
+        $root = New-GateRoot
+        Edit-GateJson $root 'tweaks/power/power_throttling.json' { param($d) Set-Field $d 'risk' 'moderate'; Set-Field $d 'sources' @($d.sources[0], 'https://example.com/second') }
         Assert-Clean (Invoke-Gate -Root $root)
     }
 }

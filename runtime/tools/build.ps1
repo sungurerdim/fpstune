@@ -18,7 +18,8 @@
 # and committed too. Anything else stops the build, naming the file.
 #
 # The bundle is ONE script: a header that carries the schema version, then
-# Catalogue, Detect, Summary, Journal, Apply, Main (this fixed order), then the
+# Catalogue, Detect, GameConfig, VendorGate, FramePacing, Nvidia, Summary,
+# Journal, Apply, Main (this fixed order), then the
 # strings (en, tr) and the tweak catalogue embedded as JSON text that the
 # bundle parses when it loads, then the call that starts the main flow. It is
 # UTF-8 without BOM with LF line endings. It is deterministic: inputs are
@@ -125,7 +126,7 @@ function Assert-FileCommitted([string]$Path) {
     if ($status.Count -gt 0) { throw "Refusing to build: runtime file has uncommitted changes: $Path" }
 }
 
-$modules = 'Catalogue', 'Detect', 'GameConfig', 'Summary', 'Journal', 'Apply', 'Main'
+$modules = 'Catalogue', 'Detect', 'GameConfig', 'VendorGate', 'FramePacing', 'Nvidia', 'Summary', 'Journal', 'Apply', 'Main'
 $schemaPath = Join-Path (Join-Path (Split-Path -Parent $runtime) 'schema') 'tweak.schema.json'
 $inputs = @($modules | ForEach-Object { Join-Path $runtime "$_.ps1" })
 $inputs += @('en', 'tr' | ForEach-Object { Join-Path (Join-Path $runtime 'strings') "$_.json" })

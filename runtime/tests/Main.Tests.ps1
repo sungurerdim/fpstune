@@ -311,6 +311,29 @@ Describe 'Invoke-FpsMain' {
             $script:events[-1] | Should -BeExactly ('LINE ' + $script:s.'closing.undoNoSite')
         }
 
+        It 'the closing counts by gain kind only the settings that were fixed' {
+            $a = New-State 'power:a'; $a.Entry.Data | Add-Member -NotePropertyName gain -NotePropertyValue @('fps', 'latency')
+            $b = New-State 'power:b'; $b.Entry.Data | Add-Member -NotePropertyName gain -NotePropertyValue @('fps')
+            $c = New-State 'privacy:c'; $c.Entry.Data | Add-Member -NotePropertyName gain -NotePropertyValue @('privacy')
+            $script:states = @($a, $b, $c)
+            $script:failing['privacy:c'] = 'not-verified'
+            $script:answers.Enqueue('')
+            Invoke-FpsMain
+            $screen = Get-Screen
+            $screen | Should -Match "What you improved:\n  Frame rate: 2 settings\n  Response time: 1 setting\n"
+            ($screen -split 'Done:')[1] | Should -Not -MatchExactly 'Privacy:'
+        }
+
+        It 'says before the question which game runs, from the same states it hands to Apply' {
+            Mock Get-FpsRunningGames { 'abc' }
+            $script:states = @((New-State 'game_abc:a'), (New-State 'power:b'))
+            $script:answers.Enqueue('')
+            Invoke-FpsMain
+            $line = Find-Event 'LINE abc is running*'
+            $line | Should -BeGreaterThan -1
+            $line | Should -BeLessThan (Find-Event 'PROMPT *')
+        }
+
         It 'a row that was not fixed is named with its reason, never with the raw error text' {
             $script:states = @((New-State 'a:one'), (New-State 'a:bad'))
             $script:failing['a:bad'] = 'not-verified'

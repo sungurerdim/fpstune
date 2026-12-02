@@ -470,7 +470,13 @@ function Invoke-FpsApply {
     else {
         $order = Get-FpsApplyOrder -States $runnable
         foreach ($state in $order.Ordered) {
-            $row = Invoke-FpsApplyRow -State $state -Journal $journal -Language $Language
+            # Nothing a setting does may end as a success by accident or stop the
+            # others: an error no step caught is that setting's failure.
+            try { $row = Invoke-FpsApplyRow -State $state -Journal $journal -Language $Language }
+            catch {
+                Add-FpsJournalEntry -Journal $journal -Id $state.RowId -Phase apply -Outcome failed -Reason 'apply-error'
+                $row = New-FpsApplyRow -RowId $state.RowId -Status failed -Reason 'apply-error' -Language $Language -Detail $_.Exception.Message
+            }
             & $add $row
             if ($row.Status -ceq 'fixed' -and $state.Entry.Data.PSObject.Properties['restart'] -and $state.Entry.Data.restart -ceq 'reboot') {
                 $reboot = $true

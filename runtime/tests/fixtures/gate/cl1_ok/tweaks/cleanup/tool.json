@@ -1,0 +1,22 @@
+{
+  "kind": "cleanup",
+  "title": {
+    "en": "Remove the update download cache",
+    "tr": "Guncelleme indirme onbellegini kaldir"
+  },
+  "why": {
+    "en": "Fixture for the cleanup rule.",
+    "tr": "Temizlik kurali icin fikstur."
+  },
+  "risk": "safe",
+  "sources": [
+    "https://learn.microsoft.com/windows/win32/fileio/creating-and-using-a-temporary-file"
+  ],
+  "gain": [
+    "disk"
+  ],
+  "default": true,
+  "group": "windows-update",
+  "detect": "-1",
+  "apply": "Delete-DeliveryOptimizationCache -Force"
+}

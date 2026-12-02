@@ -1,0 +1,22 @@
+{
+  "kind": "cleanup",
+  "title": {
+    "en": "Remove old temporary files",
+    "tr": "Eski geçici dosyaları kaldır"
+  },
+  "why": {
+    "en": "Temporary files that no program has touched for a day only take up disk space.",
+    "tr": "Bir gündür hiçbir programın dokunmadığı geçici dosyalar yalnızca disk alanı kaplar."
+  },
+  "risk": "safe",
+  "sources": [
+    "https://learn.microsoft.com/windows/win32/fileio/creating-and-using-a-temporary-file"
+  ],
+  "gain": [
+    "disk"
+  ],
+  "default": true,
+  "group": "misc",
+  "detect": "$files = @(Get-ChildItem -LiteralPath $env:TEMP -File -Recurse -ErrorAction SilentlyContinue | Where-Object { $_.LastWriteTime -lt (Get-Date).AddHours(-24) }); [long]($files | Measure-Object -Property Length -Sum).Sum",
+  "apply": "$files = @(Get-ChildItem -LiteralPath $env:TEMP -File -Recurse -ErrorAction SilentlyContinue | Where-Object { $_.LastWriteTime -lt (Get-Date).AddHours(-24) }); $files | Remove-Item -Force -ErrorAction SilentlyContinue"
+}

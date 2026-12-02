@@ -34,11 +34,30 @@
 #   CP13 no leading, trailing or double space and no line break in a string
 #   CP14 fixed does not mention a restart; the runtime says it from restart
 #   CP15 the folder of a row is in the closed category list or is game_<title>
+#   CP16 every category of the list, and every game folder that holds a row,
+#       has the display name category.<folder> in strings/en.json and tr.json
 #   GD1 revert never repeats apply; a row that restores the default is a
 #       guard (guard: true) with no revert
 #   RK1 an advanced risk carries riskNote in en and tr
 #   SR1 a game-file source sits under tweaks/game_<title> and names a path
 #       inside the game's own folders
+#   AT1 no compiled or imported native code in tweaks/ or runtime/: Add-Type
+#       only as -AssemblyName; no P/Invoke declaration words anywhere; the
+#       in-memory call words only in runtime/Native.ps1
+#   NX1 apply and revert call a native tool only by its full
+#       "$env:SystemRoot\System32\<name>.exe" path; a cleanup row may also call
+#       a tool it found with Get-Command when its applicable looks it up too
+#   PU1 a row whose detect, target, instances, apply or revert names the
+#       user's own state (HKCU, the profile folders) says perUser: true
+#   IN1 an instance id is not an order-dependent number or a name, and an
+#       adapter row is keyed by PnPDeviceID (C5)
+#   CL1 a cleanup row deletes what it measured and claims no size. A row whose
+#       apply deletes files (file list): detect and apply both start with the
+#       same "$files = ..." statement, detect measures $files, and every
+#       delete is "$files | Remove-Item". Any other row (a tool does the
+#       work): detect measures nothing and answers -1 or 0, so the runtime
+#       reports the free-space difference. No cleanup command prints, and
+#       the copy states no size.
 #   FS1 the runtime writes no file (cmdlet, .NET method by type or by name,
 #       writer, redirection)
 #   AS1 every .ps1 below runtime/ is plain ASCII without a byte order mark
@@ -67,7 +86,9 @@ $script:compareRe = '^[ic]?(eq|ne|gt|ge|lt|le|like|notlike|match|notmatch|replac
 $script:keepTextMethods = 'ToLower', 'ToUpper', 'ToLowerInvariant', 'ToUpperInvariant', 'Trim', 'TrimStart', 'TrimEnd', 'ToString'
 $script:parseTextMethods = 'Contains', 'StartsWith', 'EndsWith', 'Split', 'Replace', 'IndexOf', 'LastIndexOf', 'Match', 'Matches', 'IsMatch', 'Substring', 'Remove', 'Insert'
 # CP15: the closed list of tweak folders, plus one folder per game.
-$script:categories = 'audio', 'background', 'bios', 'browsers', 'cleanup', 'display', 'firmware', 'graphics', 'input', 'memory', 'network', 'power', 'privacy', 'storage', 'windows'
+# A row id is <folder>:<name> and becomes a page address, so the list changes
+# only by an owner decision (#127 A7).
+$script:categories = 'power', 'graphics', 'display', 'audio', 'input', 'network', 'adapters', 'dns', 'storage', 'memory', 'background', 'privacy', 'windows', 'firmware', 'conditions', 'cleanup'
 $script:gameCategoryRe = '^game_[a-z0-9]+$'
 
 # ---- copy rules (CP) ---------------------------------------------------------
@@ -95,6 +116,18 @@ $script:fileWriteCmdRe = '^(set-content|add-content|out-file|new-item|copy-item|
 $script:fileTypeRe = '^(system\.)?io\.(file|directory|streamwriter|binarywriter|filestream)$'
 $script:fileStaticWriteRe = '^(write|append|create|copy|move|replace|delete|openwrite|encrypt|decrypt|set)'
 $script:instanceWriteRe = '^(save|saveas|writealltext|writeallbytes|writealllines|appendalltext|appendalllines|createtext|appendtext|moveto)$'
+
+# AT1 words, joined from parts so this file never holds them. The first two
+# declare a P/Invoke; the last two call a native export in memory (D-24).
+$script:at1Declare = @(@('Dll', 'Import'), @('DefinePInvoke', 'Method')) | ForEach-Object { -join $_ }
+$script:at1Call = @(@('Emit', 'Calli'), @('Dynamic', 'Method')) | ForEach-Object { -join $_ }
+$script:nativeModule = 'runtime/Native.ps1'
+# NX1: the one accepted spelling of a native tool.
+$script:system32Re = '^\$env:SystemRoot\\System32\\[A-Za-z0-9_-]+\.exe$'
+# PU1: the signed-in user's own registry hive and profile folders.
+$script:perUserRe = '(?i)\bHKCU:|HKEY_CURRENT_USER|\$env:(USERPROFILE|APPDATA|LOCALAPPDATA|TEMP|TMP|HOMEPATH|OneDrive)\b|\$HOME\b|GetFolderPath'
+# IN1: properties that change with enumeration order or with a rename.
+$script:unstableIds = 'Index', 'Number', 'DiskNumber', 'DeviceNumber', 'ifIndex', 'InterfaceIndex', 'Name', 'InterfaceAlias', 'FriendlyName'
 
 function Add-Finding([string]$Rule, [string]$File, [string]$Reason) {
     $oneLine = ($Reason -replace '\s+', ' ').Trim()
@@ -260,9 +293,21 @@ function Test-TextWhereObject($Command) {
 
 function Get-RegistryWriteCount($Ast) {
     $count = 0
+    # reg.exe by its full path (NX1), directly or through a variable.
+    $regVariables = @{}
+    foreach ($assign in (Find-Ast $Ast ([Management.Automation.Language.AssignmentStatementAst]))) {
+        if ($assign.Left -is [Management.Automation.Language.VariableExpressionAst] -and $assign.Right.Extent.Text -cmatch '\\reg\.exe"\s*$') {
+            $regVariables[$assign.Left.VariablePath.UserPath.ToLowerInvariant()] = $true
+        }
+    }
     foreach ($command in (Find-Ast $Ast ([Management.Automation.Language.CommandAst]))) {
         $name = $command.GetCommandName()
-        if (-not $name) { continue }
+        if (-not $name) {
+            $first = $command.CommandElements[0]
+            if ($first -is [Management.Automation.Language.ExpandableStringExpressionAst] -and $first.Value -cmatch '\\reg\.exe$') { $name = 'reg.exe' }
+            elseif ($first -is [Management.Automation.Language.VariableExpressionAst] -and $regVariables.ContainsKey($first.VariablePath.UserPath.ToLowerInvariant())) { $name = 'reg.exe' }
+            else { continue }
+        }
         if ($name.ToLowerInvariant() -cmatch '^(set-itemproperty|new-itemproperty|sp)$') { $count++ }
         elseif ($name.ToLowerInvariant() -cmatch '^reg(\.exe)?$' -and $command.CommandElements.Count -gt 1) {
             $verb = $command.CommandElements[1]
@@ -387,6 +432,167 @@ function Get-CopyFindings($Data) {
         $out.Add("CP7|why has $($sentences.en) sentences in en and $($sentences.tr) in tr")
     }
     $out.ToArray()
+}
+
+# AT1: the reasons a script compiles or imports native code. $Ast may be $null
+# (text that does not parse is still searched for the words).
+function Get-NativeCodeFindings([string]$Text, $Ast, [bool]$NativeModule) {
+    $reasons = New-Object Collections.Generic.List[string]
+    foreach ($word in $at1Declare) {
+        if ($Text.IndexOf($word, [StringComparison]::OrdinalIgnoreCase) -ge 0) { $reasons.Add("declares a native import ($word)") }
+    }
+    if (-not $NativeModule) {
+        foreach ($word in $at1Call) {
+            if ($Text.IndexOf($word, [StringComparison]::OrdinalIgnoreCase) -ge 0) { $reasons.Add("calls native code in memory ($word); only $nativeModule may") }
+        }
+    }
+    if ($Ast) {
+        foreach ($command in (Find-Ast $Ast ([Management.Automation.Language.CommandAst]))) {
+            if ((Get-LowerName $command) -cne 'add-type') { continue }
+            $byName = $false
+            $other = $false
+            $elements = @($command.CommandElements)
+            for ($i = 1; $i -lt $elements.Count; $i++) {
+                $element = $elements[$i]
+                if ($element -isnot [Management.Automation.Language.CommandParameterAst]) { $other = $true; continue }
+                if ('assemblyname'.StartsWith($element.ParameterName.ToLowerInvariant(), [StringComparison]::Ordinal)) {
+                    $byName = $true
+                    if (-not $element.Argument) { $i++ }
+                }
+                else { $other = $true }
+            }
+            if (-not $byName -or $other) { $reasons.Add('Add-Type compiles or loads code; only Add-Type -AssemblyName <name> is allowed') }
+        }
+    }
+    @($reasons | Select-Object -Unique)
+}
+
+# NX1: true when the node is the full System32 path, or a variable (or a member
+# of one) that the script assigned such a path or, in a cleanup row, the result
+# of Get-Command.
+function Test-TrustedTool($Node, $Trusted) {
+    if ($Node -is [Management.Automation.Language.ExpandableStringExpressionAst]) { return ($Node.Value -cmatch $system32Re) }
+    if ($Node -is [Management.Automation.Language.MemberExpressionAst] -and $Node -isnot [Management.Automation.Language.InvokeMemberExpressionAst]) { $Node = $Node.Expression }
+    if ($Node -is [Management.Automation.Language.VariableExpressionAst]) { return $Trusted.ContainsKey($Node.VariablePath.UserPath.ToLowerInvariant()) }
+    $false
+}
+
+# NX1: the reasons an apply or revert command starts a native tool some other way.
+function Get-NativeCallFindings($Ast, [bool]$ToolLookup) {
+    $reasons = New-Object Collections.Generic.List[string]
+    $trusted = @{}
+    foreach ($assign in (Find-Ast $Ast ([Management.Automation.Language.AssignmentStatementAst]))) {
+        if ($assign.Left -isnot [Management.Automation.Language.VariableExpressionAst]) { continue }
+        $key = $assign.Left.VariablePath.UserPath.ToLowerInvariant()
+        $right = $assign.Right
+        if ($right -is [Management.Automation.Language.CommandExpressionAst] -and (Test-TrustedTool $right.Expression @{})) { $trusted[$key] = $true }
+        elseif ($ToolLookup -and $right.Extent.Text -cmatch '\bGet-Command\b') { $trusted[$key] = $true }
+    }
+    $how = 'call it as & "$env:SystemRoot\System32\<name>.exe"'
+    foreach ($command in (Find-Ast $Ast ([Management.Automation.Language.CommandAst]))) {
+        $elements = @($command.CommandElements)
+        $name = $command.GetCommandName()
+        if (-not $name) {
+            if ($elements[0] -is [Management.Automation.Language.ScriptBlockExpressionAst]) { continue }
+            if (-not (Test-TrustedTool $elements[0] $trusted)) { $reasons.Add("runs $($elements[0].Extent.Text), which is not a full System32 path; $how") }
+            continue
+        }
+        if (Test-Native $name) { $reasons.Add("calls the native tool '$name' by a bare name or a fixed path; $how"); continue }
+        if ($name.ToLowerInvariant() -cnotmatch '^(start-process|saps|start)$') { continue }
+        $file = $null
+        for ($i = 1; $i -lt $elements.Count -and $null -eq $file; $i++) {
+            $element = $elements[$i]
+            if ($element -is [Management.Automation.Language.CommandParameterAst]) {
+                if ('filepath'.StartsWith($element.ParameterName.ToLowerInvariant(), [StringComparison]::Ordinal)) {
+                    if ($element.Argument) { $file = $element.Argument } elseif ($i + 1 -lt $elements.Count) { $file = $elements[$i + 1] }
+                }
+                continue
+            }
+            if ($i -eq 1) { $file = $element }
+        }
+        if ($null -eq $file -or -not (Test-TrustedTool $file $trusted)) { $reasons.Add("Start-Process does not name its file as a full System32 path; pass -FilePath `"`$env:SystemRoot\System32\<name>.exe`"") }
+    }
+    @($reasons | Select-Object -Unique)
+}
+
+# CL1: the reasons a cleanup row could delete or report something it did not
+# measure. $Detect and $Apply are parsed scripts (Ast, Errors).
+function Get-CleanupFindings($Detect, $Apply) {
+    $reasons = New-Object Collections.Generic.List[string]
+    $L = 'Management.Automation.Language'
+    foreach ($pair in @(@('detect', $Detect), @('apply', $Apply))) {
+        foreach ($command in (Find-Ast $pair[1].Ast ([Management.Automation.Language.CommandAst]))) {
+            if ((Get-LowerName $command) -cmatch '^(write-host|write-output|write-information|echo|write|out-host|out-default)$') {
+                $reasons.Add("$($pair[0]) prints ($($command.GetCommandName())); the runtime prints the size it measured")
+            }
+        }
+    }
+    # The first statement, when it is "$files = ...".
+    $first = @{}
+    foreach ($pair in @(@('detect', $Detect), @('apply', $Apply))) {
+        $first[$pair[0]] = $null
+        $statements = @($pair[1].Ast.EndBlock.Statements)
+        if ($statements.Count -gt 0 -and $statements[0] -is [Management.Automation.Language.AssignmentStatementAst] -and
+            $statements[0].Left -is [Management.Automation.Language.VariableExpressionAst] -and $statements[0].Left.VariablePath.UserPath -ceq 'files') {
+            $first[$pair[0]] = $statements[0].Extent.Text.Trim()
+        }
+    }
+    $deletes = @(Find-Ast $Apply.Ast ([Management.Automation.Language.CommandAst]) | Where-Object { (Get-LowerName $_) -cmatch $removeCmdRe })
+    $methodDeletes = @(Find-Ast $Apply.Ast ([Management.Automation.Language.InvokeMemberExpressionAst]) | Where-Object {
+            $_.Member -is [Management.Automation.Language.StringConstantExpressionAst] -and $_.Member.Value -ceq 'Delete' })
+    if ($methodDeletes.Count -gt 0) { $reasons.Add('apply deletes with a .Delete() call; a file list is deleted as "$files | Remove-Item"') }
+
+    $measures = @(Find-Ast $Detect.Ast ([Management.Automation.Language.CommandAst]) | Where-Object { (Get-LowerName $_) -cmatch '^(measure-object|measure)$' }).Count -gt 0
+    foreach ($member in (Find-Ast $Detect.Ast ([Management.Automation.Language.MemberExpressionAst]))) {
+        if ($member.Member -is [Management.Automation.Language.StringConstantExpressionAst] -and 'Length', 'Sum', 'Size' -ccontains $member.Member.Value) { $measures = $true }
+    }
+
+    if ($deletes.Count -gt 0 -or $methodDeletes.Count -gt 0) {
+        # file list
+        if (-not $first.detect -or -not $first.apply) { $reasons.Add('a row that deletes files starts detect and apply with the same "$files = ..." statement') }
+        elseif ($first.detect -cne $first.apply) { $reasons.Add('detect and apply build $files differently, so apply could delete what detect did not measure') }
+        $later = @($Detect.Ast.EndBlock.Statements | Select-Object -Skip 1 | ForEach-Object { $_.Extent.Text }) -join ';'
+        if ($first.detect -and ($later -cnotmatch '\$files\b' -or -not $measures)) { $reasons.Add('detect does not measure $files') }
+        foreach ($delete in $deletes) {
+            $pipeline = $delete.Parent
+            $elements = @()
+            if ($pipeline -is [Management.Automation.Language.PipelineAst]) { $elements = @($pipeline.PipelineElements) }
+            $fed = $elements.Count -eq 2 -and [object]::ReferenceEquals($elements[1], $delete) -and
+                $elements[0] -is [Management.Automation.Language.CommandExpressionAst] -and
+                $elements[0].Expression -is [Management.Automation.Language.VariableExpressionAst] -and $elements[0].Expression.VariablePath.UserPath -ceq 'files'
+            if (-not $fed) { $reasons.Add("apply deletes with '$($delete.Extent.Text)'; every delete is `"`$files | Remove-Item ...`"") }
+        }
+    }
+    else {
+        # a tool does the work
+        if ($measures) { $reasons.Add('a tool does the work, so detect measures nothing: it answers -1 (size not known) or 0 (nothing to do)') }
+        foreach ($constant in (Find-Ast $Detect.Ast ([Management.Automation.Language.ConstantExpressionAst]))) {
+            if ($constant -is [Management.Automation.Language.StringConstantExpressionAst]) { continue }
+            if ($constant.Value -is [ValueType] -and $constant.Value -isnot [bool] -and [double]$constant.Value -gt 0 -and
+                $constant.Parent -is [Management.Automation.Language.CommandExpressionAst]) {
+                $reasons.Add("a tool does the work, so detect cannot answer the size $($constant.Value)")
+            }
+        }
+    }
+    @($reasons | Select-Object -Unique)
+}
+
+# IN1: the reasons the instances command keys its devices by something unstable.
+function Get-InstanceIdFindings($Ast, [bool]$Adapter) {
+    $reasons = New-Object Collections.Generic.List[string]
+    $pnp = $false
+    foreach ($table in (Find-Ast $Ast ([Management.Automation.Language.HashtableAst]))) {
+        foreach ($pair in @($table.KeyValuePairs)) {
+            if ($pair.Item1 -isnot [Management.Automation.Language.StringConstantExpressionAst] -or $pair.Item1.Value -cne 'id') { continue }
+            foreach ($member in (Find-Ast $pair.Item2 ([Management.Automation.Language.MemberExpressionAst]))) {
+                if ($member.Member -isnot [Management.Automation.Language.StringConstantExpressionAst]) { continue }
+                if ($unstableIds -contains $member.Member.Value) { $reasons.Add("keys an instance by $($member.Member.Value), which changes with the order or with a rename") }
+                if ($member.Member.Value -ceq 'PnPDeviceID') { $pnp = $true }
+            }
+        }
+    }
+    if ($Adapter -and -not $pnp) { $reasons.Add('an adapter row keys its instances by id = <adapter>.PnPDeviceID (C5)') }
+    @($reasons | Select-Object -Unique)
 }
 
 # LN5: the reasons a read field runs something its text does not name.
@@ -725,9 +931,15 @@ function Invoke-GateRules {
 
                 # command rules
                 $registryWrites = 0
+                $isCleanup = [string]$data.kind -ceq 'cleanup'
+                $applicableText = if ($data.PSObject.Properties['applicable']) { [string]$data.applicable } else { '' }
+                $toolLookup = $isCleanup -and $applicableText -cmatch '\bGet-Command\b'
+                $userFields = @()
                 foreach ($item in @(Get-CommandFields $data)) {
                     $field = $item.Field
                     $text = $item.Text
+
+                    if ($field -cne 'applicable' -and $text -match $perUserRe) { $userFields += $field }
 
                     if ($text -cmatch $turkishRe) { Add-Finding 'C4' $file "Turkish letters in $field" }
                     if ($text -match $c9Re -or $text -cmatch $c9ProfileRe -or $text -match $c9DriveRe) {
@@ -737,9 +949,18 @@ function Invoke-GateRules {
                     $parsed = Read-Script $text
                     if ($parsed.Errors.Count -gt 0) {
                         Add-Finding 'LN3' $file "$field does not parse: $($parsed.Errors[0].Message)"
+                        foreach ($reason in @(Get-NativeCodeFindings $text $null $false)) { Add-Finding 'AT1' $file "$field $reason" }
                         continue
                     }
                     $ast = $parsed.Ast
+
+                    foreach ($reason in @(Get-NativeCodeFindings $text $ast $false)) { Add-Finding 'AT1' $file "$field $reason" }
+                    if ($field -ceq 'apply' -or $field -ceq 'revert') {
+                        foreach ($reason in @(Get-NativeCallFindings $ast $toolLookup)) { Add-Finding 'NX1' $file "$field $reason" }
+                    }
+                    if ($field -ceq 'instances') {
+                        foreach ($reason in @(Get-InstanceIdFindings $ast ($row.Category -ceq 'adapters'))) { Add-Finding 'IN1' $file "instances $reason" }
+                    }
 
                     if ($field -in 'applicable', 'instances', 'detect', 'target.command') {
                         foreach ($command in (Find-Ast $ast ([Management.Automation.Language.CommandAst]))) {
@@ -768,6 +989,25 @@ function Invoke-GateRules {
                     foreach ($reason in @(Get-CaseFoldFindings $ast)) { Add-Finding 'LN4' $file "$field $reason" }
 
                     if ($field -eq 'apply') { $registryWrites = Get-RegistryWriteCount $ast }
+                }
+
+                # CL1
+                if ($isCleanup) {
+                    foreach ($item in @(Get-CopyTexts $data)) {
+                        if ($item.Text -cmatch '\d\s*(KB|MB|GB|TB)\b') { Add-Finding 'CL1' $file "$($item.Name) states a size; the runtime prints the size it measured" }
+                    }
+                    $detectText = if ($data.PSObject.Properties['detect']) { [string]$data.detect } else { '' }
+                    $applyText = if ($data.PSObject.Properties['apply']) { [string]$data.apply } else { '' }
+                    $detectScript = Read-Script $detectText
+                    $applyScript = Read-Script $applyText
+                    if ($detectText -and $applyText -and $detectScript.Errors.Count -eq 0 -and $applyScript.Errors.Count -eq 0) {
+                        foreach ($reason in @(Get-CleanupFindings $detectScript $applyScript)) { Add-Finding 'CL1' $file $reason }
+                    }
+                }
+
+                # PU1
+                if ($userFields.Count -gt 0 -and -not ($data.PSObject.Properties['perUser'] -and $data.perUser -eq $true)) {
+                    Add-Finding 'PU1' $file "$($userFields -join ', ') names the user's own state (HKCU or a profile folder), so the row says perUser: true"
                 }
 
                 # C8
@@ -813,6 +1053,13 @@ function Invoke-GateRules {
             $scripts = [string[]]@(Get-ChildItem -LiteralPath $runtimeRoot -Filter '*.ps1' -File -Recurse | ForEach-Object { Get-Rel $_.FullName } | Where-Object { $_ -cnotmatch '/\.' })
             [Array]::Sort($scripts, [StringComparer]::Ordinal)
             foreach ($file in $scripts) {
+                # AT1 on the same files, except the tests: a test names the words it checks.
+                if ($file -cnotmatch '^runtime/tests/') {
+                    $text = Read-Utf8 (Join-Path $rootFull $file)
+                    $parsed = Read-Script $text
+                    $ast = if ($parsed.Errors.Count -eq 0) { $parsed.Ast } else { $null }
+                    foreach ($reason in @(Get-NativeCodeFindings $text $ast ($file -ceq $nativeModule))) { Add-Finding 'AT1' $file $reason }
+                }
                 $bytes = [IO.File]::ReadAllBytes((Join-Path $rootFull $file))
                 if ($bytes.Length -ge 3 -and $bytes[0] -eq 0xEF -and $bytes[1] -eq 0xBB -and $bytes[2] -eq 0xBF) {
                     Add-Finding 'AS1' $file 'starts with a UTF-8 byte order mark'
@@ -826,6 +1073,21 @@ function Invoke-GateRules {
 
             # C4 in the runtime string tables: only tr.json may hold Turkish letters.
             $stringsRoot = Join-Path $runtimeRoot 'strings'
+            # CP16, once both tables exist: a name for every listed category and
+            # for every game folder in use.
+            $tables = @('en.json', 'tr.json' | ForEach-Object { Join-Path $stringsRoot $_ })
+            if ((Test-Path -LiteralPath $tables[0] -PathType Leaf) -and (Test-Path -LiteralPath $tables[1] -PathType Leaf)) {
+                $needed = @($categories) + @($rows | ForEach-Object { $_.Category } | Where-Object { $_ -cmatch $gameCategoryRe } | Sort-Object -Unique)
+                foreach ($table in $tables) {
+                    $strings = $null
+                    try { $strings = (Read-Utf8 $table) | ConvertFrom-Json } catch { $strings = $null }
+                    foreach ($category in $needed) {
+                        $name = $null
+                        if ($strings -is [pscustomobject] -and $strings.PSObject.Properties["category.$category"]) { $name = $strings.PSObject.Properties["category.$category"].Value }
+                        if ($name -isnot [string] -or $name.Trim().Length -eq 0) { Add-Finding 'CP16' (Get-Rel $table) "no display name 'category.$category' for the folder tweaks/$category" }
+                    }
+                }
+            }
             if (Test-Path -LiteralPath $stringsRoot -PathType Container) {
                 foreach ($item in @(Get-ChildItem -LiteralPath $stringsRoot -Filter '*.json' -File | Sort-Object Name)) {
                     if ($item.Name -ceq 'tr.json') { continue }

@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="{{lang}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>{{pageTitle}}</title>
+<meta name="description" content="{{description}}">
+<link rel="alternate" hreflang="{{otherLang}}" href="{{otherHref}}">
+<link rel="stylesheet" href="{{assets}}site.css">
+<script src="{{assets}}site.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#settings">{{skip}}</a>
+<header>
+<div class="top">
+<h1>{{heading}}</h1>
+<a href="{{otherHref}}" lang="{{otherLang}}" hreflang="{{otherLang}}">{{otherLanguage}}</a>
+</div>
+<p>{{intro}}</p>
+<section class="install" aria-labelledby="install-heading">
+<h2 id="install-heading">{{installHeading}}</h2>
+<p>{{installHint}}</p>
+<div class="code">
+<pre><code>{{installCommand}}</code></pre>
+<button type="button" class="copy" hidden aria-label="{{installCopyLabel}}">{{copy}}</button>
+</div>
+</section>
+</header>
+<div id="filters" role="search" aria-labelledby="filter-heading" hidden>
+<h2 id="filter-heading">{{filterHeading}}</h2>
+<div class="fields">
+<label class="wide">{{search}} <input type="search" id="f-search" autocomplete="off"></label>
+<label>{{category}} <select id="f-category"><option value="">{{all}}</option>
+{{categoryOptions}}</select></label>
+<label>{{risk}} <select id="f-risk"><option value="">{{all}}</option>
+{{riskOptions}}</select></label>
+<label>{{kind}} <select id="f-kind"><option value="">{{all}}</option>
+{{kindOptions}}</select></label>
+<label class="check"><input type="checkbox" id="f-restart"> {{restartOnly}}</label>
+</div>
+<p id="shown" role="status" data-template="{{shown}}"></p>
+</div>
+<main id="settings" tabindex="-1" data-copy="{{copy}}" data-copied="{{copied}}" data-copy-failed="{{copyFailed}}">
+{{sections}}</main>
+<p id="announce" class="visually-hidden" role="status"></p>
+<footer>
+<p>{{footer}} <a href="{{repoUrl}}">{{repoUrl}}</a></p>
+</footer>
+</body>
+</html>

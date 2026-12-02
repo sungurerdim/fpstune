@@ -1,0 +1,21 @@
+{
+  "stream": "privacy",
+  "ids": [
+    {"id": "privacy:activity_history", "state": "pending", "unit": "S7a"},
+    {"id": "privacy:advertising_id", "state": "pending", "unit": "S7a"},
+    {"id": "privacy:allow_telemetry", "state": "pending", "unit": "S7a"},
+    {"id": "privacy:app_launch_tracking", "state": "pending", "unit": "S7b"},
+    {"id": "privacy:app_telemetry", "state": "pending", "unit": "S7b"},
+    {"id": "privacy:camera_indicator", "state": "pending", "unit": "S7b"},
+    {"id": "privacy:consumer_features", "state": "pending", "unit": "S7a"},
+    {"id": "privacy:copilot", "state": "pending", "unit": "S7a"},
+    {"id": "privacy:edge_telemetry", "state": "pending", "unit": "S7a"},
+    {"id": "privacy:feedback_reminders", "state": "pending", "unit": "S7b"},
+    {"id": "privacy:input_personalization", "state": "pending-owner", "note": "It wrote several unrelated values (C8): split into single-value rows or drop. Default: drop."},
+    {"id": "privacy:location_tracking", "state": "pending", "unit": "S7b"},
+    {"id": "privacy:online_speech", "state": "pending", "unit": "S7b"},
+    {"id": "privacy:recall", "state": "pending", "unit": "S7a"},
+    {"id": "privacy:web_search_policy", "state": "pending", "unit": "S7a"},
+    {"id": "privacy:windows_ads", "state": "pending-owner", "note": "It wrote several unrelated values (C8): split into single-value rows or drop. Default: drop."}
+  ]
+}

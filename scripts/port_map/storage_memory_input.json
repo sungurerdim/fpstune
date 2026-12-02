@@ -1,0 +1,12 @@
+{
+  "stream": "storage_memory_input",
+  "ids": [
+    {"id": "maintenance:ssd_retrim", "state": "pending", "unit": "S7c"},
+    {"id": "memory:compression", "state": "pending", "unit": "S7c"},
+    {"id": "memory:purge_standby", "state": "dropped", "reason": "Dropped by decision D-11."},
+    {"id": "perf:mouse_acceleration", "state": "ported", "row": "input:mouse_acceleration"},
+    {"id": "storage:disable_8dot3", "state": "pending", "unit": "S7c"},
+    {"id": "storage:disable_last_access", "state": "pending", "unit": "S7c"},
+    {"id": "storage:trim_enabled", "state": "pending", "unit": "S7c"}
+  ]
+}

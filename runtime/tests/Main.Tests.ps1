@@ -95,6 +95,31 @@ Describe 'Invoke-FpsMain' {
         }
     }
 
+    Context 'cleanup rows of the default set' {
+        It 'runs them on the first Enter, with the settings to fix' {
+            $clean = New-State 'cleanup:temp' 'cleanup' 'safe'
+            $script:states = @((New-State 'a:fix'), $clean)
+            $script:answers.Enqueue('')
+            Invoke-FpsMain
+            Get-Applied | Should -Be @('APPLY a:fix,cleanup:temp lang=en allow=False')
+            (Find-Question (Format-One 'applyPrompt' 2)) | Should -BeGreaterThan -1
+        }
+
+        It 'does not announce a restore point when only cleanup rows run' {
+            $script:states = @(New-State 'cleanup:temp' 'cleanup' 'safe')
+            $script:answers.Enqueue('')
+            Invoke-FpsMain
+            (Get-Applied).Count | Should -Be 1
+            Get-Screen | Should -Not -Match ([regex]::Escape($script:s.'progress.restoreTaking'))
+        }
+
+        It 'asks Detect for the default set only' {
+            $script:states = @()
+            Invoke-FpsMain
+            Should -Invoke Get-FpsState -Times 1 -Exactly -ParameterFilter { -not $IncludeOptionalCleanup }
+        }
+    }
+
     Context 'the first Enter' {
         It 'applies exactly the will-fix rows that are not advanced, in the UI language' {
             $script:states = @((New-State 'a:fix'), (New-State 'a:right' 'already-right'), (New-State 'a:manual' 'manual'), (New-State 'b:fix' 'will-fix' 'moderate'), (New-State 'c:adv' 'will-fix' 'advanced' 'NOTE'))
@@ -319,6 +344,29 @@ Describe 'Invoke-FpsMain' {
             (Find-Event 'LINE  `[1/1`] ok * Fixed a:adv.') | Should -BeGreaterThan -1
         }
 
+        It 'asks about advanced settings without "too" when Enter had nothing to fix' {
+            $script:states = @((New-State 'c:adv' 'will-fix' 'advanced' 'NOTE'))
+            $script:answers.Enqueue('yes')
+            Invoke-FpsMain
+            (Find-Question (Format-One 'main.advancedPromptOnly' 1, 'yes')) | Should -BeGreaterThan -1
+            (Find-Question (Format-One 'main.advancedPrompt' 1, 'yes')) | Should -Be -1
+            Get-Applied | Should -Be @('APPLY c:adv lang=en allow=False')
+        }
+
+        It 'prints the version and the site the bundle carries: header, undo line and site line' {
+            $script:FpsReleaseTag = 'v9.8.7'
+            $script:FpsSiteUrl = 'https://example.invalid/fpstune'
+            try {
+                $script:states = @((New-State 'a:one'))
+                $script:answers.Enqueue('')
+                Invoke-FpsMain
+            }
+            finally { $script:FpsReleaseTag = ''; $script:FpsSiteUrl = '' }
+            $script:events[0] | Should -BeLikeExactly 'LINE fpstune v9.8.7 *https://example.invalid/fpstune'
+            $script:events | Should -Contain ('LINE ' + @(Format-FpsWrapped -Text $script:s.'closing.undo')[0])
+            $script:events[-1] | Should -BeExactly ('LINE ' + (Format-One 'closing.site' 'https://example.invalid/fpstune'))
+        }
+
         It 'says once that another account approved the elevation, only when it did (<_>)' -ForEach @($true, $false) {
             $other = $_
             Mock Test-FpsOtherUser { $other }.GetNewClosure()
@@ -344,6 +392,13 @@ Describe 'Invoke-FpsMain' {
                 if ($event -clike 'LINE *') { $event.Length - 5 | Should -BeLessOrEqual 80 -Because $event }
                 if ($event -clike 'PROMPT *') { $event.Length - 7 + 2 | Should -BeLessOrEqual 80 -Because "$event (Read-Host adds a colon and a space)" }
             }
+        }
+
+        It 'hands Detect whether another account approved, so per-user settings are left alone (<Other>)' -ForEach @(@{ Other = $true }, @{ Other = $false }) {
+            Mock Test-FpsOtherUser { $Other }.GetNewClosure()
+            $script:states = @()
+            Invoke-FpsMain
+            Should -Invoke Get-FpsState -Times 1 -Exactly -ParameterFilter { [bool]$OtherUser -eq $Other }
         }
     }
 }

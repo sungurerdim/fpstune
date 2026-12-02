@@ -1,0 +1,31 @@
+{
+  "kind": "tweak",
+  "title": {
+    "en": "Lower the shadow quality",
+    "tr": "Gölge kalitesini düşür"
+  },
+  "why": {
+    "en": "Shadows cost frames in this game.",
+    "tr": "Gölgeler bu oyunda kare hızını düşürür."
+  },
+  "fixed": {
+    "en": "Shadows are at the lowest tier that still shows them.",
+    "tr": "Gölgeler, onları hâlâ gösteren en düşük kademede."
+  },
+  "risk": "advanced",
+  "riskNote": {
+    "en": "Changes what you see; try it in a match first.",
+    "tr": "Gördüğünüzü değiştirir; önce bir maçta deneyin."
+  },
+  "sources": [
+    { "gameFile": "players/*/options.cfg", "quote": "ShadowQuality // one of <Low>, High" },
+    "https://example.com/shadows"
+  ],
+  "gain": ["fps"],
+  "restart": "none",
+  "instances": "Get-ChildItem \"$env:LOCALAPPDATA\\Demo\\players\" -Directory | ForEach-Object { $_.FullName }",
+  "detect": "(Get-Content -LiteralPath (Join-Path $Instance 'options.cfg') | Where-Object { $_ -clike 'ShadowQuality*' })",
+  "target": { "value": true },
+  "apply": "Write-Output \"line one\"\nWrite-Output $Instance $Target",
+  "revert": "Write-Output 'revert' $Instance"
+}

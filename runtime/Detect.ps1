@@ -3,7 +3,9 @@
 # compatible; defines functions only.
 #
 # Every state carries Entry, the catalogue entry it came from (Apply reads it).
-# Classes: already-right, will-fix, manual, not-applicable, unreadable.
+# Classes: already-right, will-fix, cleanup, manual, not-applicable, unreadable.
+# A kind: cleanup row is never will-fix: its class is cleanup and Current is the
+# bytes its detect measured (-1: not known beforehand); 0 bytes is already-right.
 # A command that throws, or returns something that is not one scalar, makes the
 # row unreadable. It never counts as already-right.
 
@@ -14,7 +16,7 @@ function ConvertTo-FpsCanonical {
     #>
     param($Value)
 
-    $v = if ($Value -is [System.Management.Automation.PSObject]) { $Value.BaseObject } else { $Value }
+    $v = if ($Value -is [System.Management.Automation.PSObject]) { $Value.PSObject.BaseObject } else { $Value }
     $invariant = [Globalization.CultureInfo]::InvariantCulture
 
     if ($null -eq $v) { throw 'A null value cannot be compared.' }
@@ -69,7 +71,7 @@ function Get-FpsDataText {
 function New-FpsState {
     # $Raw is @{ Value = <raw target> } once the target was read; the canonical
     # text of the same value is $Target.
-    param($Row, $Instance, $Label, [string]$Class, $Current, $Target, [hashtable]$Raw, $ErrorText, [string]$Language)
+    param($Row, $Instance, $Label, [string]$Class, $Current, $Target, [hashtable]$Raw, $ErrorText, [string]$Language, [string]$Reason)
     $data = $Row.Data
     $rowId = if ($null -ne $Instance) { "$($Row.Id)@$Instance" } else { $Row.Id }
     $restart = 'none'
@@ -87,6 +89,7 @@ function New-FpsState {
         RiskNote    = Get-FpsDataText -Data $data -Name 'riskNote' -Language $Language
         Restart     = $restart
         Error       = $ErrorText
+        Reason      = if ($Reason) { $Reason } else { $null }
         Entry       = $Row
     }
 }
@@ -101,18 +104,27 @@ function Get-FpsRowState {
       not-applicable, so an advisory that is already satisfied is not listed.
     .PARAMETER Language
       en or tr: the language of RiskNote on the state.
+    .PARAMETER OtherUser
+      Another account approved the elevation than the user who started the
+      run (Test-FpsOtherUser). A row marked perUser is then not-applicable
+      with the Reason other-user and none of its commands run: HKCU and the
+      profile here belong to the approving account (C9).
     .OUTPUTS
       RowId, Id, Instance, Label, Class, Current, Target (canonical text),
       TargetValue (the raw target, type kept), Risk, RiskNote, Restart, Error,
-      Entry.
+      Reason (a code, set only for other-user), Entry.
     #>
     [CmdletBinding()]
     param(
         [Parameter(Mandatory)]$Row,
-        [ValidateSet('en', 'tr')][string]$Language = 'en'
+        [ValidateSet('en', 'tr')][string]$Language = 'en',
+        [switch]$OtherUser
     )
 
     $data = $Row.Data
+    if ($OtherUser -and $data.PSObject.Properties['perUser'] -and $data.perUser -eq $true) {
+        return New-FpsState -Row $Row -Class 'not-applicable' -Reason 'other-user' -Language $Language
+    }
     $instances = @($null)
     $labels = @{}
     try {
@@ -156,6 +168,15 @@ function Get-FpsRowState {
         try {
             if (-not $data.PSObject.Properties['detect']) { throw 'The row has no detect command.' }
             $current = Get-FpsScalar -Command $data.detect -Instance $instance -Target $null
+            if ($data.kind -ceq 'cleanup') {
+                $bytes = [long]0
+                if (-not [long]::TryParse($current, [Globalization.NumberStyles]::AllowLeadingSign, [Globalization.CultureInfo]::InvariantCulture, [ref]$bytes)) {
+                    throw 'A cleanup detect must return the reclaimable bytes as one whole number.'
+                }
+                $class = if ($bytes -eq 0) { 'already-right' } else { 'cleanup' }
+                New-FpsState -Row $Row -Instance $instance -Label $label -Class $class -Current $current -Language $Language
+                continue
+            }
             if (-not $data.PSObject.Properties['target']) { throw 'The row has no target.' }
             $value = if ($data.target.PSObject.Properties['command']) {
                 Get-FpsSingle -Command $data.target.command -Instance $instance -Target $null
@@ -179,14 +200,21 @@ function Get-FpsState {
     .SYNOPSIS
       Classifies every row of the catalogue: under -Root, or, without it, the
       rows embedded in the bundle.
+    .DESCRIPTION
+      A cleanup row outside the default set (default: false) is not read at
+      all unless -IncludeOptionalCleanup is given: the main flow never runs
+      one, so it does not spend time measuring it either.
     #>
     [CmdletBinding()]
     param(
         [string]$Root,
-        [ValidateSet('en', 'tr')][string]$Language = 'en'
+        [ValidateSet('en', 'tr')][string]$Language = 'en',
+        [switch]$IncludeOptionalCleanup,
+        [switch]$OtherUser
     )
     foreach ($row in @(Get-FpsCatalogue -Root $Root)) {
-        Get-FpsRowState -Row $row -Language $Language
+        if (-not $IncludeOptionalCleanup -and $row.Data.kind -ceq 'cleanup' -and -not ($row.Data.PSObject.Properties['default'] -and $row.Data.default -eq $true)) { continue }
+        Get-FpsRowState -Row $row -Language $Language -OtherUser:$OtherUser
     }
 }
 

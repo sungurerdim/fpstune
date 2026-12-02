@@ -56,6 +56,18 @@
       "description": "Cleanup rows only: true when the row belongs to the default set the main flow runs (D-10).",
       "type": "boolean"
     },
+    "group": {
+      "description": "Cleanup rows only: the group the row is listed under.",
+      "enum": ["system", "windows-update", "logs", "browsers", "launchers", "games", "developer", "containers"]
+    },
+    "caution": {
+      "description": "Cleanup rows only: destructive (what it deletes cannot be rebuilt) or evidence-erasing (it deletes what a crash or fault leaves behind). Such a row never runs without its own confirmation, so it is never in the default set.",
+      "enum": ["destructive", "evidence-erasing"]
+    },
+    "perUser": {
+      "description": "true when the row reads or writes the signed-in user's own state (HKCU, the user profile). When another account approved the elevation, that state belongs to the approving account, so the row is not applicable (C9).",
+      "type": "boolean"
+    },
     "applicable": { "$ref": "#/$defs/command" },
     "instances": { "$ref": "#/$defs/command" },
     "detect": { "$ref": "#/$defs/command" },
@@ -89,7 +101,7 @@
       "if": { "properties": { "kind": { "const": "tweak" } }, "required": ["kind"] },
       "then": {
         "required": ["fixed", "detect", "target", "apply"],
-        "not": { "anyOf": [{ "required": ["steps"] }, { "required": ["default"] }] }
+        "not": { "anyOf": [{ "required": ["steps"] }, { "required": ["default"] }, { "required": ["group"] }, { "required": ["caution"] }] }
       }
     },
     {
@@ -101,10 +113,10 @@
       "then": { "required": ["revert"] }
     },
     {
-      "description": "A cleanup deletes: detect returns the reclaimable bytes as one number, apply deletes, and nothing brings the data back.",
+      "description": "A cleanup deletes: detect returns the reclaimable bytes as one whole number (0: nothing to delete; -1: a tool does the work and the size is not known beforehand), apply deletes, and nothing brings the data back.",
       "if": { "properties": { "kind": { "const": "cleanup" } }, "required": ["kind"] },
       "then": {
-        "required": ["detect", "apply", "default"],
+        "required": ["detect", "apply", "default", "group"],
         "not": {
           "anyOf": [
             { "required": ["revert"] },
@@ -127,10 +139,17 @@
             { "required": ["fixed"] },
             { "required": ["restart"] },
             { "required": ["guard"] },
-            { "required": ["default"] }
+            { "required": ["default"] },
+            { "required": ["group"] },
+            { "required": ["caution"] }
           ]
         }
       }
+    },
+    {
+      "description": "A row with a caution is never in the default set.",
+      "if": { "required": ["caution"] },
+      "then": { "properties": { "default": { "const": false } } }
     },
     {
       "if": { "properties": { "risk": { "const": "advanced" } }, "required": ["risk"] },

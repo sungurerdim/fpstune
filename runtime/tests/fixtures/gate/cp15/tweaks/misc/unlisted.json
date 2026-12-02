@@ -4,6 +4,7 @@
   "why": { "en": "CP15 fixture: the folder name is not in the closed category list.", "tr": "CP15 fiksturu: klasor adi kapali kategori listesinde yoktur." },
   "fixed": { "en": "Fixture fixed.", "tr": "Fikstur duzeldi." },
   "risk": "safe",
+  "perUser": true,
   "sources": ["https://learn.microsoft.com/powershell/module/microsoft.powershell.management/set-itemproperty"],
   "gain": ["experience"],
   "detect": "[string](Get-ItemProperty -Path 'HKCU:\\Software\\FpsTuneFixture' -Name Value -ErrorAction Stop).Value",

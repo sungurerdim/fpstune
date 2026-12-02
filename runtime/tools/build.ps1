@@ -1,8 +1,11 @@
 # Bundle builder (decision D3, unit U7 of #127). Windows PowerShell 5.1; ASCII only.
 #
 #   powershell -NoProfile -File runtime/tools/build.ps1 -Out <bundle.ps1> [-TweaksRoot <dir>]
-#              [-RunOut <run.ps1> -Tag <tag> -BundleUrl <url>]
+#              [-RunOut <run.ps1> -Tag <tag> -BundleUrl <url>] [-SiteUrl <url>]
 #              [-LazyModule <file.ps1>[,<file.ps1>...]]
+#
+# -Tag and -SiteUrl are also written into the bundle, so the run prints its
+# version and the catalogue address (where each setting has its revert command).
 #
 # A dev/release tool, not shipped and not part of the runtime: it writes its
 # -Out and -RunOut files normally.
@@ -33,6 +36,7 @@ param(
     [string]$RunOut,
     [string]$Tag,
     [string]$BundleUrl,
+    [string]$SiteUrl,
     [string[]]$LazyModule = @()
 )
 
@@ -41,11 +45,11 @@ $ErrorActionPreference = 'Stop'
 
 $runtime = Split-Path -Parent $PSScriptRoot
 if (-not $TweaksRoot) { $TweaksRoot = Join-Path (Split-Path -Parent $runtime) 'tweaks' }
-if ($RunOut) {
-    if (-not $Tag -or -not $BundleUrl) { throw '-RunOut needs -Tag and -BundleUrl.' }
-    if ($Tag -cnotmatch '^[A-Za-z0-9._-]+\z') { throw "-Tag may hold only letters, digits, dot, underscore and hyphen: $Tag" }
-    if ($BundleUrl -cnotmatch '^https://[A-Za-z0-9._~:/?#@!$&()*+,;=%-]+\z') { throw "-BundleUrl must be an https URL without quotes or spaces: $BundleUrl" }
-}
+$urlRe = '^https://[A-Za-z0-9._~:/?#@!$&()*+,;=%-]+\z'
+if ($RunOut -and (-not $Tag -or -not $BundleUrl)) { throw '-RunOut needs -Tag and -BundleUrl.' }
+if ($Tag -and $Tag -cnotmatch '^[A-Za-z0-9._-]+\z') { throw "-Tag may hold only letters, digits, dot, underscore and hyphen: $Tag" }
+if ($BundleUrl -and $BundleUrl -cnotmatch $urlRe) { throw "-BundleUrl must be an https URL without quotes or spaces: $BundleUrl" }
+if ($SiteUrl -and $SiteUrl -cnotmatch $urlRe) { throw "-SiteUrl must be an https URL without quotes or spaces: $SiteUrl" }
 
 . (Join-Path $runtime 'Catalogue.ps1')
 
@@ -155,6 +159,9 @@ foreach ($module in $modules) {
 [void]$sb.Append('# ---- embedded data ----' + $lf)
 # Get-FpsCatalogue refuses the embedded rows unless this is the version it reads.
 [void]$sb.Append("`$script:FpsEmbeddedSchemaVersion = [int]$schemaVersion" + $lf)
+# Both values passed the patterns above, so neither can hold a quote.
+[void]$sb.Append("`$script:FpsReleaseTag = '$Tag'" + $lf)
+[void]$sb.Append("`$script:FpsSiteUrl = '$SiteUrl'" + $lf)
 [void]$sb.Append('$script:FpsEmbeddedStrings = @{}' + $lf)
 foreach ($language in 'en', 'tr') {
     $text = Read-Text (Join-Path (Join-Path $runtime 'strings') "$language.json")

@@ -1,0 +1,25 @@
+{
+  "stream": "background",
+  "ids": [
+    {"id": "perf:edge_background_mode", "state": "ported", "row": "background:edge_background_mode"},
+    {"id": "perf:edge_startup_boost", "state": "pending", "unit": "S6c"},
+    {"id": "services:DiagTrack", "state": "pending", "unit": "S6a"},
+    {"id": "services:Fax", "state": "pending", "unit": "S6a"},
+    {"id": "services:MMCSS", "state": "pending", "unit": "S6a"},
+    {"id": "services:NahimicService", "state": "pending", "unit": "S6a"},
+    {"id": "services:NvTelemetryContainer", "state": "pending", "unit": "S6a"},
+    {"id": "services:RetailDemo", "state": "pending", "unit": "S6a"},
+    {"id": "services:SysMain", "state": "pending", "unit": "S6a"},
+    {"id": "services:UCPD", "state": "pending", "unit": "S6b"},
+    {"id": "services:WSearch", "state": "pending", "unit": "S6b"},
+    {"id": "services:WerSvc", "state": "pending", "unit": "S6a"},
+    {"id": "services:XblAuthManager", "state": "pending", "unit": "S6b"},
+    {"id": "services:XblGameSave", "state": "pending", "unit": "S6b"},
+    {"id": "services:XboxGipSvc", "state": "pending", "unit": "S6b"},
+    {"id": "services:XboxNetApiSvc", "state": "pending", "unit": "S6b"},
+    {"id": "services:background_apps", "state": "pending", "unit": "S6c"},
+    {"id": "services:dmwappushservice", "state": "pending", "unit": "S6b"},
+    {"id": "services:telemetry_tasks", "state": "pending", "unit": "S6b"},
+    {"id": "system:startup_apps", "state": "pending", "unit": "S6c"}
+  ]
+}

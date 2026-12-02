@@ -4,7 +4,7 @@
 # Journal.ps1 to be dot-sourced first. Windows PowerShell 5.1 compatible;
 # ASCII only; defines functions only; writes no file.
 #
-# Apply runs every will-fix row it is handed; it does not choose by risk (the
+# Apply runs every will-fix and cleanup row it is handed; it does not choose by risk (the
 # caller decides which rows to hand over). Before the first write it takes a
 # restore point when it can (a recent one is reused). Each row is applied,
 # then read again with its detect command (= verify). One failing row never
@@ -16,7 +16,7 @@
 $script:FpsApplyReasonCodes = @(
     'no-entry', 'apply-error', 'native-exit', 'not-verified', 'after-cycle', 'no-restore-point',
     'restore-point-disabled', 'restore-point-failed', 'restore-point-unconfirmed',
-    'no-revert', 'revert-error', 'revert-unreadable', 'revert-no-change'
+    'no-revert', 'revert-error', 'revert-unreadable', 'revert-no-change', 'cleanup-none'
 )
 
 function Get-FpsReasonText {
@@ -258,9 +258,69 @@ function Read-FpsRowAgain {
     $result
 }
 
+function Get-FpsFreeBytes {
+    # Free bytes on the system volume, or $null when they cannot be read.
+    try { [long](New-Object IO.DriveInfo ([string]$env:SystemDrive)).TotalFreeSpace } catch { $null }
+}
+
+function Invoke-FpsCleanupRow {
+    <#
+    .SYNOPSIS
+      Runs one cleanup state and reports only a size that was measured.
+    .DESCRIPTION
+      A row whose detect measured bytes: freed = that reading minus the
+      reading after apply; nothing freed is the failure cleanup-none. A row
+      that cannot measure first (detect -1, a tool does the work): freed =
+      the free-space difference of the system volume; when that is not a gain
+      the line carries no size at all.
+    #>
+    param($State, $Journal, [string]$Language)
+    $inv = [Globalization.CultureInfo]::InvariantCulture
+    $before = [long]::Parse([string]$State.Current, $inv)
+    $freeBefore = Get-FpsFreeBytes
+
+    $clock = [Diagnostics.Stopwatch]::StartNew()
+    $failure = Invoke-FpsRowCommand -State $State -Name apply -ErrorReason 'apply-error'
+    $clock.Stop()
+    if ($failure) {
+        Add-FpsJournalEntry -Journal $Journal -Id $State.RowId -Phase apply -Outcome failed -DurationMs $clock.ElapsedMilliseconds -Reason $failure.Reason
+        return New-FpsApplyRow -RowId $State.RowId -Status failed -Reason $failure.Reason -Language $Language -Detail $failure.Detail
+    }
+    Add-FpsJournalEntry -Journal $Journal -Id $State.RowId -Phase apply -Outcome ok -DurationMs $clock.ElapsedMilliseconds
+
+    $after = [long]0
+    $read = $null
+    try { $read = Get-FpsScalar -Command $State.Entry.Data.detect -Instance $State.Instance -Target $null } catch { $read = $null }
+    if ($null -eq $read -or -not [long]::TryParse($read, [Globalization.NumberStyles]::AllowLeadingSign, $inv, [ref]$after)) {
+        Add-FpsJournalEntry -Journal $Journal -Id $State.RowId -Phase verify -Outcome failed -Reason 'not-verified'
+        return New-FpsApplyRow -RowId $State.RowId -Status failed -Reason 'not-verified' -Language $Language
+    }
+    $freed = [long]0
+    if ($before -ge 0) {
+        $freed = $before - [Math]::Max($after, [long]0)
+        if ($freed -le 0) {
+            Add-FpsJournalEntry -Journal $Journal -Id $State.RowId -Phase verify -Outcome failed -Reason 'cleanup-none'
+            return New-FpsApplyRow -RowId $State.RowId -Status failed -Reason 'cleanup-none' -Language $Language -Current $read
+        }
+    }
+    else {
+        $freeAfter = Get-FpsFreeBytes
+        if ($null -ne $freeBefore -and $null -ne $freeAfter) { $freed = [long]$freeAfter - [long]$freeBefore }
+    }
+    Add-FpsJournalEntry -Journal $Journal -Id $State.RowId -Phase verify -Outcome ok
+    $strings = Get-FpsStrings -Language $Language
+    $title = Get-FpsDataText -Data $State.Entry.Data -Name 'title' -Language $Language
+    if (-not $title) { $title = $State.RowId }
+    $message = if ($freed -gt 0) { [string]::Format($inv, $strings.'cleanup.freed', $title, (Format-FpsSize -Bytes $freed -Language $Language)) }
+    else { [string]::Format($inv, $strings.'cleanup.done', $title) }
+    New-FpsApplyRow -RowId $State.RowId -Status fixed -Message $message -Current $read
+}
+
 function Invoke-FpsApplyRow {
     # Applies and verifies one runnable will-fix state. Returns the result row.
     param($State, $Journal, [string]$Language)
+
+    if ($State.Class -ceq 'cleanup') { return Invoke-FpsCleanupRow -State $State -Journal $Journal -Language $Language }
 
     $clock = [Diagnostics.Stopwatch]::StartNew()
     $failure = Invoke-FpsRowCommand -State $State -Name apply -ErrorReason 'apply-error'
@@ -327,12 +387,13 @@ function Invoke-FpsApply {
     $restoreReason = $null
     $add = { param($Item) $results.Add($Item); if ($OnRow) { & $OnRow $Item } }
 
-    $fix = @($Rows | Where-Object { $null -ne $_ -and $_.Class -ceq 'will-fix' })
+    $fix = @($Rows | Where-Object { $null -ne $_ -and ($_.Class -ceq 'will-fix' -or $_.Class -ceq 'cleanup') })
     $split = Split-FpsRunnable -States $fix -Journal $journal -Phase apply -Language $Language
     foreach ($row in $split.Failed) { & $add $row }
     $runnable = @($split.Runnable)
 
-    if ($runnable.Count -gt 0) {
+    # A cleanup needs no restore point: a deleted file is not in one.
+    if (@($runnable | Where-Object { $_.Class -cne 'cleanup' }).Count -gt 0) {
         $clock = [Diagnostics.Stopwatch]::StartNew()
         $point = Confirm-FpsRestorePoint
         $clock.Stop()
@@ -428,7 +489,8 @@ function Invoke-FpsRevert {
       Revert writes the default of the row's own domain; no earlier value is
       stored anywhere. It takes the states of class will-fix or already-right
       (the states detect returned before or after an apply); manual,
-      not-applicable and unreadable rows are left alone. No restore point.
+      not-applicable, unreadable and cleanup rows are left alone. No restore
+      point.
     .OUTPUTS
       RebootNeeded, Rows {RowId, Status, Message, Reason, Current, Detail},
       Journal. Status: reverted (the row no longer reads the target),
@@ -450,7 +512,8 @@ function Invoke-FpsRevert {
     $split = Split-FpsRunnable -States $tweaks -Journal $journal -Phase revert -Language $Language
     foreach ($row in $split.Failed) { $results.Add($row) }
 
-    $order = Get-FpsApplyOrder -States @($split.Runnable)
+    # Nothing brings a deleted file back: a cleanup row is not a row to revert.
+    $order = Get-FpsApplyOrder -States @($split.Runnable | Where-Object { $_.Entry.Data.kind -cne 'cleanup' })
     $states = @($order.Ordered) + @($order.Cyclic)
     [Array]::Reverse($states)
     foreach ($state in $states) {

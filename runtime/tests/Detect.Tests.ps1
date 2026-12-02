@@ -172,6 +172,14 @@ Describe 'Canonical comparison form' {
         { ConvertTo-FpsCanonical $null } | Should -Throw
     }
 
+    It 'reads a value that came out of a pipeline (PowerShell wraps it)' {
+        $number = @(4, 2 | Sort-Object)[0]
+        $text = @('b', 'a' | Sort-Object)[0]
+        ConvertTo-FpsCanonical $number | Should -BeExactly '2'
+        ConvertTo-FpsCanonical $text | Should -BeExactly 'a'
+        { ConvertTo-FpsCanonical ([pscustomobject]@{ a = 1 }) } | Should -Throw
+    }
+
     It 'compares ordinally and case-sensitively whatever the thread culture' {
         Test-FpsEqual 'I' 'I' | Should -BeTrue
         Test-FpsEqual 'i' 'I' | Should -BeFalse
@@ -517,5 +525,96 @@ Describe 'Detect classification of in-memory rows' {
             $s[0].Class | Should -BeExactly 'will-fix'
             $s[0].RiskNote | Should -BeExactly 'Not tr.'
         }
+    }
+}
+
+Describe 'Cleanup rows (kind: cleanup)' {
+    BeforeAll {
+        function script:New-CleanRow([string]$Name, [hashtable]$Data) {
+            $base = @{ kind = 'cleanup'; title = @{ en = "Clean $Name"; tr = "Temizle $Name" }; risk = 'safe'; default = $true; apply = '$unused = 1' }
+            foreach ($key in $Data.Keys) { $base[$key] = $Data[$key] }
+            [pscustomobject]@{ Id = "cleanup:$Name"; Category = 'cleanup'; Name = $Name; Path = $null; Data = ($base | ConvertTo-Json -Depth 6 | ConvertFrom-Json) }
+        }
+    }
+    AfterEach {
+        $script:FpsEmbeddedCatalogue = $null
+        $script:FpsEmbeddedSchemaVersion = $null
+    }
+
+    It 'has its own class and carries the measured bytes, never will-fix' {
+        $s = @(Get-FpsRowState -Row (New-CleanRow a @{ detect = '2048' }))
+        $s.Count | Should -Be 1
+        $s[0].Class | Should -BeExactly 'cleanup'
+        $s[0].Current | Should -BeExactly '2048'
+    }
+
+    It 'takes the sum a Measure-Object returns (a double)' {
+        (Get-FpsRowState -Row (New-CleanRow a @{ detect = '[double]3221225472' })).Current | Should -BeExactly '3221225472'
+    }
+
+    It 'is already right with nothing to delete' {
+        (Get-FpsRowState -Row (New-CleanRow a @{ detect = '0' })).Class | Should -BeExactly 'already-right'
+    }
+
+    It 'stays a cleanup when the size is not known beforehand (-1)' {
+        (Get-FpsRowState -Row (New-CleanRow a @{ detect = '-1' })).Class | Should -BeExactly 'cleanup'
+    }
+
+    It 'is unreadable when detect returns <_>' -ForEach @("'much'", '1.5', 'throw "x"') {
+        (Get-FpsRowState -Row (New-CleanRow a @{ detect = $_ })).Class | Should -BeExactly 'unreadable'
+    }
+
+    It 'is not applicable when applicable is false' {
+        (Get-FpsRowState -Row (New-CleanRow a @{ detect = '5'; applicable = '$false' })).Class | Should -BeExactly 'not-applicable'
+    }
+
+    It 'Get-FpsState leaves out a cleanup row outside the default set, unless asked' {
+        $script:FpsEmbeddedCatalogue = @((New-CleanRow in @{ detect = '5' }), (New-CleanRow out @{ detect = '5'; default = $false }))
+        $script:FpsEmbeddedSchemaVersion = $script:FpsSchemaVersion
+        @(Get-FpsState | ForEach-Object { $_.Id }) | Should -Be @('cleanup:in')
+        @(Get-FpsState -IncludeOptionalCleanup | ForEach-Object { $_.Id }) | Should -Be @('cleanup:in', 'cleanup:out')
+    }
+}
+
+Describe 'Per-user rows when another account approved the elevation (U15)' {
+    BeforeAll {
+        function script:New-UserRow([hashtable]$Data) {
+            $base = @{ kind = 'tweak'; title = @{ en = 'Row'; tr = 'Row tr' }; risk = 'safe'; detect = '0'; target = @{ value = 1 } }
+            foreach ($key in $Data.Keys) { $base[$key] = $Data[$key] }
+            [pscustomobject]@{ Id = 'mem:user'; Category = 'mem'; Name = 'user'; Path = $null; Data = ($base | ConvertTo-Json -Depth 6 | ConvertFrom-Json) }
+        }
+    }
+    AfterEach {
+        $script:FpsEmbeddedCatalogue = $null
+        $script:FpsEmbeddedSchemaVersion = $null
+    }
+
+    It 'is not applicable, with the reason other-user, and runs none of its commands' {
+        $s = @(Get-FpsRowState -Row (New-UserRow @{ perUser = $true; applicable = 'throw "must not run"'; detect = 'throw "must not run"' }) -OtherUser)
+        $s.Count | Should -Be 1
+        $s[0].Class | Should -BeExactly 'not-applicable'
+        $s[0].Reason | Should -BeExactly 'other-user'
+    }
+
+    It 'covers a manual per-user row too' {
+        (Get-FpsRowState -Row (New-UserRow @{ kind = 'manual'; perUser = $true }) -OtherUser).Class | Should -BeExactly 'not-applicable'
+    }
+
+    It 'reads a per-user row as usual for the same account' {
+        $s = Get-FpsRowState -Row (New-UserRow @{ perUser = $true })
+        $s.Class | Should -BeExactly 'will-fix'
+        $s.Reason | Should -BeNullOrEmpty
+    }
+
+    It 'reads a row that is not per-user as usual under another account' {
+        (Get-FpsRowState -Row (New-UserRow @{}) -OtherUser).Class | Should -BeExactly 'will-fix'
+        (Get-FpsRowState -Row (New-UserRow @{ perUser = $false }) -OtherUser).Class | Should -BeExactly 'will-fix'
+    }
+
+    It 'Get-FpsState hands -OtherUser to every row' {
+        $script:FpsEmbeddedCatalogue = @(New-UserRow @{ perUser = $true })
+        $script:FpsEmbeddedSchemaVersion = $script:FpsSchemaVersion
+        (Get-FpsState -OtherUser).Class | Should -BeExactly 'not-applicable'
+        (Get-FpsState).Class | Should -BeExactly 'will-fix'
     }
 }

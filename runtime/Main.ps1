@@ -5,8 +5,15 @@
 # -OnRow [-AllowNoRestorePoint] and Get-FpsRestoreCapability (enabled, disabled
 # or unknown). Every line comes from a Format-* function of Summary.ps1, which
 # returns lines; only Write-FpsLine prints.
-# Windows PowerShell 5.1 compatible; ASCII only; defines functions and two
-# empty tables only; writes no file. All user text comes from strings/*.json.
+# Windows PowerShell 5.1 compatible; ASCII only; defines functions, two empty
+# tables and two empty texts only; writes no file. All user text comes from
+# strings/*.json.
+
+# The release tag and the catalogue site of a bundle (build.ps1 -Tag and
+# -SiteUrl set them after this module). Empty outside a release: the header
+# and the closing lines then leave them out.
+$script:FpsReleaseTag = ''
+$script:FpsSiteUrl = ''
 
 # Lazily loaded modules of a bundle: name -> Base64 of the UTF-8 module text
 # (build.ps1 -LazyModule fills it), and name -> whether it loaded.
@@ -87,7 +94,9 @@ function Confirm-FpsAdvanced {
     }
     $word = [string]$Strings.'main.advancedWord'
     # 78: Read-Host adds a colon and a space.
-    $lines += @(Format-FpsWrapped -Text ([string]::Format($inv, $Strings.'main.advancedPrompt', $Rows.Count, $word)) -Width 78)
+    # "these too" only when the first Enter fixed something before this question.
+    $question = if ($Relist) { $Strings.'main.advancedPrompt' } else { $Strings.'main.advancedPromptOnly' }
+    $lines += @(Format-FpsWrapped -Text ([string]::Format($inv, $question, $Rows.Count, $word)) -Width 78)
     $answer = Read-FpsAnswer -Lines $lines
     [string]::Equals($answer.Trim(), $word, [StringComparison]::OrdinalIgnoreCase)
 }
@@ -130,7 +139,9 @@ function Invoke-FpsMainApply {
     }
 
     Write-FpsLine ''
-    if (-not $Run.NoPointOk -and -not $Run.PointSaid) {
+    # A cleanup needs no restore point: a deleted file is not in one.
+    $needsPoint = @($Rows | Where-Object { $_.Class -cne 'cleanup' }).Count -gt 0
+    if ($needsPoint -and -not $Run.NoPointOk -and -not $Run.PointSaid) {
         Write-FpsLine (Format-FpsRestorePoint -Stage taking -Language $Language)
         $Run.PointSaid = $true
         $fpsMainProgress.SayPoint = $true
@@ -182,15 +193,18 @@ function Invoke-FpsMain {
         NoPointOk = $false; NoPoint = $false; PointSaid = $false
     }
 
-    Write-FpsLine (Format-FpsHeader -Language $language)
-    if (Test-FpsOtherUser) { Write-FpsLine (Format-FpsWrapped -Text $s.'main.otherUser') }
-    $states = @(Get-FpsState -Language $language)
+    Write-FpsLine (Format-FpsHeader -Version $script:FpsReleaseTag -SiteUrl $script:FpsSiteUrl -Language $language)
+    # Settings marked perUser are not read or changed for another account (C9).
+    $otherUser = [bool](Test-FpsOtherUser)
+    if ($otherUser) { Write-FpsLine (Format-FpsWrapped -Text $s.'main.otherUser') }
+    $states = @(Get-FpsState -Language $language -OtherUser:$otherUser)
     Write-FpsLine ''
     Write-FpsLine (Format-FpsSummary -Rows $states -Language $language)
 
-    $split = Split-FpsByRisk -Rows @($states | Where-Object { $_.Class -ceq 'will-fix' })
+    # Detect hands over cleanup rows of the default set only (decision D-22).
+    $split = Split-FpsByRisk -Rows @($states | Where-Object { $_.Class -ceq 'will-fix' -or $_.Class -ceq 'cleanup' })
     if (($split.Default.Count + $split.Advanced.Count) -eq 0) {
-        Write-FpsLine (Format-FpsClosing -Language $language)
+        Write-FpsLine (Format-FpsClosing -SiteUrl $script:FpsSiteUrl -Language $language)
         return
     }
 
@@ -218,5 +232,5 @@ function Invoke-FpsMain {
     }
 
     if (-not $run.Applied) { Write-FpsLine ''; Write-FpsLine $s.applyCancelled; return }
-    Write-FpsLine (Format-FpsClosing -Fixed $run.Counts.fixed -Failed $run.Counts.failed -Skipped $run.Counts.skipped -FailedNames $run.FailedNames -RebootNeeded:$run.RebootNeeded -NoRestorePoint:$run.NoPoint -Language $language)
+    Write-FpsLine (Format-FpsClosing -Fixed $run.Counts.fixed -Failed $run.Counts.failed -Skipped $run.Counts.skipped -FailedNames $run.FailedNames -RebootNeeded:$run.RebootNeeded -NoRestorePoint:$run.NoPoint -SiteUrl $script:FpsSiteUrl -Language $language)
 }

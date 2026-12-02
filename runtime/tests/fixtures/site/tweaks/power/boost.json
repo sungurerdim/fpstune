@@ -1,0 +1,29 @@
+{
+  "kind": "tweak",
+  "title": {
+    "en": "Boost <script>alert(1)</script> & \"quotes\" {{sections}}",
+    "tr": "Hızlandır <script>alert(1)</script> & 'tırnak' {{sections}}"
+  },
+  "why": {
+    "en": "A value below <b>100</b> holds the clock speed back.",
+    "tr": "<b>100</b> altındaki bir değer saat hızını düşürür."
+  },
+  "fixed": {
+    "en": "The boost mode is back to the default.",
+    "tr": "Hız artırma kipi varsayılana döndü."
+  },
+  "risk": "low",
+  "sources": [
+    "https://example.com/a?x=1&y=<2>",
+    "https://example.com/b"
+  ],
+  "gain": ["fps", "thermal"],
+  "restart": "reboot",
+  "applicable": "[bool](Get-Item 'HKLM:\\SOFTWARE\\Fixture' -ErrorAction SilentlyContinue)",
+  "detect": "if (1 -lt 2 -and \"a\" -ne 'b') { [int](Get-ItemProperty 'HKLM:\\SOFTWARE\\Fixture').Boost }",
+  "target": {
+    "command": "[int](Get-ItemProperty 'HKLM:\\SOFTWARE\\Fixture\\Default').Boost"
+  },
+  "apply": "Set-ItemProperty 'HKLM:\\SOFTWARE\\Fixture' -Name Boost -Value $Target; if ($LASTEXITCODE -ne 0) { throw '<failed>' }",
+  "revert": "Remove-ItemProperty 'HKLM:\\SOFTWARE\\Fixture' -Name Boost"
+}

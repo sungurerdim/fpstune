@@ -19,8 +19,9 @@
   "gain": ["experience"],
   "restart": "none",
   "compound": "mouse_acceleration",
+  "perUser": true,
   "detect": "$p = Get-ItemProperty -Path 'HKCU:\\Control Panel\\Mouse' -ErrorAction SilentlyContinue; '{0},{1},{2}' -f $p.MouseSpeed, $p.MouseThreshold1, $p.MouseThreshold2",
   "target": { "value": "0,0,0" },
-  "apply": "$v = ([string]$Target).Split(','); $k = 'HKCU:\\Control Panel\\Mouse'; Set-ItemProperty -LiteralPath $k -Name MouseSpeed -Value $v[0] -Type String -ErrorAction Stop; Set-ItemProperty -LiteralPath $k -Name MouseThreshold1 -Value $v[1] -Type String -ErrorAction Stop; Set-ItemProperty -LiteralPath $k -Name MouseThreshold2 -Value $v[2] -Type String -ErrorAction Stop; rundll32.exe user32.dll,UpdatePerUserSystemParameters",
-  "revert": "$k = 'HKCU:\\Control Panel\\Mouse'; Set-ItemProperty -LiteralPath $k -Name MouseSpeed -Value '1' -Type String -ErrorAction Stop; Set-ItemProperty -LiteralPath $k -Name MouseThreshold1 -Value '6' -Type String -ErrorAction Stop; Set-ItemProperty -LiteralPath $k -Name MouseThreshold2 -Value '10' -Type String -ErrorAction Stop; rundll32.exe user32.dll,UpdatePerUserSystemParameters"
+  "apply": "$v = ([string]$Target).Split(','); $k = 'HKCU:\\Control Panel\\Mouse'; Set-ItemProperty -LiteralPath $k -Name MouseSpeed -Value $v[0] -Type String -ErrorAction Stop; Set-ItemProperty -LiteralPath $k -Name MouseThreshold1 -Value $v[1] -Type String -ErrorAction Stop; Set-ItemProperty -LiteralPath $k -Name MouseThreshold2 -Value $v[2] -Type String -ErrorAction Stop; & \"$env:SystemRoot\\System32\\rundll32.exe\" user32.dll,UpdatePerUserSystemParameters",
+  "revert": "$k = 'HKCU:\\Control Panel\\Mouse'; Set-ItemProperty -LiteralPath $k -Name MouseSpeed -Value '1' -Type String -ErrorAction Stop; Set-ItemProperty -LiteralPath $k -Name MouseThreshold1 -Value '6' -Type String -ErrorAction Stop; Set-ItemProperty -LiteralPath $k -Name MouseThreshold2 -Value '10' -Type String -ErrorAction Stop; & \"$env:SystemRoot\\System32\\rundll32.exe\" user32.dll,UpdatePerUserSystemParameters"
 }

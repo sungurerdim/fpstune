@@ -1,0 +1,18 @@
+{
+  "kind": "manual",
+  "title": {
+    "en": "Enable the memory profile",
+    "tr": "Bellek profilini etkinleştir"
+  },
+  "why": {
+    "en": "Memory runs slower until its profile is on.",
+    "tr": "Bellek, profili açılana kadar daha yavaş çalışır."
+  },
+  "risk": "low",
+  "sources": ["https://example.com/memory"],
+  "gain": ["fps"],
+  "steps": {
+    "en": ["Open the setup <F2>.", "Select the profile.", "Save & exit."],
+    "tr": ["Ayarları açın <F2>.", "Profili seçin.", "Kaydedip çıkın."]
+  }
+}

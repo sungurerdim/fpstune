@@ -617,3 +617,40 @@ Describe 'Format-FpsSummary claims' {
         }
     }
 }
+
+Describe 'Cleanup rows in the summary' {
+    BeforeAll {
+        function script:New-CleanState([string]$Id, [string]$Bytes, [string]$Risk = 'safe') {
+            $row = New-FixRow $Id "Delete $Id" $Risk
+            $row.Class = 'cleanup'
+            $row.Current = $Bytes
+            $row
+        }
+    }
+    It 'lists a cleanup under WILL FIX with its measured size, and counts it there' {
+        $lines = @(Format-FpsSummary -Rows @((New-CleanState 'cleanup:temp' '1610612736'), (New-FixRow 'a:b' 'Turn it off')) -Language en)
+        $lines | Should -Contain '  Will fix           2'
+        $lines | Should -Contain '  1. Delete cleanup:temp (1.5 GB)'
+        @($lines | Where-Object { $_ -cmatch 'COULD NOT READ' }).Count | Should -Be 0
+    }
+    It 'shows no size when it is not known beforehand' {
+        @(Format-FpsSummary -Rows @(New-CleanState 'cleanup:dism' '-1') -Language en) | Should -Contain '  1. Delete cleanup:dism'
+    }
+    It 'formats <Bytes> bytes as <Text> under any culture' -ForEach @(
+        @{ Bytes = 1610612736; Text = '1.5 GB' }, @{ Bytes = 209715200; Text = '200 MB' }, @{ Bytes = 1048575; Text = 'under 1 MB' }
+    ) {
+        $old = [Threading.Thread]::CurrentThread.CurrentCulture
+        try {
+            [Threading.Thread]::CurrentThread.CurrentCulture = New-Object Globalization.CultureInfo('tr-TR')
+            Format-FpsSize -Bytes $Bytes -Language en | Should -BeExactly $Text
+        }
+        finally { [Threading.Thread]::CurrentThread.CurrentCulture = $old }
+    }
+}
+
+Describe 'Summary.ps1 surface' {
+    It 'has no function that prints: Main owns the one Write-FpsLine' {
+        Get-Command Show-FpsSummary -ErrorAction SilentlyContinue | Should -BeNullOrEmpty
+        [IO.File]::ReadAllText((Join-Path $PSScriptRoot '../Summary.ps1')) | Should -Not -Match 'Write-Host'
+    }
+}

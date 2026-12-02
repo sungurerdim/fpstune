@@ -4,6 +4,7 @@
   "why": { "en": "LN4 fixture: detect matches an ASCII letter range with the case-insensitive -match.", "tr": "LN4 fiksturu: detect bir ASCII harf araligini buyuk-kucuk harf duyarsiz -match ile eslestirir." },
   "fixed": { "en": "Fixture fixed.", "tr": "Fikstur duzeldi." },
   "risk": "safe",
+  "perUser": true,
   "sources": ["https://learn.microsoft.com/powershell/module/microsoft.powershell.core/about/about_comparison_operators"],
   "gain": ["experience"],
   "applicable": "$true",

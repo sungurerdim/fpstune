@@ -524,7 +524,7 @@ Describe 'Apply and revert of in-memory rows' {
         It 'has an en and a tr sentence for the code <_>' -ForEach @(
             'no-entry', 'apply-error', 'native-exit', 'not-verified', 'after-cycle', 'no-restore-point',
             'restore-point-disabled', 'restore-point-failed', 'restore-point-unconfirmed',
-            'no-revert', 'revert-error', 'revert-unreadable', 'revert-no-change'
+            'no-revert', 'revert-error', 'revert-unreadable', 'revert-no-change', 'cleanup-none'
         ) {
             $script:FpsApplyReasonCodes | Should -Contain $_
             $en = Get-ReasonString en $_
@@ -552,6 +552,74 @@ Describe 'Apply and revert of in-memory rows' {
             $found = @([regex]::Matches($text, "(?:-Reason|Reason\s*=|-ErrorReason)\s+'([a-z-]+)'") | ForEach-Object { $_.Groups[1].Value } | Sort-Object -Unique)
             $found.Count | Should -BeGreaterThan 8
             foreach ($code in $found) { $script:FpsApplyReasonCodes | Should -Contain $code }
+        }
+    }
+
+    Context 'cleanup rows' {
+        BeforeAll {
+            # A cleanup row named N: detect reads $global:FpsMem[N] (bytes), apply sets it to 0.
+            function script:New-CleanRow([string]$Name, [hashtable]$Data = @{}) {
+                $all = @{ kind = 'cleanup'; default = $true; target = $null; revert = $null; fixed = $null; apply = "`$global:FpsMem['$Name'] = 0" }
+                foreach ($key in $Data.Keys) { $all[$key] = $Data[$key] }
+                New-MemRow $Name $all
+            }
+        }
+        BeforeEach { Mock Get-FpsFreeBytes { 100 } }
+
+        It 'deletes, measures again and says how much was freed (<Language>)' -ForEach @(
+            @{ Language = 'en'; Text = 'Row c: 1.5 GB freed.' }, @{ Language = 'tr'; Text = 'Row c tr: 1.5 GB bo' + [char]0x015F + 'alt' + [char]0x0131 + 'ld' + [char]0x0131 + '.' }
+        ) {
+            $global:FpsMem['c'] = 1610612736
+            $r = Invoke-FpsApply -Rows (Get-MemStates @(New-CleanRow c)) -Language $Language
+            $row = Get-MemResult $r c
+            $row.Status | Should -BeExactly 'fixed'
+            $row.Message | Should -BeExactly $Text
+            $global:FpsMem['c'] | Should -Be 0
+        }
+
+        It 'reports the difference, not the first reading, when some files stay' {
+            $global:FpsMem['c'] = 300MB
+            $r = Invoke-FpsApply -Rows (Get-MemStates @(New-CleanRow c @{ apply = "`$global:FpsMem['c'] = 100MB" }))
+            (Get-MemResult $r c).Message | Should -BeExactly 'Row c: 200 MB freed.'
+        }
+
+        It 'takes no restore point for cleanup rows alone' {
+            $global:FpsMem['c'] = 5MB
+            $r = Invoke-FpsApply -Rows (Get-MemStates @(New-CleanRow c))
+            Should -Invoke Get-ComputerRestorePoint -Times 0 -Exactly
+            $r.RestorePointState | Should -BeExactly 'not-needed'
+        }
+
+        It 'is not fixed with cleanup-none when nothing could be deleted' {
+            $global:FpsMem['c'] = 5MB
+            $r = Invoke-FpsApply -Rows (Get-MemStates @(New-CleanRow c @{ apply = '$unused = 1' })) -Language tr
+            $row = Get-MemResult $r c
+            $row.Status | Should -BeExactly 'failed'
+            $row.Reason | Should -BeExactly 'cleanup-none'
+            $row.Message | Should -BeExactly (Get-ReasonString tr 'cleanup-none')
+        }
+
+        It 'reports the free-space difference of the volume for a row that cannot measure first (-1)' {
+            $script:free = 1000
+            Mock Get-FpsFreeBytes { $script:free }
+            $r = Invoke-FpsApply -Rows (Get-MemStates @(New-CleanRow t @{ detect = '-1'; apply = '$script:free = 1000 + 2GB' }))
+            (Get-MemResult $r t).Status | Should -BeExactly 'fixed'
+            (Get-MemResult $r t).Message | Should -BeExactly 'Row t: 2.0 GB freed.'
+        }
+
+        It 'prints no size when none was measured' {
+            Mock Get-FpsFreeBytes { $null }
+            $r = Invoke-FpsApply -Rows (Get-MemStates @(New-CleanRow t @{ detect = '-1'; apply = '$unused = 1' }))
+            (Get-MemResult $r t).Status | Should -BeExactly 'fixed'
+            (Get-MemResult $r t).Message | Should -BeExactly 'Row t: done.'
+        }
+
+        It 'is never touched by revert' {
+            $global:FpsMem['c'] = 0
+            $global:FpsMem['d'] = 9
+            $s = Get-MemStates @((New-CleanRow c), (New-CleanRow d))
+            ($s | ForEach-Object { $_.Class }) | Should -Be @('already-right', 'cleanup')
+            @((Invoke-FpsRevert -Rows $s).Rows).Count | Should -Be 0
         }
     }
 

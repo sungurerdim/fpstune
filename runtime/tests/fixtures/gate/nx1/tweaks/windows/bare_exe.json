@@ -1,0 +1,28 @@
+{
+  "kind": "tweak",
+  "title": {
+    "en": "Check a bare tool name",
+    "tr": "Yalin bir arac adini denetle"
+  },
+  "why": {
+    "en": "Fixture for one gate rule.",
+    "tr": "Tek bir kapi kurali icin fikstur."
+  },
+  "fixed": {
+    "en": "Fixture fixed.",
+    "tr": "Fikstur duzeldi."
+  },
+  "risk": "safe",
+  "sources": [
+    "https://learn.microsoft.com/powershell/module/microsoft.powershell.management/set-itemproperty"
+  ],
+  "gain": [
+    "experience"
+  ],
+  "detect": "[string](Get-ItemProperty -Path 'HKLM:\\SOFTWARE\\FpsTuneFixture' -Name Value -ErrorAction Stop).Value",
+  "target": {
+    "value": "1"
+  },
+  "apply": "powercfg.exe /hibernate off",
+  "revert": "Remove-ItemProperty -Path 'HKLM:\\SOFTWARE\\FpsTuneFixture' -Name Value"
+}

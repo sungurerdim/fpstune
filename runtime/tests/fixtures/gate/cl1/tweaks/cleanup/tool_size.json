@@ -1,0 +1,22 @@
+{
+  "kind": "cleanup",
+  "title": {
+    "en": "Remove a cache with a guessed size",
+    "tr": "Tahmini boyutla bir onbellegi kaldir"
+  },
+  "why": {
+    "en": "Fixture for the cleanup rule.",
+    "tr": "Temizlik kurali icin fikstur."
+  },
+  "risk": "safe",
+  "sources": [
+    "https://learn.microsoft.com/windows/win32/fileio/creating-and-using-a-temporary-file"
+  ],
+  "gain": [
+    "disk"
+  ],
+  "default": true,
+  "group": "windows-update",
+  "detect": "[long](Get-ChildItem -LiteralPath (Join-Path $env:SystemRoot 'SoftwareDistribution') -File -Recurse -ErrorAction SilentlyContinue | Measure-Object -Property Length -Sum).Sum",
+  "apply": "Delete-DeliveryOptimizationCache -Force"
+}

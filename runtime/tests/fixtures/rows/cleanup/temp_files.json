@@ -1,0 +1,6 @@
+{
+  "kind": "cleanup",
+  "title": { "en": "Temporary files", "tr": "Temporary files" },
+  "detect": "$files = Get-ChildItem -LiteralPath $env:FPSTUNE_ROWTEST_TEMP -Recurse -File -Force -ErrorAction SilentlyContinue; [long]($files | Measure-Object -Property Length -Sum).Sum",
+  "apply": "$files = Get-ChildItem -LiteralPath $env:FPSTUNE_ROWTEST_TEMP -Recurse -File -Force -ErrorAction SilentlyContinue; $files | Remove-Item -Force -ErrorAction SilentlyContinue"
+}

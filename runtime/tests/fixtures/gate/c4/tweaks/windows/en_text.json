@@ -4,6 +4,7 @@
   "why": { "en": "C4 fixture: the test puts Turkish letters outside a tr field.", "tr": "C4 fiksturu: test Turkce harfleri tr alaninin disina koyar." },
   "fixed": { "en": "Fixture fixed.", "tr": "Fikstur duzeldi." },
   "risk": "safe",
+  "perUser": true,
   "sources": ["https://learn.microsoft.com/powershell/module/microsoft.powershell.management/test-path"],
   "gain": ["experience"],
   "detect": "[string](Test-Path -LiteralPath 'HKCU:\\Software\\__TR_CMD__')",

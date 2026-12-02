@@ -1,0 +1,7 @@
+{
+  "kind": "cleanup",
+  "title": { "en": "Component store", "tr": "Component store" },
+  "applicable": "[bool](Get-Command dism.exe -ErrorAction SilentlyContinue)",
+  "detect": "-1",
+  "apply": "$t = Get-Command dism.exe -ErrorAction Stop; & $t.Source /Online /Cleanup-Image /StartComponentCleanup | Out-Null"
+}

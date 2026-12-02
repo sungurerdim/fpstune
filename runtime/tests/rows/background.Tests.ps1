@@ -65,10 +65,18 @@ Describe 'background:<Name>' -ForEach @(@{ Name = 'chrome_background_mode'; Exe 
 }
 
 Describe 'background:background_apps (advanced, S6c)' {
-    BeforeAll { $script:appPrivacy = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\AppPrivacy' }
+    BeforeAll {
+        $script:appPrivacy = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\AppPrivacy'
+        # A PC of the given edition (the EditionID Windows writes: Core is Home).
+        function script:New-AppsPc([string]$Edition = 'Professional', [hashtable]$Policy) {
+            $registry = @{ 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion' = @{ EditionID = $Edition } }
+            if ($Policy) { $registry[$script:appPrivacy] = $Policy }
+            New-FpsTestPc -Registry $registry
+        }
+    }
 
     It 'writes the force-deny policy and removes it again' {
-        $r = Test-FpsRow 'background:background_apps' (New-FpsTestPc)
+        $r = Test-FpsRow 'background:background_apps' (New-AppsPc)
         $r.Before | Should -Be 'will-fix'
         $r.Writes | Should -Be @("new-key $($script:appPrivacy)", "set $($script:appPrivacy) LetAppsRunInBackground=2 (DWord)")
         $r.After | Should -Be 'already-right'
@@ -77,16 +85,26 @@ Describe 'background:background_apps (advanced, S6c)' {
     }
 
     It 'replaces policy value <Old> and keeps the other values of the key' -ForEach @(@{ Old = 0 }, @{ Old = 1 }) {
-        $pc = New-FpsTestPc -Registry @{ $script:appPrivacy = @{ LetAppsRunInBackground = $Old; LetAppsAccessCamera = 1 } }
+        $pc = New-AppsPc -Policy @{ LetAppsRunInBackground = $Old; LetAppsAccessCamera = 1 }
         $r = Test-FpsRow 'background:background_apps' $pc
         $r.Writes | Should -Be @("set $($script:appPrivacy) LetAppsRunInBackground=2 (DWord)")
         Get-FpsTestValue $pc $script:appPrivacy 'LetAppsAccessCamera' | Should -Be 1
     }
 
     It 'is already right when the policy says 2' {
-        $r = Test-FpsRow 'background:background_apps' (New-FpsTestPc -Registry @{ $script:appPrivacy = @{ LetAppsRunInBackground = 2 } })
+        $r = Test-FpsRow 'background:background_apps' (New-AppsPc -Policy @{ LetAppsRunInBackground = 2 })
         $r.Before | Should -Be 'already-right'
         $r.Writes.Count | Should -Be 0
+    }
+
+    It 'is not applicable on Home (<Edition>), where Windows does not read the policy' -ForEach @(@{ Edition = 'Core' }, @{ Edition = 'CoreSingleLanguage' }, @{ Edition = 'CoreN' }) {
+        $pc = New-AppsPc -Edition $Edition
+        (Test-FpsRow 'background:background_apps' $pc).Before | Should -Be 'not-applicable'
+        $pc.Log.Count | Should -Be 0
+    }
+
+    It 'applies on <Edition>' -ForEach @(@{ Edition = 'Enterprise' }, @{ Edition = 'Education' }, @{ Edition = 'IoTEnterprise' }) {
+        (Test-FpsRow 'background:background_apps' (New-AppsPc -Edition $Edition)).Before | Should -Be 'will-fix'
     }
 
     It 'is an advanced row with its cost written down' {

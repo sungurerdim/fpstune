@@ -1,4 +1,4 @@
-# NVIDIA rows (#129 N4, V2). Three parts:
+# NVIDIA rows (#129 N4, V1, V2). Three parts:
 #   1. every setting id, default and value a row under tweaks/ gives to the
 #      functions of runtime/Nvidia.ps1 exists in the pinned copy of NVIDIA's
 #      NvApiDriverSettings.h (fixtures/nvidia/README.md names the commit);
@@ -11,9 +11,15 @@ BeforeDiscovery {
         @{ Row = 'nvidia_threaded_opt'; Id = 0x20C1221E; Bad = 0x2; Other = 0x1; Vrr = $false }
         @{ Row = 'nvidia_shader_cache'; Id = 0x00198FFF; Bad = 0x0; Other = 0x1; Vrr = $false }
         @{ Row = 'nvidia_texture_quality'; Id = 0x00CE2691; Bad = 4294967286; Other = 0x14; Vrr = $false }
+        @{ Row = 'nvidia_vrr_mode'; Id = 0x1194F158; Bad = 0x0; Other = 0x2; Vrr = $true }
+        @{ Row = 'nvidia_vrr_app_override'; Id = 0x10A879CF; Bad = 0x1; Other = 0x3; Vrr = $true }
+        @{ Row = 'nvidia_vrr_app_override'; Id = 0x10A879CF; Bad = 0x2; Other = 0x3; Vrr = $true }
+        @{ Row = 'nvidia_vrr_app_override'; Id = 0x10A879CF; Bad = 0x4; Other = 0x3; Vrr = $true }
     )
     $script:switches = @(
         @{ Row = 'nvidia_aniso_sample_opt'; Id = 0x00E73211; Value = 0x1; Vrr = $false }
+        @{ Row = 'nvidia_low_latency'; Id = 0x007BA09E; Value = 0x1; Vrr = $false }
+        @{ Row = 'nvidia_vsync'; Id = 0x00A879CF; Value = 0x47814940; Vrr = $true }
     )
     $script:rowFiles = @(Get-ChildItem -LiteralPath (Join-Path $PSScriptRoot '../../tweaks/graphics') -Filter 'nvidia_*.json' -File | ForEach-Object { @{ Row = $_.BaseName } })
 }
@@ -165,7 +171,7 @@ Describe 'NVIDIA setting ids (N4)' {
     }
     It 'finds every id, default and value of every row in the header' {
         $calling = @($script:tweakRows | Where-Object { ($_.Commands -join ' ') -clike '*FpsNvidiaSetting*' })
-        $calling.Count | Should -BeGreaterOrEqual 5
+        $calling.Count | Should -BeGreaterOrEqual 10
         $findings = @(Get-NvidiaIdFindings $script:tweakRows $script:header)
         $findings.Count | Should -Be 0 -Because ($findings -join "`n")
     }
@@ -441,5 +447,39 @@ Describe 'NVIDIA rows' {
         $r = Test-FpsRow "graphics:$Row" $pc
         $r.Before | Should -Be 'already-right'
         $r.Writes.Count | Should -Be 0
+    }
+
+    It 'nvidia_vsync: is not applicable when a fixed-rate panel is connected too' {
+        (Test-FpsRow 'graphics:nvidia_vsync' (New-NvidiaPc -Every $false)).Before | Should -Be 'not-applicable'
+    }
+    It 'nvidia_vsync: is applied after the frame rate limit' {
+        $row = @($script:tweakRows | Where-Object { $_.Id -ceq 'graphics:nvidia_vsync' })[0]
+        @($row.Data.after) | Should -Be @('graphics:nvidia_fps_limit')
+    }
+
+    It 'nvidia_fps_limit: writes the cap of a <Hz> Hz panel (<Cap>) and goes back with the restore call' -ForEach @(
+        @{ Hz = 60; Cap = 57 }, @{ Hz = 144; Cap = 138 }, @{ Hz = 240; Cap = 224 }
+    ) {
+        . (Join-Path $PSScriptRoot '../FramePacing.ps1')
+        $pc = New-NvidiaPc -Cap (Get-FpsFrameCap -RefreshHz $Hz)
+        $r = Test-FpsRow 'graphics:nvidia_fps_limit' $pc
+        $r.Before | Should -Be 'will-fix'
+        $r.Writes | Should -Be @("call Set-FpsNvidiaSetting -Id 0x10835002 -Value $Cap")
+        $r.After | Should -Be 'already-right'
+        $r.RevertWrites | Should -Be @("call Restore-FpsNvidiaSetting -Id 0x10835002")
+        $r.Final | Should -Be 'will-fix'
+    }
+    It 'nvidia_fps_limit: replaces another limit and leaves the right one alone' {
+        (Test-FpsRow 'graphics:nvidia_fps_limit' (New-NvidiaPc -Driver @{ 0x10835002 = @{ Value = 141; Changed = $true } })).Before | Should -Be 'will-fix'
+        $r = Test-FpsRow 'graphics:nvidia_fps_limit' (New-NvidiaPc -Driver @{ 0x10835002 = @{ Value = 138; Changed = $true } })
+        $r.Before | Should -Be 'already-right'
+        $r.Writes.Count | Should -Be 0
+    }
+    It 'nvidia_fps_limit: is not applicable <Case>' -ForEach @(
+        @{ Case = 'without an NVIDIA rendering GPU'; Nvidia = $false; Vrr = $true; Cap = 138 }
+        @{ Case = 'without a VRR panel'; Nvidia = $true; Vrr = $false; Cap = 138 }
+        @{ Case = 'when the panel does not say its refresh rate'; Nvidia = $true; Vrr = $true; Cap = 0 }
+    ) {
+        (Test-FpsRow 'graphics:nvidia_fps_limit' (New-NvidiaPc -Nvidia $Nvidia -Vrr $Vrr -Cap $Cap)).Before | Should -Be 'not-applicable'
     }
 }

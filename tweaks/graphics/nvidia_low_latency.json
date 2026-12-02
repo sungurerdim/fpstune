@@ -1,0 +1,39 @@
+{
+  "kind": "tweak",
+  "title": {
+    "en": "Turn on NVIDIA Low Latency Mode",
+    "tr": "NVIDIA Düşük Gecikme Modu'nu aç"
+  },
+  "why": {
+    "en": "By default the CPU may prepare several frames ahead of the graphics card, and each waiting frame adds input delay. On limits the queue to one frame; a game with NVIDIA Reflex uses its own setting instead.",
+    "tr": "Varsayılan olarak CPU, ekran kartından önce birkaç kare hazırlayabilir ve bekleyen her kare giriş gecikmesi ekler. Açık ayarı kuyruğu tek kareyle sınırlar; NVIDIA Reflex kullanan oyun bunun yerine kendi ayarını kullanır."
+  },
+  "fixed": {
+    "en": "Low Latency Mode is on.",
+    "tr": "Düşük Gecikme Modu açık."
+  },
+  "risk": "advanced",
+  "riskNote": {
+    "en": "A game that is held back by the CPU can lose a little frame rate.",
+    "tr": "CPU'nun sınırladığı bir oyun biraz kare hızı kaybedebilir."
+  },
+  "sources": [
+    "https://github.com/NVIDIA/nvapi/blob/51e5aae4bc40c3ccd3fb7d4dfd94256e7bfc496e/NvApiDriverSettings.h",
+    "https://www.nvidia.com/content/Control-Panel-Help/vLatest/en-gb/mergedProjects/nv3dENG/Manage_3D_Settings_(reference).htm",
+    "https://www.nvidia.com/en-us/geforce/guides/system-latency-optimization-guide"
+  ],
+  "gain": [
+    "latency"
+  ],
+  "restart": "none",
+  "needs": [
+    "native"
+  ],
+  "applicable": "Test-FpsRenderingVendor -Vendor 'nvidia'",
+  "detect": "Test-FpsNvidiaSetting -Id 0x007BA09E -Default 0x00000000 -Value 0x00000001",
+  "target": {
+    "value": true
+  },
+  "apply": "Set-FpsNvidiaSetting -Id 0x007BA09E -Value 0x00000001",
+  "revert": "Restore-FpsNvidiaSetting -Id 0x007BA09E"
+}

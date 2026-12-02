@@ -1,0 +1,35 @@
+{
+  "kind": "tweak",
+  "title": {
+    "en": "Restore G-SYNC in the NVIDIA driver",
+    "tr": "NVIDIA sürücüsünde G-SYNC'i geri aç"
+  },
+  "why": {
+    "en": "With G-SYNC off in the driver, a variable refresh rate monitor runs at a fixed rate. Games then tear, or need V-Sync and its input delay.",
+    "tr": "Sürücüde G-SYNC kapalıyken değişken yenileme hızlı monitör sabit hızda çalışır. Oyunlarda görüntü yırtılır ya da V-Sync ve getirdiği giriş gecikmesi gerekir."
+  },
+  "fixed": {
+    "en": "G-SYNC is back to the driver default.",
+    "tr": "G-SYNC sürücü varsayılanına döndü."
+  },
+  "risk": "low",
+  "sources": [
+    "https://github.com/NVIDIA/nvapi/blob/51e5aae4bc40c3ccd3fb7d4dfd94256e7bfc496e/NvApiDriverSettings.h",
+    "https://www.nvidia.com/content/Control-Panel-Help/vLatest/en-gb/mergedProjects/nv3dENG/Manage_3D_Settings_(reference).htm"
+  ],
+  "gain": [
+    "experience",
+    "latency"
+  ],
+  "restart": "none",
+  "guard": true,
+  "needs": [
+    "native"
+  ],
+  "applicable": "(Test-FpsRenderingVendor -Vendor 'nvidia') -and (Test-FpsVrrPanel -Vendor 'nvidia')",
+  "detect": "Test-FpsNvidiaSetting -Id 0x1194F158 -Default 0x00000001 -Value 0x00000000 -Changed",
+  "target": {
+    "value": false
+  },
+  "apply": "Restore-FpsNvidiaSetting -Id 0x1194F158"
+}

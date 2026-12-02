@@ -1,0 +1,30 @@
+{
+  "kind": "tweak",
+  "title": {
+    "en": "Turn off depth of field in Modern Warfare 4",
+    "tr": "Modern Warfare 4'te alan derinliğini kapat"
+  },
+  "why": {
+    "en": "Depth of field blurs whatever the camera is not focused on. In a shooter that is usually the distance, which is where the enemies are.",
+    "tr": "Alan derinliği, kameranın odaklanmadığı her şeyi bulanıklaştırır. Nişancı oyununda bu çoğunlukla uzak mesafedir, yani düşmanların olduğu yer."
+  },
+  "fixed": {
+    "en": "Depth of field is off.",
+    "tr": "Alan derinliği kapalı."
+  },
+  "risk": "low",
+  "sources": [
+    {
+      "gameFile": "players/s.*.cod26.txt",
+      "quote": "DofEnable@0"
+    }
+  ],
+  "gain": ["fps"],
+  "restart": "none",
+  "perUser": true,
+  "applicable": "@(foreach ($f in @(Get-FpsMw4File -Kind global)) { foreach ($k in @('DofEnable@0')) { try { Get-FpsGameValue -Path $f -Format line -Key $k } catch { } } }).Count -gt 0",
+  "detect": "$v = @(@(foreach ($f in @(Get-FpsMw4File -Kind global)) { foreach ($k in @('DofEnable@0')) { try { Get-FpsGameValue -Path $f -Format line -Key $k } catch { } } }) | Select-Object -Unique); if ($v.Count -eq 0) { throw 'The key was not read.' }; if ($v.Count -eq 1) { [string]$v[0] } else { 'mixed' }",
+  "target": { "value": "Off" },
+  "apply": "foreach ($f in @(Get-FpsMw4File -Kind global)) { foreach ($k in @('DofEnable@0')) { $has = $true; try { [void](Get-FpsGameValue -Path $f -Format line -Key $k) } catch { $has = $false }; if ($has) { [void](Set-FpsGameValue -Path $f -Format line -Key $k -Value ([string]$Target) -Game mw4) } } }",
+  "revert": "foreach ($f in @(Get-FpsMw4File -Kind global)) { foreach ($k in @('DofEnable@0')) { $has = $true; try { [void](Get-FpsGameValue -Path $f -Format line -Key $k) } catch { $has = $false }; if ($has) { [void](Set-FpsGameValue -Path $f -Format line -Key $k -Value 'Script' -Game mw4) } } }"
+}

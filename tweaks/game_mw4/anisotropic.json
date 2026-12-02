@@ -1,0 +1,30 @@
+{
+  "kind": "tweak",
+  "title": {
+    "en": "Set texture filtering to its lowest in Modern Warfare 4",
+    "tr": "Modern Warfare 4'te doku filtrelemeyi en düşüğe al"
+  },
+  "why": {
+    "en": "Texture filtering sharpens floors and walls seen at an angle. That is scenery, and an enemy is recognised by the model, so the frames are better spent elsewhere.",
+    "tr": "Doku filtreleme, açılı görülen zemin ve duvarları keskinleştirir. Bu manzaradır; düşman ise modelinden tanınır, bu yüzden kareler başka yerde daha iyi harcanır."
+  },
+  "fixed": {
+    "en": "Texture filtering is at the lowest level the game offers.",
+    "tr": "Doku filtreleme oyunun sunduğu en düşük seviyede."
+  },
+  "risk": "low",
+  "sources": [
+    {
+      "gameFile": "players/s.*.cod26.txt",
+      "quote": "TextureFilter@0"
+    }
+  ],
+  "gain": ["fps"],
+  "restart": "none",
+  "perUser": true,
+  "applicable": "@(foreach ($f in @(Get-FpsMw4File -Kind global)) { foreach ($k in @('TextureFilter@0')) { try { Get-FpsGameValue -Path $f -Format line -Key $k } catch { } } }).Count -gt 0",
+  "detect": "$v = @(@(foreach ($f in @(Get-FpsMw4File -Kind global)) { foreach ($k in @('TextureFilter@0')) { try { Get-FpsGameValue -Path $f -Format line -Key $k } catch { } } }) | Select-Object -Unique); if ($v.Count -eq 0) { throw 'The key was not read.' }; if ($v.Count -eq 1) { [string]$v[0] } else { 'mixed' }",
+  "target": { "value": "aniso 2x" },
+  "apply": "foreach ($f in @(Get-FpsMw4File -Kind global)) { foreach ($k in @('TextureFilter@0')) { $has = $true; try { [void](Get-FpsGameValue -Path $f -Format line -Key $k) } catch { $has = $false }; if ($has) { [void](Set-FpsGameValue -Path $f -Format line -Key $k -Value ([string]$Target) -Game mw4) } } }",
+  "revert": "foreach ($f in @(Get-FpsMw4File -Kind global)) { foreach ($k in @('TextureFilter@0')) { $has = $true; try { [void](Get-FpsGameValue -Path $f -Format line -Key $k) } catch { $has = $false }; if ($has) { [void](Set-FpsGameValue -Path $f -Format line -Key $k -Value 'aniso 8x' -Game mw4) } } }"
+}

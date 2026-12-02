@@ -1,0 +1,44 @@
+{
+  "kind": "tweak",
+  "title": {
+    "en": "Set FSR to Balanced in Modern Warfare 4",
+    "tr": "Modern Warfare 4'te FSR ayarını Dengeli yap"
+  },
+  "why": {
+    "en": "FSR draws the game at a lower resolution and enlarges it to buy frames. Its top tier buys the fewest; Balanced gives frames back and a distant player is still easy to make out.",
+    "tr": "FSR, kare kazanmak için oyunu daha düşük çözünürlükte çizip büyütür. En üst kademesi en az kareyi kazandırır; Dengeli kademe kareleri geri verir ve uzaktaki bir oyuncu yine kolayca seçilir."
+  },
+  "fixed": {
+    "en": "FSR draws at its Balanced tier.",
+    "tr": "FSR Dengeli kademesinde çiziyor."
+  },
+  "risk": "advanced",
+  "riskNote": {
+    "en": "Fine detail looks softer, most of all in motion and far away. If you used a lower tier than Balanced, this one costs frames.",
+    "tr": "İnce ayrıntılar, en çok hareket halinde ve uzakta, daha yumuşak görünür. Dengeli kademeden daha düşük bir kademe kullanıyorsan bu kademe kare kaybettirir."
+  },
+  "sources": [
+    {
+      "gameFile": "players/s.*.cod26.txt",
+      "quote": "AMDSuperResolution2Quality@0"
+    },
+    "https://github.com/GPUOpen-Effects/FidelityFX-FSR2"
+  ],
+  "gain": [
+    "fps"
+  ],
+  "vendor": "amd",
+  "siblings": {
+    "nvidia": "game_mw4:dlss_perf_mode",
+    "intel": "game_mw4:xess_quality"
+  },
+  "perUser": true,
+  "restart": "none",
+  "applicable": "(Test-FpsRenderingVendor -Vendor 'amd') -and (@(foreach ($f in @(Get-FpsMw4File -Kind global)) { foreach ($k in @('AMDSuperResolution2Quality@0')) { try { Get-FpsGameValue -Path $f -Format line -Key $k } catch { } } }).Count -gt 0)",
+  "detect": "$v = @(@(foreach ($f in @(Get-FpsMw4File -Kind global)) { foreach ($k in @('AMDSuperResolution2Quality@0')) { try { Get-FpsGameValue -Path $f -Format line -Key $k } catch { } } }) | Select-Object -Unique); if ($v.Count -eq 0) { throw 'The key was not read.' }; if ($v.Count -eq 1) { [string]$v[0] } else { 'mixed' }",
+  "target": {
+    "value": "Balanced"
+  },
+  "apply": "foreach ($f in @(Get-FpsMw4File -Kind global)) { foreach ($k in @('AMDSuperResolution2Quality@0')) { $has = $true; try { [void](Get-FpsGameValue -Path $f -Format line -Key $k) } catch { $has = $false }; if ($has) { [void](Set-FpsGameValue -Path $f -Format line -Key $k -Value ([string]$Target) -Game mw4) } } }",
+  "revert": "foreach ($f in @(Get-FpsMw4File -Kind global)) { foreach ($k in @('AMDSuperResolution2Quality@0')) { $has = $true; try { [void](Get-FpsGameValue -Path $f -Format line -Key $k) } catch { $has = $false }; if ($has) { [void](Set-FpsGameValue -Path $f -Format line -Key $k -Value 'Maximum Quality' -Game mw4) } } }"
+}

@@ -1,0 +1,43 @@
+{
+  "kind": "tweak",
+  "title": {
+    "en": "Turn on NVIDIA Reflex in Modern Warfare 4",
+    "tr": "Modern Warfare 4'te NVIDIA Reflex'i aç"
+  },
+  "why": {
+    "en": "Without NVIDIA Reflex, frames wait in a queue before the graphics card draws them, and each waiting frame delays what you do. NVIDIA Reflex times the game so that the queue stays empty.",
+    "tr": "NVIDIA Reflex olmadan kareler, ekran kartı onları çizmeden önce bir kuyrukta bekler ve bekleyen her kare yaptığın şeyi geciktirir. NVIDIA Reflex, oyunu bu kuyruk boş kalacak şekilde zamanlar."
+  },
+  "fixed": {
+    "en": "NVIDIA Reflex is on.",
+    "tr": "NVIDIA Reflex açık."
+  },
+  "risk": "low",
+  "sources": [
+    {
+      "gameFile": "players/s.*.cod26.txt",
+      "quote": "NvidiaReflex@0"
+    },
+    "https://www.nvidia.com/en-us/geforce/guides/system-latency-optimization-guide"
+  ],
+  "gain": [
+    "latency"
+  ],
+  "vendor": "nvidia",
+  "siblings": {
+    "amd": "game_mw4:amd_antilag",
+    "intel": "game_mw4:intel_xell"
+  },
+  "perUser": true,
+  "restart": "none",
+  "gateNote": {
+    "LN6": "The game's own file holds this setting as words (Disabled, Enabled, Enabled + boost) and offers no number."
+  },
+  "applicable": "(Test-FpsRenderingVendor -Vendor 'nvidia') -and (@(foreach ($f in @(Get-FpsMw4File -Kind global)) { foreach ($k in @('NvidiaReflex@0')) { try { Get-FpsGameValue -Path $f -Format line -Key $k } catch { } } }).Count -gt 0)",
+  "detect": "$v = @(@(foreach ($f in @(Get-FpsMw4File -Kind global)) { foreach ($k in @('NvidiaReflex@0')) { try { Get-FpsGameValue -Path $f -Format line -Key $k } catch { } } }) | ForEach-Object { if ([string]$_ -ceq 'Enabled + boost') { 'Enabled' } else { [string]$_ } } | Select-Object -Unique); if ($v.Count -eq 0) { throw 'The key was not read.' }; if ($v.Count -eq 1) { [string]$v[0] } else { 'mixed' }",
+  "target": {
+    "value": "Enabled"
+  },
+  "apply": "foreach ($f in @(Get-FpsMw4File -Kind global)) { foreach ($k in @('NvidiaReflex@0')) { $has = $true; try { [void](Get-FpsGameValue -Path $f -Format line -Key $k) } catch { $has = $false }; if ($has) { [void](Set-FpsGameValue -Path $f -Format line -Key $k -Value ([string]$Target) -Game mw4) } } }",
+  "revert": "foreach ($f in @(Get-FpsMw4File -Kind global)) { foreach ($k in @('NvidiaReflex@0')) { $has = $true; try { [void](Get-FpsGameValue -Path $f -Format line -Key $k) } catch { $has = $false }; if ($has) { [void](Set-FpsGameValue -Path $f -Format line -Key $k -Value 'Disabled' -Game mw4) } } }"
+}

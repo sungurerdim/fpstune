@@ -309,6 +309,10 @@ Describe 'LN8 no command formats or parses by the thread culture' {
         @{ Field = 'detect'; Command = '[string][decimal]::Parse(''1.5'')' }
         @{ Field = 'detect'; Command = '[string][datetime]::Parse(''2026-01-02'').Year' }
         @{ Field = 'detect'; Command = '[string][DateTime]::ParseExact(''2026'', ''yyyy'', $null).Year' }
+        @{ Field = 'detect'; Command = '[string][Convert]::ToDouble(''1.5'')' }
+        @{ Field = 'detect'; Command = '[string][System.Convert]::ToDecimal(''1.5'')' }
+        @{ Field = 'detect'; Command = '[string][Convert]::ToDateTime(''2026-01-02'').Year' }
+        @{ Field = 'detect'; Command = '[Convert]::ToString(1.5)' }
         @{ Field = 'applicable'; Command = '[bool](''{0:N1}'' -f 1.5)' }
         @{ Field = 'instances'; Command = '1, 2 | ForEach-Object { [pscustomobject]@{ id = $_.ToString(); label = ''x'' } }' }
         @{ Field = 'target.command'; Command = '(1.5).ToString()' }
@@ -335,6 +339,9 @@ Describe 'LN8 no command formats or parses by the thread culture' {
         @{ Command = '[string][int]::Parse(''1'', [Globalization.CultureInfo]::InvariantCulture)' }
         @{ Command = '$n = 0; [string][int]::TryParse(''1'', [Globalization.NumberStyles]::Integer, [Globalization.CultureInfo]::InvariantCulture, [ref]$n)' }
         @{ Command = '[string][double]::Parse(''1.5'', [cultureinfo]::InvariantCulture)' }
+        @{ Command = '[string][Convert]::ToDouble(''1.5'', [Globalization.CultureInfo]::InvariantCulture)' }
+        @{ Command = '[Convert]::ToString(255, 16)' }
+        @{ Command = '[string][Convert]::ToInt32(''ff'', 16)' }
         @{ Command = '[string](Get-Date).Year' }
         @{ Command = '[string](New-Object -TypeName datetime -ArgumentList @(2026, 1, 2)).Year' }
         @{ Command = '[string]([datetime]638000000000000000).Year' }
@@ -390,8 +397,12 @@ Describe 'The shipped catalogue and LN6, LN7, LN8, ED1' {
         $lines.Count | Should -Be 0 -Because ($lines -join [Environment]::NewLine)
     }
 
-    It 'keeps enum text only in the two rows that say why' {
+    It 'keeps enum text only in the rows that say why' {
         $noted = @($script:shipped | Where-Object { $_.Data.PSObject.Properties['gateNote'] -and $_.Data.gateNote.PSObject.Properties['LN6'] } | ForEach-Object { $_.Id } | Sort-Object)
-        ($noted -join ' ') | Should -Be 'network:congestion_provider windows:exploit_protection'
+        # The game rows compare words the game's own config file or the frame
+        # pacing helper writes, never a word Windows translates.
+        $expected = @('game_hots:vsync', 'game_mw3:vsync', 'game_mw4:nvidia_reflex', 'game_mw4:vsync', 'network:congestion_provider', 'windows:exploit_protection')
+        @($noted | Where-Object { $expected -cnotcontains $_ }) -join ' ' | Should -Be ''
+        @($expected | Where-Object { $noted -cnotcontains $_ }) -join ' ' | Should -Be ''
     }
 }

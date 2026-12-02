@@ -1,0 +1,46 @@
+{
+  "kind": "tweak",
+  "title": {
+    "en": "Turn on NVIDIA Reflex in MW3",
+    "tr": "MW3'te NVIDIA Reflex'i aç"
+  },
+  "why": {
+    "en": "Without NVIDIA Reflex, frames wait in a queue before the graphics card draws them, and each waiting frame delays what you do. NVIDIA Reflex times the game so that the queue stays empty; the game ships it off.",
+    "tr": "NVIDIA Reflex olmadan kareler, ekran kartı onları çizmeden önce bir kuyrukta bekler ve bekleyen her kare yaptığınız şeyi geciktirir. NVIDIA Reflex, oyunu bu kuyruk boş kalacak şekilde zamanlar; oyun bunu kapalı sunar."
+  },
+  "fixed": {
+    "en": "NVIDIA Reflex is on.",
+    "tr": "NVIDIA Reflex açık."
+  },
+  "risk": "low",
+  "sources": [
+    {
+      "gameFile": "players/options.4.cod23.cst",
+      "quote": "NvidiaReflex"
+    },
+    "https://www.nvidia.com/en-us/geforce/guides/system-latency-optimization-guide",
+    "https://www.charlieintel.com/call-of-duty/best-modern-warfare-3-pc-settings-279371/",
+    "https://www.dexerto.com/call-of-duty/modern-warfare-3-best-settings-on-pc-for-fps-graphics-visibility-more-2336306/"
+  ],
+  "gain": [
+    "latency"
+  ],
+  "vendor": "nvidia",
+  "siblings": {
+    "amd": {
+      "gap": "The old tree recorded no Anti-Lag 2 key in this game's options file, and a key is taken only from an installed file."
+    },
+    "intel": {
+      "gap": "The old tree recorded no XeLL key in this game's options file, and a key is taken only from an installed file."
+    }
+  },
+  "perUser": true,
+  "restart": "none",
+  "applicable": "if (-not (Test-FpsRenderingVendor -Vendor 'nvidia')) { $false } else { $f = Get-FpsMw3OptionsFile; if (-not $f) { $false } else { try { $null = Get-FpsGameValue -Path $f -Format cst -Key 'NvidiaReflex'; $true } catch { if ($_.FullyQualifiedErrorId -cnotlike 'key-missing*' -and $_.FullyQualifiedErrorId -cnotlike 'file-missing*') { throw }; $false } } }",
+  "detect": "$v = [string](Get-FpsGameValue -Path (Get-FpsMw3OptionsFile) -Format cst -Key 'NvidiaReflex'); if ($v -ceq 'Enabled + boost') { 'Enabled' } else { $v }",
+  "target": {
+    "value": "Enabled"
+  },
+  "apply": "$null = Set-FpsGameValue -Path (Get-FpsMw3OptionsFile) -Format cst -Key 'NvidiaReflex' -Value ([string]$Target) -Game 'mw3'",
+  "revert": "$null = Set-FpsGameValue -Path (Get-FpsMw3OptionsFile) -Format cst -Key 'NvidiaReflex' -Value 'Disabled' -Game 'mw3'"
+}

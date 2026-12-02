@@ -634,6 +634,18 @@ Describe 'Apply and revert of in-memory rows' {
             (Get-MemResult $r c).Message | Should -BeExactly 'Row c: 200 MB freed.'
         }
 
+        It 'carries the measured bytes on the result, and none when nothing was measured' {
+            $global:FpsMem['c'] = 300MB
+            $r = Invoke-FpsApply -Rows (Get-MemStates @(New-CleanRow c @{ apply = "`$global:FpsMem['c'] = 100MB" }))
+            (Get-MemResult $r c).Freed | Should -Be 200MB
+            # A tool did the work and the free space did not grow: no size is claimed.
+            $r = Invoke-FpsApply -Rows (Get-MemStates @(New-CleanRow t @{ detect = '-1'; apply = '$unused = 1' }))
+            (Get-MemResult $r t).Status | Should -BeExactly 'fixed'
+            (Get-MemResult $r t).Freed | Should -Be 0
+            $global:FpsMem['a'] = 0
+            (Get-MemResult (Invoke-FpsApply -Rows (Get-MemStates @(New-MemRow a))) a).Freed | Should -Be 0
+        }
+
         It 'takes no restore point for cleanup rows alone' {
             $global:FpsMem['c'] = 5MB
             $r = Invoke-FpsApply -Rows (Get-MemStates @(New-CleanRow c))
@@ -871,6 +883,71 @@ Describe 'Apply and revert of in-memory rows' {
                 foreach ($p in $e.PSObject.Properties) { "$($p.Value)" | Should -Not -Match 'secret' }
             }
             (@($r.Journal) | Where-Object { $_.Id -ceq 'mem:a' }).Reason | Should -BeExactly 'apply-error'
+        }
+    }
+
+    Context 'no success on failure (#130 U4)' {
+        It 'a compound that threw after its first write is not fixed (<_>)' -ForEach 'en', 'tr' {
+            $global:FpsMem['p'] = 0; $global:FpsMem['q'] = 0
+            $row = New-MemRow pq @{
+                restart = 'reboot'
+                detect = "'' + `$global:FpsMem['p'] + ',' + `$global:FpsMem['q']"; target = @{ value = '1,1' }
+                apply = "`$global:FpsMem['p'] = 1; throw 'secret exception text'; `$global:FpsMem['q'] = 1"
+            }
+            $r = Invoke-FpsApply -Rows (Get-MemStates @($row)) -Language $_
+            $out = Get-MemResult $r pq
+            $out.Status | Should -BeExactly 'failed'
+            $out.Reason | Should -BeExactly 'apply-error'
+            $out.Message | Should -BeExactly (Get-ReasonString $_ 'apply-error')
+            $r.RebootNeeded | Should -BeFalse -Because 'a setting that was not fixed asks for no restart'
+        }
+
+        It 'a compound that wrote only one of its values is not fixed, and says what it reads now' {
+            $global:FpsMem['p'] = 0; $global:FpsMem['q'] = 0
+            $row = New-MemRow pq @{
+                detect = "'' + `$global:FpsMem['p'] + ',' + `$global:FpsMem['q']"; target = @{ value = '1,1' }
+                apply = "`$global:FpsMem['p'] = 1"
+            }
+            $out = Get-MemResult (Invoke-FpsApply -Rows (Get-MemStates @($row)) -Language tr) pq
+            $out.Status | Should -BeExactly 'failed'
+            $out.Reason | Should -BeExactly 'not-verified'
+            $out.Message | Should -BeExactly (Get-ReasonString tr 'not-verified')
+            $out.Current | Should -BeExactly '1,0'
+        }
+
+        It 'a tool that exits with an error code is not fixed, even when the value then reads right' {
+            $global:FpsMem['a'] = 0
+            $row = New-MemRow a @{ apply = "`$global:FpsMem['a'] = `$Target; `$global:LASTEXITCODE = 5" }
+            $out = Get-MemResult (Invoke-FpsApply -Rows (Get-MemStates @($row)) -Language tr) a
+            $global:FpsMem['a'] | Should -Be 1
+            $out.Status | Should -BeExactly 'failed'
+            $out.Reason | Should -BeExactly 'native-exit'
+            $out.Message | Should -BeExactly (Get-ReasonString tr 'native-exit')
+        }
+
+        It 'a setting whose detect threw is unreadable, and Apply never touches it' {
+            $global:FpsMem['a'] = 0
+            $states = Get-MemStates @(New-MemRow a @{ detect = "throw 'secret exception text'" })
+            $states[0].Class | Should -BeExactly 'unreadable'
+            $r = Invoke-FpsApply -Rows $states -Language en
+            @($r.Rows).Count | Should -Be 0
+            $global:FpsMem['a'] | Should -Be 0
+        }
+
+        It 'an unexpected error inside one setting fails that setting only (<_>)' -ForEach 'en', 'tr' {
+            $global:FpsMem['a'] = 0; $global:FpsMem['b'] = 0
+            $states = Get-MemStates @((New-MemRow a), (New-MemRow b))
+            $seen = New-Object 'Collections.Generic.List[string]'
+            Mock Read-FpsRowAgain { throw 'secret exception text' } -ParameterFilter { $State.RowId -ceq 'mem:a' }
+            $r = Invoke-FpsApply -Rows $states -Language $_ -OnRow { param($Row) $seen.Add("$($Row.RowId)=$($Row.Status)") }.GetNewClosure()
+            $bad = Get-MemResult $r a
+            $bad.Status | Should -BeExactly 'failed'
+            $bad.Reason | Should -BeExactly 'apply-error'
+            $bad.Message | Should -BeExactly (Get-ReasonString $_ 'apply-error')
+            $bad.Message | Should -Not -Match 'secret'
+            (Get-MemResult $r b).Status | Should -BeExactly 'fixed'
+            $seen | Should -Be @('mem:a=failed', 'mem:b=fixed')
+            (@($r.Journal) | Where-Object { $_.Id -ceq 'mem:a' -and $_.Outcome -ceq 'failed' }).Reason | Should -BeExactly 'apply-error'
         }
     }
 

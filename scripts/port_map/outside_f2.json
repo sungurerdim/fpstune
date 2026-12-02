@@ -6,8 +6,8 @@
     {"id": "gpu-hardware:resizable_bar", "state": "moved", "to": 129},
     {"id": "gpu-nvidia:fan_curve", "state": "moved", "to": 131},
     {"id": "launcher:steam:overlay", "state": "dropped", "reason": "Dropped by decision D-9."},
-    {"id": "maintenance:dism_health", "state": "moved", "to": 131},
-    {"id": "maintenance:sfc_scan", "state": "moved", "to": 131},
+    {"id": "maintenance:dism_health", "state": "moved", "to": 131, "note": "Done in runtime/doctor/Repair.ps1: the component store repair, run only when the user agrees in the doctor."},
+    {"id": "maintenance:sfc_scan", "state": "moved", "to": 131, "note": "Done in runtime/doctor/Repair.ps1: the system file check, run only when the user agrees in the doctor."},
     {"id": "system:xmp_expo", "state": "ported", "row": "firmware:xmp_expo"}
   ]
 }

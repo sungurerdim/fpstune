@@ -1,0 +1,48 @@
+{
+  "kind": "tweak",
+  "guard": true,
+  "title": {
+    "en": "Restore the upscaling mode of DLSS in MW3",
+    "tr": "MW3'te DLSS'in büyütme modunu geri getir"
+  },
+  "why": {
+    "en": "DLSS has a mode that draws every pixel at full resolution and one that adds ray reconstruction. Both cost frames; the upscaling mode, which the game ships, is the one that buys them.",
+    "tr": "DLSS'in her pikseli tam çözünürlükte çizen bir modu ve ışın yeniden yapılandırma ekleyen bir modu vardır. İkisi de kare kaybettirir; oyunun sunduğu büyütme modu ise kare kazandıran moddur."
+  },
+  "fixed": {
+    "en": "DLSS is back in its upscaling mode.",
+    "tr": "DLSS yeniden büyütme modunda."
+  },
+  "risk": "advanced",
+  "riskNote": {
+    "en": "If you had chosen the full resolution mode, the picture is a little softer now.",
+    "tr": "Tam çözünürlük modunu seçtiyseniz görüntü artık biraz daha yumuşak."
+  },
+  "sources": [
+    {
+      "gameFile": "players/options.4.cod23.cst",
+      "quote": "DLSSMode"
+    },
+    "https://www.nvidia.com/en-us/geforce/technologies/dlss/"
+  ],
+  "gain": [
+    "fps"
+  ],
+  "vendor": "nvidia",
+  "siblings": {
+    "amd": {
+      "gap": "FSR has no mode key on record for this game: full resolution smoothing and ray reconstruction are modes of DLSS."
+    },
+    "intel": {
+      "gap": "XeSS has no mode key on record for this game: full resolution smoothing and ray reconstruction are modes of DLSS."
+    }
+  },
+  "perUser": true,
+  "restart": "none",
+  "applicable": "if (-not (Test-FpsRenderingVendor -Vendor 'nvidia')) { $false } else { $f = Get-FpsMw3OptionsFile; if (-not $f) { $false } else { try { $null = Get-FpsGameValue -Path $f -Format cst -Key 'DLSSMode'; $true } catch { if ($_.FullyQualifiedErrorId -cnotlike 'key-missing*' -and $_.FullyQualifiedErrorId -cnotlike 'file-missing*') { throw }; $false } } }",
+  "detect": "Get-FpsGameValue -Path (Get-FpsMw3OptionsFile) -Format cst -Key 'DLSSMode'",
+  "target": {
+    "value": "DLSS"
+  },
+  "apply": "$null = Set-FpsGameValue -Path (Get-FpsMw3OptionsFile) -Format cst -Key 'DLSSMode' -Value ([string]$Target) -Game 'mw3'"
+}

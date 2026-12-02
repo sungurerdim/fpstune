@@ -370,6 +370,75 @@ Describe 'Format-FpsClosing' {
     }
 }
 
+Describe 'Format-FpsReport (the text that is copied, #130 U3)' {
+    BeforeAll {
+        function script:New-Result([string]$Id, [string]$Status, [string]$Reason, $Data, $Label) {
+            $entry = [pscustomobject]@{ Id = $Id; Data = $Data }
+            $state = New-Row $Id 'will-fix' $(if ($Label) { '{6F9A2C1E-0000-0000-0000-000000000001}' }) $entry
+            $state.Label = $Label
+            $state.Error = 'RAW error text of detect'
+            [pscustomobject]@{ State = $state; Status = $Status; Reason = $Reason; Detail = 'RAW-EXCEPTION' }
+        }
+        $t = { param($en, $tr) [pscustomobject]@{ en = $en; tr = $tr } }
+        $script:reportResults = @(
+            (New-Result 'power:boost' 'fixed' '' ([pscustomobject]@{ kind = 'tweak'; title = (& $t 'Restore boost' 'Geri al'); revert = 'Set-ItemProperty -Path HKLM:\X -Name Boost -Value 2 -Type DWord' }))
+            (New-Result 'adapters:eee' 'fixed' '' ([pscustomobject]@{ kind = 'tweak'; title = (& $t 'Turn off EEE' 'Kapat'); revert = 'Reset-NetAdapterAdvancedProperty -Name $Instance -RegistryKeyword EEE' }) 'Ethernet 2')
+            (New-Result 'network:guard' 'fixed' '' ([pscustomobject]@{ kind = 'tweak'; guard = $true; title = (& $t 'Restore Teredo' 'Teredo') }))
+            (New-Result 'cleanup:temp' 'fixed' '' ([pscustomobject]@{ kind = 'cleanup'; title = (& $t 'Remove temp files' 'Sil') }))
+            (New-Result 'power:bad' 'failed' 'not-verified' ([pscustomobject]@{ kind = 'tweak'; title = (& $t 'Turn off throttling' 'Kis'); revert = 'REVERT-OF-A-ROW-THAT-DID-NOT-CHANGE' }))
+            (New-Result 'game_mw4:x' 'skipped' 'game-running' ([pscustomobject]@{ kind = 'tweak'; title = (& $t 'Lower shadows' 'Golge'); revert = 'REVERT-OF-A-SKIPPED-ROW' }))
+        )
+        $script:reportUnreadable = @((New-Result 'audio:enh' 'x' '' ([pscustomobject]@{ kind = 'tweak'; title = (& $t 'Turn off enhancements' 'Ses') })).State)
+    }
+    It 'holds the revert command of every changed setting, verbatim and on one line (<_>)' -ForEach 'en', 'tr' {
+        $lines = @(Format-FpsReport -Results $script:reportResults -Language $_)
+        foreach ($result in @($script:reportResults | Where-Object { $_.Status -ceq 'fixed' -and $_.State.Entry.Data.PSObject.Properties['revert'] })) {
+            @($lines | Where-Object { $_.EndsWith([string]$result.State.Entry.Data.revert, [StringComparison]::Ordinal) }).Count | Should -Be 1 -Because $result.State.Id
+        }
+    }
+    It 'names each changed setting with its device and its id, and the device id a per-device command needs' {
+        $en = Read-Strings 'en'
+        $lines = @(Format-FpsReport -Results $script:reportResults -Language en)
+        $lines | Should -Contain ([string]::Format($en.'report.fixed', 4))
+        $at = [Array]::IndexOf($lines, ' - Turn off EEE - Ethernet 2 (adapters:eee)')
+        $at | Should -BeGreaterThan 0
+        $lines[$at + 1] | Should -BeExactly ('   ' + [string]::Format($en.'report.instance', '{6F9A2C1E-0000-0000-0000-000000000001}'))
+        $lines[$at + 2] | Should -BeExactly ('   ' + [string]::Format($en.'report.undo', 'Reset-NetAdapterAdvancedProperty -Name $Instance -RegistryKeyword EEE'))
+    }
+    It 'says there is nothing to undo for a guard, and that a cleanup cannot be undone' {
+        $en = Read-Strings 'en'
+        $lines = @(Format-FpsReport -Results $script:reportResults -Language en)
+        $lines[[Array]::IndexOf($lines, ' - Restore Teredo (network:guard)') + 1] | Should -BeExactly ('   ' + $en.'apply.reason.no-revert')
+        $lines[[Array]::IndexOf($lines, ' - Remove temp files (cleanup:temp)') + 1] | Should -BeExactly ('   ' + $en.'report.cleanupNoUndo')
+    }
+    It 'lists what was not fixed and what was skipped with the reason sentence and its code, and no revert of theirs' {
+        $en = Read-Strings 'en'
+        $lines = @(Format-FpsReport -Results $script:reportResults -Language en)
+        $lines | Should -Contain ([string]::Format($en.'report.failed', 1))
+        $lines | Should -Contain " - Turn off throttling (power:bad): $($en.'apply.reason.not-verified') [not-verified]"
+        $lines | Should -Contain ([string]::Format($en.'report.skipped', 1))
+        $lines | Should -Contain " - Lower shadows (game_mw4:x): $($en.'apply.reason.game-running') [game-running]"
+        (Get-Text $lines) | Should -Not -MatchExactly 'REVERT-OF'
+    }
+    It 'starts with the release, the totals and the restart need, and lists the unreadable ones by id' {
+        $en = Read-Strings 'en'
+        $lines = @(Format-FpsReport -Results $script:reportResults -Unreadable $script:reportUnreadable -Version 'v1.2.3' -RebootNeeded -Language en)
+        $lines[0] | Should -BeExactly ([string]::Format($en.'report.heading', 'fpstune v1.2.3'))
+        $lines[1] | Should -BeExactly 'Done: 4 fixed, 1 not fixed, 1 skipped.'
+        $lines[2] | Should -BeExactly $en.applyReboot
+        $lines | Should -Contain ([string]::Format($en.'report.unreadable', 1))
+        $lines | Should -Contain ' - Turn off enhancements (audio:enh)'
+    }
+    It 'never carries raw error text, and leaves out a section at 0' {
+        $text = Get-Text (Format-FpsReport -Results @($script:reportResults[0]) -Unreadable @() -Language en)
+        $text | Should -Not -MatchExactly 'RAW'
+        $text | Should -Not -MatchExactly 'NOT FIXED|SKIPPED|COULD NOT READ'
+    }
+    It 'is Turkish under tr' {
+        (Get-Text (Format-FpsReport -Results $script:reportResults -Language tr)) | Should -Not -MatchExactly 'Done|NOT FIXED|Restore boost'
+    }
+}
+
 Describe 'Preflight: a running game or launcher (#113)' {
     BeforeAll {
         $steam = [pscustomobject]@{ Id = 'background:steam_x'; Data = [pscustomobject]@{ kind = 'tweak'; game = 'steam'; title = [pscustomobject]@{ en = 'Steam x'; tr = 'Steam x' } } }
@@ -514,41 +583,129 @@ Describe 'Phase lines' {
 }
 
 Describe 'Format-FpsSummary manual rows' {
-    It 'prints the steps as a numbered list, one step per line (en)' {
+    It 'lists each one by title under its category, without its steps' {
+        $en = Read-Strings 'en'
         $lines = @(Format-FpsSummary -Rows $script:rows -Language en)
+        $head = [Array]::IndexOf($lines, 'NEEDS YOU (1)')
+        $head | Should -BeGreaterThan 0
+        $lines[$head + 1] | Should -BeExactly $en.'summary.manualNote'
+        $lines[$head + 2] | Should -BeExactly ' hardware'
+        $lines[$head + 3] | Should -BeExactly '   - Turn on the memory profile'
+        (Get-Text $lines) | Should -Not -MatchExactly 'Open the BIOS'
+    }
+    It 'omits the manual section at 0' {
+        $text = Get-Text (Format-FpsSummary -Rows @(New-Row 'power:a' 'will-fix' $null) -Language en)
+        $text | Should -Not -MatchExactly 'NEEDS YOU'
+    }
+}
+
+Describe 'Format-FpsManualSteps' {
+    It 'prints the steps as a numbered list, one step per line (en)' {
+        $en = Read-Strings 'en'
+        $lines = @(Format-FpsManualSteps -Rows $script:rows -Language en)
         $at = [Array]::IndexOf($lines, '    1. Open the BIOS.')
         $at | Should -BeGreaterThan 0
         $lines[$at - 1] | Should -BeExactly ' - Turn on the memory profile'
+        $lines[$at - 2] | Should -BeExactly $en.'manual.stepsNote'
         $lines[$at - 3] | Should -BeExactly 'NEEDS YOU (1)'
         $lines[$at + 1] | Should -BeExactly '    2. Enable the memory profile.'
         $lines[$at + 2] | Should -BeExactly '    3. Save.'
     }
-    It 'prints the steps as a numbered list in Turkish' {
-        $lines = @(Format-FpsSummary -Rows $script:rows -Language tr)
+    It 'prints the steps in Turkish and not the English text' {
+        $lines = @(Format-FpsManualSteps -Rows $script:rows -Language tr)
         $lines | Should -Contain ('    2. Bellek profilini etkinle' + [char]0x015F + 'tir.')
         $lines | Should -Contain '    3. Kaydet.'
+        (Get-Text $lines) | Should -Not -MatchExactly 'Open the BIOS'
     }
     It 'still prints steps given as one string' {
         $row = New-Row 'hardware:xmp' 'manual' $null
         $row | Add-Member -NotePropertyName Steps -NotePropertyValue ([pscustomobject]@{ en = 'Do the thing.'; tr = 'Yap.' })
-        @(Format-FpsSummary -Rows @($row) -Language en) | Should -Contain '    1. Do the thing.'
-    }
-    It 'shows the steps in Turkish and not the English text' {
-        $text = Get-Text (Format-FpsSummary -Rows $script:rows -Language tr)
-        $text | Should -MatchExactly ('Bellek profilini etkinle' + [char]0x015F + 'tir')
-        $text | Should -Not -MatchExactly 'Open the BIOS'
+        @(Format-FpsManualSteps -Rows @($row) -Language en) | Should -Contain '    1. Do the thing.'
     }
     It 'names the catalogue id and says so when no title and no steps are known' {
         $en = Read-Strings 'en'
-        $lines = @(Format-FpsSummary -Rows @(New-Row 'hardware:xmp' 'manual' $null) -Language en)
+        $lines = @(Format-FpsManualSteps -Rows @(New-Row 'hardware:xmp' 'manual' $null) -Language en)
         $lines | Should -Contain ' - hardware:xmp'
         $lines | Should -Contain ('    ' + $en.manualNoSteps)
     }
-    It 'omits the manual section at 0' {
-        $en = Read-Strings 'en'
-        $text = Get-Text (Format-FpsSummary -Rows @(New-Row 'power:a' 'will-fix' $null) -Language en)
-        $text | Should -Not -MatchExactly ([regex]::Escape([string]::Format($en.'summary.manualHeading', 0)).Replace('0', '\d+'))
-        $text | Should -Not -MatchExactly 'NEEDS YOU'
+    It 'returns nothing when no state is manual' {
+        @(Format-FpsManualSteps -Rows @(New-Row 'power:a' 'will-fix' $null) -Language en).Count | Should -Be 0
+    }
+    It 'keeps every line of the shipped manual rows within 80 columns (<_>)' -ForEach 'en', 'tr' {
+        . (Join-Path $PSScriptRoot '../Catalogue.ps1')
+        $states = @(Get-FpsCatalogue -Root (Join-Path $PSScriptRoot '../../tweaks') | Where-Object { $_.Data.kind -ceq 'manual' } | ForEach-Object { New-Row $_.Id 'manual' $null $_ })
+        $lines = @(Format-FpsManualSteps -Rows $states -Language $_)
+        $lines.Count | Should -BeGreaterThan $states.Count
+        foreach ($line in $lines) { $line.Length | Should -BeLessOrEqual 80 -Because $line }
+    }
+}
+
+Describe 'Summary at catalogue scale (#130 U2)' {
+    BeforeAll {
+        . (Join-Path $PSScriptRoot '../Catalogue.ps1')
+        $real = @(Get-FpsCatalogue -Root (Join-Path $PSScriptRoot '../../tweaks'))
+        $tweaks = @($real | Where-Object { $_.Data.kind -ceq 'tweak' })
+        $manuals = @($real | Where-Object { $_.Data.kind -ceq 'manual' })
+        # 300 states: 40 to fix (every third one on a named device), 6 manual,
+        # 4 unreadable, 20 not on this PC, 230 already right. No row is in two classes.
+        $script:scale = @(
+            for ($n = 0; $n -lt 40; $n++) {
+                $state = New-Row $tweaks[$n * 4].Id 'will-fix' $null $tweaks[$n * 4]
+                if ($n % 3 -eq 0) { $state.Instance = "dev$n"; $state.RowId = "$($state.Id)@dev$n"; $state.Label = 'Intel(R) Ethernet Controller (3) I225-V' }
+                $state.Risk = $null
+                $state
+            }
+            for ($n = 0; $n -lt 6; $n++) { New-Row $manuals[$n].Id 'manual' $null $manuals[$n] }
+            for ($n = 0; $n -lt 4; $n++) { New-Row $tweaks[$n * 4 + 1].Id 'unreadable' $null $tweaks[$n * 4 + 1] }
+            for ($n = 0; $n -lt 20; $n++) { New-Row $tweaks[$n * 4 + 2].Id 'not-applicable' $null $tweaks[$n * 4 + 2] }
+            for ($n = 0; $n -lt 230; $n++) { $e = $tweaks[($n % 40) * 4 + 3]; New-Row $e.Id 'already-right' "i$n" $e }
+        )
+    }
+    It 'holds 300 states and every line within 80 columns (<_>)' -ForEach 'en', 'tr' {
+        $script:scale.Count | Should -Be 300
+        foreach ($line in @(Format-FpsSummary -Rows $script:scale -Language $_)) { $line.Length | Should -BeLessOrEqual 80 -Because $line }
+    }
+    It 'prints class counts that add up to the number of states (<_>)' -ForEach 'en', 'tr' {
+        $sum = 0
+        foreach ($line in @(Format-FpsSummary -Rows $script:scale -Language $_)) {
+            $m = [regex]::Match([string]$line, '^  \S.*? +(\d+)$')
+            if ($m.Success) { $sum += [int]$m.Groups[1].Value }
+        }
+        $sum | Should -Be 300
+    }
+    It 'lists every will-fix, advanced and manual one by title under the display name of its category (<_>)' -ForEach 'en', 'tr' {
+        $s = Read-Strings $_
+        $heading = ''
+        $seen = @{}
+        foreach ($line in @(Format-FpsSummary -Rows $script:scale -Language $_)) {
+            if ($line -cmatch '^ (\S.*)$') { $heading = $Matches[1]; continue }
+            if ($line -cmatch '^ +(\d+\.|-) (.+)$') { $seen["$heading|$($Matches[2])"] = $true }
+        }
+        $listed = @($script:scale | Where-Object { $_.Class -ceq 'will-fix' -or $_.Class -ceq 'manual' })
+        $listed.Count | Should -Be 46
+        foreach ($state in $listed) {
+            $category = [string]$s."category.$(([string]$state.Id).Split(':')[0])"
+            $category | Should -Not -BeNullOrEmpty
+            $name = Get-FpsRowName -Row $state -Language $_
+            $first = @(Format-FpsWrapped -Text $name -Width 50)[0]
+            @($seen.Keys | Where-Object { $_.StartsWith("$category|$first", [StringComparison]::Ordinal) }).Count | Should -BeGreaterThan 0 -Because "$name under $category"
+        }
+    }
+    It 'names the device of a per-device one' {
+        $text = (Get-Text (Format-FpsSummary -Rows $script:scale -Language en)) -replace '\s+', ' '
+        [regex]::Matches($text, ' - Intel\(R\) Ethernet Controller \(3\) I225-V').Count | Should -Be 14
+    }
+    It 'prints no title of a state that is already right, not on this PC or unreadable (<_>)' -ForEach 'en', 'tr' {
+        $text = (Get-Text (Format-FpsSummary -Rows $script:scale -Language $_)) -replace '\s+', ' '
+        $hidden = @($script:scale | Where-Object { $_.Class -cne 'will-fix' -and $_.Class -cne 'manual' })
+        $hidden.Count | Should -Be 254
+        foreach ($state in $hidden) {
+            $title = [string]$state.Entry.Data.title.$_
+            $text.Contains($title) | Should -BeFalse -Because $state.Id
+        }
+    }
+    It 'prints no steps, so the screen stays short (<_>)' -ForEach 'en', 'tr' {
+        @(Format-FpsSummary -Rows $script:scale -Language $_).Count | Should -BeLessThan 140
     }
 }
 
@@ -570,9 +727,11 @@ Describe 'Format-FpsSummary will-fix list and risk' {
         $lines = @(Format-FpsSummary -Rows $script:fixRows -Language en)
         $head = [Array]::IndexOf($lines, [string]::Format($script:en.'summary.fixHeading', 3))
         $head | Should -BeGreaterOrEqual 0
-        $lines[$head + 1] | Should -BeExactly '  1. Restore the CPU boost mode'
-        (Find-Line $lines '  2. Turn off power throttling') | Should -BeGreaterThan $head
-        $lines | Should -Contain '  3. Restore the Teredo setting'
+        $lines[$head + 1] | Should -BeExactly ' Power'
+        $lines[$head + 2] | Should -BeExactly '   1. Restore the CPU boost mode'
+        (Find-Line $lines '   2. Turn off power throttling') | Should -BeGreaterThan $head
+        $lines | Should -Contain ' Network'
+        $lines | Should -Contain '   3. Restore the Teredo setting'
     }
     It 'puts advanced ones in their own block, after the will-fix block' {
         $lines = @(Format-FpsSummary -Rows $script:fixRows -Language en)
@@ -587,7 +746,7 @@ Describe 'Format-FpsSummary will-fix list and risk' {
     It 'prints the risk note of a moderate one under its title, inside the will-fix block' {
         $lines = @(Format-FpsSummary -Rows $script:fixRows -Language en)
         $title = Find-Line $lines 'Turn off power throttling'
-        $lines[$title + 1] | Should -BeExactly '     ! Raises heat on a laptop.'
+        $lines[$title + 1] | Should -BeExactly '      ! Raises heat on a laptop.'
         $title | Should -BeLessThan (Find-Line $lines 'ADVANCED')
     }
     It 'tags the one that needs a restart and no other' {
@@ -598,7 +757,7 @@ Describe 'Format-FpsSummary will-fix list and risk' {
     }
     It 'uses the Turkish title and note' {
         $lines = @(Format-FpsSummary -Rows $script:fixRows -Language tr)
-        $lines | Should -Contain '     ! Etki yok.'
+        $lines | Should -Contain '      ! Etki yok.'
         (Get-Text $lines) | Should -Not -MatchExactly 'The effect is not measured'
     }
     It 'reads title, risk and restart from the catalogue entry when the state has none' {
@@ -611,8 +770,9 @@ Describe 'Format-FpsSummary will-fix list and risk' {
         $lines = @(Format-FpsSummary -Rows @($state) -Language en)
         $head = Find-Line $lines 'ADVANCED'
         $head | Should -BeGreaterOrEqual 0
-        $lines[$head + 2] | Should -BeExactly ('  1. Entry title ' + $script:en.'summary.restartTag')
-        $lines[$head + 3] | Should -BeExactly '     ! Entry note.'
+        $lines[$head + 2] | Should -BeExactly ' Power'
+        $lines[$head + 3] | Should -BeExactly ('   1. Entry title ' + $script:en.'summary.restartTag')
+        $lines[$head + 4] | Should -BeExactly '      ! Entry note.'
     }
     It 'has no will-fix or advanced block at 0' {
         $text = Get-Text (Format-FpsSummary -Rows @(New-Row 'power:a' 'already-right' $null) -Language en)
@@ -624,23 +784,14 @@ Describe 'Format-FpsSummary will-fix list and risk' {
 Describe 'Format-FpsSummary unreadable and not applicable' {
     It 'is absent at 0' {
         $text = Get-Text (Format-FpsSummary -Rows $script:rowsClean -Language en)
-        $text | Should -Not -MatchExactly 'COULD NOT READ'
+        $text | Should -Not -MatchExactly 'Could not read'
         $text | Should -Not -MatchExactly 'Not on this PC'
     }
-    It 'lists each unreadable one by name under its heading' {
-        $en = Read-Strings 'en'
+    It 'counts the unreadable ones and lists none of them' {
         $lines = @(Format-FpsSummary -Rows $script:rows -Language en)
-        $head = [Array]::IndexOf($lines, [string]::Format($en.'summary.unreadableHeading', 2))
-        $head | Should -BeGreaterThan 0
-        $lines[$head + 1] | Should -BeExactly $en.'summary.unreadableNote'
-        $lines[$head + 2] | Should -BeExactly ' - Turn off the power throttle'
-        $lines[$head + 3] | Should -BeExactly ' - network:rss'
+        $lines | Should -Contain '  Could not read     2'
         $lines | Should -Contain '  Not on this PC     1'
-    }
-    It 'is present in Turkish' {
-        $text = Get-Text (Format-FpsSummary -Rows $script:rows -Language tr)
-        $text | Should -MatchExactly ('OKUNAMADI \(2\)')
-        $text | Should -Not -MatchExactly 'COULD NOT READ'
+        (Get-Text $lines) | Should -Not -MatchExactly 'Turn off the power throttle'
     }
 }
 
@@ -666,9 +817,8 @@ Describe 'Display names' {
     }
     It 'gives two devices two different names' {
         $lines = @(Format-FpsSummary -Rows $script:deviceRows -Language en)
-        $lines | Should -Contain '  1. Limit receive queues - Ethernet'
-        $lines | Should -Contain '  1. Limit receive queues - Wi-Fi'
-        $lines | Should -Contain ' - Limit receive queues - Ethernet 2'
+        $lines | Should -Contain '   1. Limit receive queues - Ethernet'
+        $lines | Should -Contain '   1. Limit receive queues - Wi-Fi'
     }
     It 'drops a label that is only the instance id' {
         Get-FpsRowName -Row $script:deviceRows[3] -Language en | Should -BeExactly 'Turn off enhancements'
@@ -726,7 +876,7 @@ Describe 'No colour, plain glyphs' {
     It 'marks each block with a word, so no state depends on colour' {
         $en = Read-Strings 'en'
         $text = (Get-Screen 'en') -join "`n"
-        foreach ($key in 'summary.fixHeading', 'summary.advancedHeading', 'summary.manualHeading', 'summary.unreadableHeading') {
+        foreach ($key in 'summary.fixHeading', 'summary.advancedHeading', 'summary.manualHeading') {
             $text | Should -MatchExactly ([regex]::Escape(($en.$key -creplace ' ?\(\{0\}\)', '')))
         }
         @($en.statusFixed, $en.statusFailed, $en.statusSkipped | Sort-Object -Unique).Count | Should -Be 3
@@ -757,11 +907,11 @@ Describe 'Cleanup rows in the summary' {
     It 'lists a cleanup under WILL FIX with its measured size, and counts it there' {
         $lines = @(Format-FpsSummary -Rows @((New-CleanState 'cleanup:temp' '1610612736'), (New-FixRow 'a:b' 'Turn it off')) -Language en)
         $lines | Should -Contain '  Will fix           2'
-        $lines | Should -Contain '  1. Delete cleanup:temp (1.5 GB)'
+        $lines | Should -Contain '   1. Delete cleanup:temp (1.5 GB)'
         @($lines | Where-Object { $_ -cmatch 'COULD NOT READ' }).Count | Should -Be 0
     }
     It 'shows no size when it is not known beforehand' {
-        @(Format-FpsSummary -Rows @(New-CleanState 'cleanup:dism' '-1') -Language en) | Should -Contain '  1. Delete cleanup:dism'
+        @(Format-FpsSummary -Rows @(New-CleanState 'cleanup:dism' '-1') -Language en) | Should -Contain '   1. Delete cleanup:dism'
     }
     It 'formats <Bytes> bytes as <Text> under any culture' -ForEach @(
         @{ Bytes = 1610612736; Text = '1.5 GB' }, @{ Bytes = 209715200; Text = '200 MB' }, @{ Bytes = 1048575; Text = 'under 1 MB' }
@@ -772,6 +922,154 @@ Describe 'Cleanup rows in the summary' {
             Format-FpsSize -Bytes $Bytes -Language en | Should -BeExactly $Text
         }
         finally { [Threading.Thread]::CurrentThread.CurrentCulture = $old }
+    }
+}
+
+Describe 'The cleanup screen (#133 K1)' {
+    BeforeAll {
+        function script:New-Clean([string]$Name, [string]$Group, [string]$Bytes, [bool]$Default = $false, [string]$Caution, $RiskNote) {
+            $data = [pscustomobject]@{ kind = 'cleanup'; group = $Group; default = $Default; risk = 'low'; title = [pscustomobject]@{ en = "Remove $Name"; tr = "$Name sil" } }
+            if ($Caution) { $data | Add-Member -NotePropertyName caution -NotePropertyValue $Caution }
+            if ($RiskNote) { $data | Add-Member -NotePropertyName riskNote -NotePropertyValue $RiskNote }
+            $state = New-Row "cleanup:$Name" 'cleanup' $null ([pscustomobject]@{ Id = "cleanup:$Name"; Data = $data })
+            $state.Current = $Bytes
+            $state
+        }
+        $note = [pscustomobject]@{ en = 'Every recorded error is erased.'; tr = 'Her hata silinir.' }
+        # In catalogue order, which is not the order of the groups on the screen.
+        $script:clean = @(
+            (New-Clean 'browser' 'browsers' '2254857830')
+            (New-Clean 'docker' 'containers' '-1' $false 'destructive')
+            (New-Clean 'events' 'logs' '-1' $false 'evidence-erasing' $note)
+            (New-Clean 'npm' 'developer' '1610612736')
+            (New-Clean 'temp' 'system' '1288490188' $true)
+            (New-Clean 'thumbs' 'system' '94371840')
+            (New-Clean 'wer' 'logs' '15728640' $false 'evidence-erasing' $note)
+        )
+        $script:en = Read-Strings 'en'
+    }
+
+    It 'has a display name for every group of the schema, in both languages' {
+        $schema = [IO.File]::ReadAllText((Join-Path $PSScriptRoot '../../schema/tweak.schema.json'), $script:utf8) | ConvertFrom-Json
+        $groups = @($schema.properties.group.enum)
+        $groups.Count | Should -BeGreaterThan 5
+        ($script:FpsCleanupGroupOrder -join ',') | Should -BeExactly ($groups -join ',')
+        foreach ($name in 'en', 'tr') {
+            $s = Read-Strings $name
+            foreach ($group in $groups) { [string]$s."cleanup.group.$group" | Should -Not -BeNullOrEmpty -Because "$name cleanup.group.$group" }
+        }
+    }
+
+    It 'numbers the groups in the fixed order, each with the sum of what was measured in it' {
+        $groups = @(Get-FpsCleanupGroups -Rows $script:clean)
+        ($groups | ForEach-Object { $_.Key }) -join ',' | Should -BeExactly 'system,logs,browsers,developer,containers'
+        ($groups | ForEach-Object { $_.Rows.Count }) -join ',' | Should -BeExactly '2,2,1,1,1'
+        $groups[0].Bytes | Should -Be (1288490188 + 94371840)
+        $groups[1].Bytes | Should -Be 15728640 -Because 'a size that is not known beforehand adds nothing'
+        $groups[4].Bytes | Should -Be 0
+    }
+
+    It 'lists every item under its group with its measured size, and marks the basic set and the ones that ask first' {
+        $lines = @(Format-FpsCleanupScreen -Rows $script:clean -Language en)
+        $lines[0] | Should -BeExactly ''
+        $lines[1] | Should -BeExactly ([string]::Format($script:en.'cleanup.heading', 7))
+        $at = [Array]::IndexOf($lines, " 1. $($script:en.'cleanup.group.system') (1.3 GB)")
+        $at | Should -BeGreaterThan 1
+        $lines[$at + 1] | Should -BeExactly '    * Remove temp (1.2 GB)'
+        $lines[$at + 2] | Should -BeExactly '    - Remove thumbs (90 MB)'
+        $lines[$at + 3] | Should -BeExactly " 2. $($script:en.'cleanup.group.logs') (15 MB)"
+        $lines[$at + 4] | Should -BeExactly '    ! Remove events'
+        $lines[$at + 5] | Should -BeExactly '    ! Remove wer (15 MB)'
+        $lines | Should -Contain " 5. $($script:en.'cleanup.group.containers')"
+        $lines | Should -Contain '    ! Remove docker'
+        (Get-Text $lines).Contains($script:en.'cleanup.legendBasic') | Should -BeTrue
+        (Get-Text $lines).Contains(@(Format-FpsWrapped -Text $script:en.'cleanup.legendCaution' -Prefix '  ')[0]) | Should -BeTrue
+    }
+
+    It 'explains a mark only when an item carries it' {
+        $text = Get-Text (Format-FpsCleanupScreen -Rows @($script:clean[0]) -Language en)
+        $text.Contains($script:en.'cleanup.legendBasic') | Should -BeFalse
+        $text.Contains('  ! ') | Should -BeFalse
+    }
+
+    It 'states no size that was not measured: an item at -1 shows none, and no line carries a percentage' {
+        $lines = @(Format-FpsCleanupScreen -Rows $script:clean -Language en)
+        $lines | Should -Contain '    ! Remove events'
+        (Get-Text $lines) | Should -Not -MatchExactly '%'
+    }
+
+    It 'offers a group number, the basic set and everything; the basic set only when it has an item' {
+        $with = @(Format-FpsCleanupPrompt -Rows $script:clean -Language en)
+        $text = Get-Text $with
+        $text | Should -MatchExactly '1 to 5'
+        $text.Contains("  $($script:en.'cleanup.wordBasic')") | Should -BeTrue
+        $text.Contains("  $($script:en.'cleanup.wordAll')") | Should -BeTrue
+        $with[-1] | Should -BeExactly $script:en.'cleanup.question'
+        $without = Get-Text (Format-FpsCleanupPrompt -Rows @($script:clean | Where-Object { -not $_.Entry.Data.default }) -Language en)
+        $without.Contains("  $($script:en.'cleanup.wordBasic')") | Should -BeFalse
+    }
+
+    It 'chooses <Expected> for the answer "<Answer>"' -ForEach @(
+        @{ Answer = '1'; Expected = 'temp,thumbs' }, @{ Answer = ' 2 '; Expected = 'events,wer' }, @{ Answer = '5'; Expected = 'docker' }
+        @{ Answer = 'basic'; Expected = 'temp' }, @{ Answer = 'BASIC'; Expected = 'temp' }
+        @{ Answer = 'all'; Expected = 'temp,thumbs,events,wer,browser,npm,docker' }, @{ Answer = ' All'; Expected = 'temp,thumbs,events,wer,browser,npm,docker' }
+        @{ Answer = ''; Expected = '' }, @{ Answer = '0'; Expected = '' }, @{ Answer = '6'; Expected = '' }, @{ Answer = 'yes'; Expected = '' }
+        @{ Answer = '1 2'; Expected = '' }, @{ Answer = '-1'; Expected = '' }, @{ Answer = 'everything'; Expected = '' }
+    ) {
+        $chosen = @(Select-FpsCleanup -Rows $script:clean -Answer $Answer -Language en)
+        (($chosen | ForEach-Object { ([string]$_.Id).Split(':')[1] }) -join ',') | Should -BeExactly $Expected
+    }
+
+    It 'takes the Turkish words under tr, also under a Turkish culture' {
+        $tr = Read-Strings 'tr'
+        $old = [Threading.Thread]::CurrentThread.CurrentCulture
+        try {
+            [Threading.Thread]::CurrentThread.CurrentCulture = New-Object Globalization.CultureInfo('tr-TR')
+            @(Select-FpsCleanup -Rows $script:clean -Answer $tr.'cleanup.wordAll' -Language tr).Count | Should -Be 7
+            @(Select-FpsCleanup -Rows $script:clean -Answer $tr.'cleanup.wordBasic' -Language tr).Count | Should -Be 1
+            @(Select-FpsCleanup -Rows $script:clean -Answer 'all' -Language tr).Count | Should -Be 0
+        }
+        finally { [Threading.Thread]::CurrentThread.CurrentCulture = $old }
+    }
+
+    It 'asks about a marked item with its own question: its name, what is lost, and the word to type (<_>)' -ForEach 'en', 'tr' {
+        $s = Read-Strings $_
+        $lines = @(Format-FpsCautionPrompt -Row $script:clean[2] -Language $_)
+        $text = (Get-Text $lines) -replace '\s+', ' '
+        $text.Contains((Get-FpsRowName -Row $script:clean[2] -Language $_)) | Should -BeTrue
+        $text.Contains([string]$script:clean[2].Entry.Data.riskNote.$_) | Should -BeTrue
+        $text.Contains([string]$s.'cleanup.noWayBack') | Should -BeTrue
+        $text.Contains(" $($s.'main.advancedWord') ") | Should -BeTrue
+        foreach ($line in $lines) { $line.Length | Should -BeLessOrEqual 78 }
+    }
+
+    It 'says what kind of loss it is when the row has no note of its own (<_>)' -ForEach 'destructive', 'evidence-erasing' {
+        $row = New-Clean 'x' 'logs' '5' $false $_
+        ((Get-Text (Format-FpsCautionPrompt -Row $row -Language en)) -replace '\s+', ' ').Contains([string]$script:en."cleanup.caution.$_") | Should -BeTrue
+    }
+
+    It 'closes with the counts and the measured total, and with no total when nothing was measured' {
+        $lines = @(Format-FpsCleanupClosing -Cleaned 3 -Failed 1 -FreedBytes 1610612736 -Language en)
+        $lines[0] | Should -BeExactly ''
+        $lines[1] | Should -BeExactly ([string]::Format($script:en.'cleanup.closing', 3, 1))
+        $lines[2] | Should -BeExactly ([string]::Format($script:en.'cleanup.total', '1.5 GB'))
+        @(Format-FpsCleanupClosing -Cleaned 1 -Failed 0 -FreedBytes 0 -Language en).Count | Should -Be 2
+    }
+
+    It 'keeps every line of the shipped cleanup rows within 80 columns (<_>)' -ForEach 'en', 'tr' {
+        . (Join-Path $PSScriptRoot '../Catalogue.ps1')
+        $states = @(Get-FpsCatalogue -Root (Join-Path $PSScriptRoot '../../tweaks') | Where-Object { $_.Data.kind -ceq 'cleanup' } | ForEach-Object {
+                $state = New-Row $_.Id 'cleanup' $null $_
+                $state.Current = '123456789012'
+                $state
+            })
+        $states.Count | Should -BeGreaterThan 20
+        $lines = @(Format-FpsCleanupScreen -Rows $states -Language $_) + @(Format-FpsCleanupPrompt -Rows $states -Language $_)
+        foreach ($state in @($states | Where-Object { $_.Entry.Data.PSObject.Properties['caution'] })) { $lines += @(Format-FpsCautionPrompt -Row $state -Language $_) }
+        $lines += @(Format-FpsCleanupClosing -Cleaned 25 -Failed 25 -FreedBytes 123456789012 -Language $_)
+        $lines.Count | Should -BeGreaterThan 40
+        foreach ($line in $lines) { $line.Length | Should -BeLessOrEqual 80 -Because $line }
+        @(Get-FpsCleanupGroups -Rows $states | ForEach-Object { $_.Rows.Count } | Measure-Object -Sum).Sum | Should -Be $states.Count -Because 'every row has a group on the screen'
     }
 }
 

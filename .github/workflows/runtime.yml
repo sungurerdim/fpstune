@@ -82,3 +82,44 @@ jobs:
         run: |
           & powershell -NoProfile -ExecutionPolicy Bypass -File runtime/test.ps1 -Culture ${{ matrix.culture }}
           exit $LASTEXITCODE
+
+  # The catalogue page (#130): built from tweaks/, then checked as markup and
+  # for accessibility. The versions are exact; raise them by hand.
+  page:
+    name: Catalogue page
+    timeout-minutes: 20
+    runs-on: windows-latest
+    permissions:
+      contents: read
+    env:
+      # The runner's own ChromeDriver matches its Chrome; the npm one may not.
+      CHROMEDRIVER_SKIP_DOWNLOAD: "true"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Build the page
+        shell: powershell
+        run: |
+          $out = Join-Path $env:RUNNER_TEMP 'page'
+          & powershell -NoProfile -ExecutionPolicy Bypass -File runtime/tools/site.ps1 -Out $out
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          foreach ($page in 'index.html', 'tr/index.html') {
+            if (-not (Test-Path -LiteralPath (Join-Path $out $page) -PathType Leaf)) { Write-Host "missing: $page"; exit 1 }
+          }
+
+      - name: Markup (html-validate)
+        shell: powershell
+        run: |
+          $out = Join-Path $env:RUNNER_TEMP 'page'
+          & npx --yes html-validate@11.24.0 --config runtime/tools/site/htmlvalidate.json (Join-Path $out 'index.html') (Join-Path $out 'tr/index.html')
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+
+      - name: Accessibility (axe, WCAG 2.2 AA)
+        shell: powershell
+        run: |
+          $base = 'file:///' + (Join-Path $env:RUNNER_TEMP 'page').Replace('\', '/')
+          $driver = Join-Path $env:CHROMEWEBDRIVER 'chromedriver.exe'
+          & npx --yes '@axe-core/cli@4.14.0' "$base/index.html" "$base/tr/index.html" --tags 'wcag2a,wcag2aa,wcag21a,wcag21aa,wcag22aa' --chromedriver-path $driver --exit
+          if ($LASTEXITCODE -ne 0) { exit 1 }

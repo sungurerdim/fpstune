@@ -129,11 +129,17 @@ function Invoke-FpsMainApply {
         }
         $p.Index++
         $state = $p.States[[string]$Row.RowId]
+        # Fixed: the setting's own sentence, after its device when it has one.
+        # Anything else: its name, and the reason under it.
         $text = [string]$Row.Message
         $detail = ''
-        if ($Row.Status -cne 'fixed' -or -not $text -or $state.Label) {
+        if ($Row.Status -cne 'fixed' -or -not $text) {
             $text = Get-FpsRowName -Row $state -Language $p.Language
             if ($Row.Status -cne 'fixed') { $detail = [string]$Row.Message }
+        }
+        else {
+            $label = Get-FpsRowLabel -Row $state
+            if ($label) { $text = "${label}: $text" }
         }
         Write-FpsLine (Format-FpsProgressLine -Index $p.Index -Total $p.Total -Status $Row.Status -Text $text -Detail $detail -Language $p.Language)
     }
@@ -164,13 +170,22 @@ function Invoke-FpsMainApply {
     if ($result.RestorePointState -ceq 'unavailable') { $Run.NoPoint = $true }
     $Run.Applied = $true
     foreach ($item in @($result.Rows)) {
+        $state = $names[[string]$item.RowId]
         $Run.Counts[[string]$item.Status]++
-        if ($item.Status -ceq 'fixed') { $Run.FixedRows += $names[[string]$item.RowId] }
-        if ($item.Status -ceq 'failed') {
-            $Run.FailedNames += "$(Get-FpsRowName -Row $names[[string]$item.RowId] -Language $Language) ($($item.RowId))"
-        }
+        $Run.Results += [pscustomobject]@{ State = $state; Status = [string]$item.Status; Reason = [string]$item.Reason }
+        if ($item.Status -ceq 'fixed') { $Run.FixedRows += $state }
+        # What a cleanup was measured to free, for the total of the cleanup screen.
+        if ($item.PSObject.Properties['Freed']) { $Run.Freed = [long]$Run.Freed + [long]$item.Freed }
+        # The catalogue id, for a bug report; never the device id.
+        if ($item.Status -ceq 'failed') { $Run.FailedNames += "$(Get-FpsRowName -Row $state -Language $Language) ($($state.Id))" }
     }
     if ($result.RebootNeeded) { $Run.RebootNeeded = $true }
+}
+
+function Copy-FpsReport {
+    # The one place the report leaves the screen: the clipboard, never a file.
+    param([string[]]$Lines)
+    Set-Clipboard -Value ($Lines -join "`r`n") -ErrorAction Stop
 }
 
 function Invoke-FpsMain {
@@ -178,15 +193,40 @@ function Invoke-FpsMain {
     .SYNOPSIS
       The whole run: the settings, then the offer to measure a game.
     .DESCRIPTION
+      After a run that applied something, one question offers to copy the
+      report (Format-FpsReport: what changed, with the command that undoes
+      each change) to the clipboard. Then one question offers the cleanup
+      screen (Invoke-FpsCleanup), when the catalogue has cleanup rows.
       The doctor (#131) is offered once, as the last question, however the
       settings part ended, and only by a bundle that carries it. Its word
       starts Invoke-FpsDoctor; any other answer ends the run.
     #>
-    Invoke-FpsMainSettings
-    if (-not (Test-FpsDoctorOffered)) { return }
     $language = Get-FpsLanguage
+    $settings = Invoke-FpsMainSettings
+    # Last, so the list of what was changed is not pushed off the screen by them.
+    $steps = @(Format-FpsManualSteps -Rows @($settings.States) -Language $language)
+    if ($steps.Count -gt 0) { Write-FpsLine $steps }
+    $s = Get-FpsStrings -Language $language
+    $inv = [Globalization.CultureInfo]::InvariantCulture
+    if ($settings.Run.Applied) {
+        $word = [string]$s.'main.copyWord'
+        # 78: Read-Host adds a colon and a space.
+        $answer = Read-FpsAnswer -Lines (@('') + @(Format-FpsWrapped -Text ([string]::Format($inv, $s.'main.copyPrompt', $word)) -Width 78))
+        if ([string]::Equals($answer.Trim(), $word, [StringComparison]::OrdinalIgnoreCase)) {
+            $unreadable = @($settings.States | Where-Object { $_.Class -ceq 'unreadable' })
+            $report = @(Format-FpsReport -Results $settings.Run.Results -Unreadable $unreadable -Version $script:FpsReleaseTag -RebootNeeded:$settings.Run.RebootNeeded -Language $language)
+            try { Copy-FpsReport -Lines $report; Write-FpsLine $s.'main.copied' }
+            catch { Write-FpsLine (Format-FpsWrapped -Text $s.'main.copyFailed') }
+        }
+    }
+    if (Test-FpsCleanupOffered) {
+        $word = [string]$s.'main.cleanWord'
+        $answer = Read-FpsAnswer -Lines (@('') + @(Format-FpsWrapped -Text ([string]::Format($inv, $s.'main.cleanOffer', $word)) -Width 78))
+        if ([string]::Equals($answer.Trim(), $word, [StringComparison]::OrdinalIgnoreCase)) { Invoke-FpsCleanup }
+    }
+    if (-not (Test-FpsDoctorOffered)) { return }
     $answer = Read-FpsAnswer -Lines (Format-FpsDoctorOffer -Language $language)
-    $word = [string](Get-FpsStrings -Language $language).'doctor.word'
+    $word = [string]$s.'doctor.word'
     if ([string]::Equals($answer.Trim(), $word, [StringComparison]::OrdinalIgnoreCase)) { Invoke-FpsDoctor }
 }
 
@@ -200,13 +240,16 @@ function Invoke-FpsMainSettings {
       types the confirmation word at a second prompt. When no restore point
       can be made the screen says so before any prompt. No phase is silent:
       header before detect, a line per applied row, closing lines.
+    .OUTPUTS
+      States (every detect state) and Run (what the Apply calls did),
+      however the run ended.
     #>
     $language = Get-FpsLanguage
     $s = Get-FpsStrings -Language $language
 
     # What the Apply calls of this run did, for the closing lines.
     $run = @{
-        Applied = $false; RebootNeeded = $false; FailedNames = @(); FixedRows = @()
+        Applied = $false; RebootNeeded = $false; FailedNames = @(); FixedRows = @(); Results = @()
         Counts = @{ fixed = 0; failed = 0; skipped = 0 }
         NoPointOk = $false; NoPoint = $false; PointSaid = $false
     }
@@ -216,6 +259,7 @@ function Invoke-FpsMainSettings {
     $otherUser = [bool](Test-FpsOtherUser)
     if ($otherUser) { Write-FpsLine (Format-FpsWrapped -Text $s.'main.otherUser') }
     $states = @(Get-FpsState -Language $language -OtherUser:$otherUser)
+    $done = [pscustomobject]@{ States = $states; Run = $run }
     Write-FpsLine ''
     # Preflight: a running game or launcher gets one line, and Apply skips its settings.
     Write-FpsLine (Format-FpsSummary -Rows $states -Language $language -RunningGames @(Get-FpsRunningGames -Rows $states))
@@ -224,7 +268,7 @@ function Invoke-FpsMainSettings {
     $split = Split-FpsByRisk -Rows @($states | Where-Object { $_.Class -ceq 'will-fix' -or $_.Class -ceq 'cleanup' })
     if (($split.Default.Count + $split.Advanced.Count) -eq 0) {
         Write-FpsLine (Format-FpsClosing -SiteUrl $script:FpsSiteUrl -Language $language)
-        return
+        return $done
     }
 
     # Said before any prompt, so the answer that follows is an informed one.
@@ -235,7 +279,7 @@ function Invoke-FpsMainSettings {
 
     if ($split.Default.Count -gt 0) {
         $answer = Read-FpsAnswer -Lines (Format-FpsPrompt -Count $split.Default.Count -Language $language -NoRestorePoint:($restore -ceq 'disabled'))
-        if ($answer -cne '') { Write-FpsLine $s.applyCancelled; return }
+        if ($answer -cne '') { Write-FpsLine $s.applyCancelled; return $done }
         $run.NoPointOk = $restore -ceq 'disabled'
         Invoke-FpsMainApply -Rows $split.Default -Run $run -Strings $s -Language $language
     }
@@ -250,8 +294,58 @@ function Invoke-FpsMainSettings {
         }
     }
 
-    if (-not $run.Applied) { Write-FpsLine ''; Write-FpsLine $s.applyCancelled; return }
+    if (-not $run.Applied) { Write-FpsLine ''; Write-FpsLine $s.applyCancelled; return $done }
     Write-FpsLine (Format-FpsClosing -Fixed $run.Counts.fixed -Failed $run.Counts.failed -Skipped $run.Counts.skipped -FailedNames $run.FailedNames -FixedRows $run.FixedRows -RebootNeeded:$run.RebootNeeded -NoRestorePoint:$run.NoPoint -SiteUrl $script:FpsSiteUrl -Language $language)
+    $done
+}
+
+# ---- The cleanup screen (#133, units K1 and K2) ----
+
+function Test-FpsCleanupOffered {
+    # The cleanup screen is offered only when the catalogue carries cleanup rows.
+    try { @(Get-FpsCatalogue | Where-Object { [string]$_.Data.kind -ceq 'cleanup' }).Count -gt 0 } catch { $false }
+}
+
+function Invoke-FpsCleanup {
+    <#
+    .SYNOPSIS
+      The cleanup screen: measure every cleanup row, list what can be
+      removed by group, ask what to clean, delete, say what was freed.
+    .DESCRIPTION
+      This is the one caller of Get-FpsState -IncludeOptionalCleanup, so the
+      cleanup rows outside the default set are reachable only from here
+      (decision D-22). The answer chooses a group, the basic set or
+      everything (Select-FpsCleanup). Whatever was chosen, an item with a
+      caution is deleted only after its own question was answered with the
+      confirmation word; "everything" never includes one by itself. A
+      cleanup needs no restore point: a deleted file is not in one.
+    #>
+    $language = Get-FpsLanguage
+    $s = Get-FpsStrings -Language $language
+    Write-FpsLine ''
+    Write-FpsLine (Format-FpsWrapped -Text $s.'cleanup.measuring')
+    $states = @(Get-FpsState -Language $language -IncludeOptionalCleanup -Kind cleanup -OtherUser:([bool](Test-FpsOtherUser)) | Where-Object { $_.Class -ceq 'cleanup' })
+    if ($states.Count -eq 0) { Write-FpsLine $s.'cleanup.nothingFound'; return }
+
+    Write-FpsLine (Format-FpsCleanupScreen -Rows $states -Language $language)
+    $answer = Read-FpsAnswer -Lines (Format-FpsCleanupPrompt -Rows $states -Language $language)
+    $chosen = @(Select-FpsCleanup -Rows $states -Answer $answer -Language $language)
+    $rows = @($chosen | Where-Object { -not (Get-FpsCleanupField -State $_ -Name 'caution') })
+    # Every question comes before the first deletion, so the user is not asked mid-run.
+    foreach ($state in @($chosen | Where-Object { Get-FpsCleanupField -State $_ -Name 'caution' })) {
+        $yes = Read-FpsAnswer -Lines (Format-FpsCautionPrompt -Row $state -Language $language)
+        if ([string]::Equals($yes.Trim(), [string]$s.'main.advancedWord', [StringComparison]::OrdinalIgnoreCase)) { $rows += $state }
+        else { Write-FpsLine $s.'cleanup.kept' }
+    }
+    if ($rows.Count -eq 0) { Write-FpsLine $s.'cleanup.nothingDeleted'; return }
+
+    $run = @{
+        Applied = $false; RebootNeeded = $false; FailedNames = @(); FixedRows = @(); Results = @(); Freed = [long]0
+        Counts = @{ fixed = 0; failed = 0; skipped = 0 }
+        NoPointOk = $false; NoPoint = $false; PointSaid = $false
+    }
+    Invoke-FpsMainApply -Rows $rows -Run $run -Strings $s -Language $language
+    Write-FpsLine (Format-FpsCleanupClosing -Cleaned $run.Counts.fixed -Failed ($run.Counts.failed + $run.Counts.skipped) -FreedBytes $run.Freed -Language $language)
 }
 
 # ---- The doctor (#131, units F1 and E1) ----
@@ -389,7 +483,7 @@ function Invoke-FpsDoctor {
     $fpsDoctorFix = @{
         States = @{}; Language = $language; Strings = $s; Word = $word; Restore = ''
         Run = @{
-            Applied = $false; RebootNeeded = $false; FailedNames = @(); FixedRows = @()
+            Applied = $false; RebootNeeded = $false; FailedNames = @(); FixedRows = @(); Results = @()
             Counts = @{ fixed = 0; failed = 0; skipped = 0 }
             NoPointOk = $false; NoPoint = $false; PointSaid = $false
         }

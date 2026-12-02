@@ -1,0 +1,49 @@
+{
+  "kind": "tweak",
+  "title": {
+    "en": "Set DLSS to Balanced in MW3",
+    "tr": "MW3'te DLSS ayarını Dengeli yap"
+  },
+  "why": {
+    "en": "DLSS draws the game at a lower resolution and enlarges it to buy frames. Its top tier buys the fewest; Balanced gives frames back and a distant player is still easy to make out.",
+    "tr": "DLSS, kare kazanmak için oyunu daha düşük çözünürlükte çizip büyütür. En üst kademesi en az kareyi kazandırır; Dengeli kademe kareleri geri verir ve uzaktaki bir oyuncu yine kolayca seçilir."
+  },
+  "fixed": {
+    "en": "DLSS draws at its Balanced tier.",
+    "tr": "DLSS Dengeli kademesinde çiziyor."
+  },
+  "risk": "advanced",
+  "riskNote": {
+    "en": "Fine detail looks softer, most of all in motion and far away. If you used a lower tier than Balanced, this one costs frames.",
+    "tr": "İnce ayrıntılar, en çok hareket halinde ve uzakta, daha yumuşak görünür. Dengeli kademeden daha düşük bir kademe kullanıyorsanız bu kademe kare kaybettirir."
+  },
+  "sources": [
+    {
+      "gameFile": "players/options.4.cod23.cst",
+      "quote": "DLSSPerfMode"
+    },
+    "https://www.nvidia.com/en-us/geforce/technologies/dlss/",
+    "https://www.dexerto.com/call-of-duty/modern-warfare-3-best-settings-on-pc-for-fps-graphics-visibility-more-2336306/"
+  ],
+  "gain": [
+    "fps"
+  ],
+  "vendor": "nvidia",
+  "siblings": {
+    "amd": {
+      "gap": "The old tree recorded no FSR tier key in this game's options file, and a key is taken only from an installed file."
+    },
+    "intel": {
+      "gap": "The old tree recorded no XeSS tier key in this game's options file, and a key is taken only from an installed file."
+    }
+  },
+  "perUser": true,
+  "restart": "none",
+  "applicable": "if (-not (Test-FpsRenderingVendor -Vendor 'nvidia')) { $false } else { $f = Get-FpsMw3OptionsFile; if (-not $f) { $false } else { try { $null = Get-FpsGameValue -Path $f -Format cst -Key 'DLSSPerfMode'; $true } catch { if ($_.FullyQualifiedErrorId -cnotlike 'key-missing*' -and $_.FullyQualifiedErrorId -cnotlike 'file-missing*') { throw }; $false } } }",
+  "detect": "Get-FpsGameValue -Path (Get-FpsMw3OptionsFile) -Format cst -Key 'DLSSPerfMode'",
+  "target": {
+    "value": "Balanced"
+  },
+  "apply": "$null = Set-FpsGameValue -Path (Get-FpsMw3OptionsFile) -Format cst -Key 'DLSSPerfMode' -Value ([string]$Target) -Game 'mw3'",
+  "revert": "$null = Set-FpsGameValue -Path (Get-FpsMw3OptionsFile) -Format cst -Key 'DLSSPerfMode' -Value 'Maximum Quality' -Game 'mw3'"
+}

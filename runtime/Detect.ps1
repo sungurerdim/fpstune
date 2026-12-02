@@ -229,16 +229,19 @@ function Get-FpsState {
     .DESCRIPTION
       A cleanup row outside the default set (default: false) is not read at
       all unless -IncludeOptionalCleanup is given: the main flow never runs
-      one, so it does not spend time measuring it either.
+      one, so it does not spend time measuring it either. -Kind reads the
+      rows of one kind only (the cleanup screen: -Kind cleanup).
     #>
     [CmdletBinding()]
     param(
         [string]$Root,
         [ValidateSet('en', 'tr')][string]$Language = 'en',
         [switch]$IncludeOptionalCleanup,
-        [switch]$OtherUser
+        [switch]$OtherUser,
+        [ValidateSet('', 'tweak', 'manual', 'cleanup')][string]$Kind = ''
     )
     foreach ($row in @(Get-FpsCatalogue -Root $Root)) {
+        if ($Kind -and [string]$row.Data.kind -cne $Kind) { continue }
         if (-not $IncludeOptionalCleanup -and $row.Data.kind -ceq 'cleanup' -and -not ($row.Data.PSObject.Properties['default'] -and $row.Data.default -eq $true)) { continue }
         Get-FpsRowState -Row $row -Language $Language -OtherUser:$OtherUser
     }

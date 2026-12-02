@@ -20,7 +20,8 @@
 #   LN8 no command formats or parses by the thread culture: no -f, no
 #       .ToString() without an argument, no Get-Date -Format, no [datetime]
 #       cast of text, no .ToLower()/.ToUpper(), no Parse/TryParse without a
-#       culture
+#       culture, no one-argument [Convert]::ToDouble/ToSingle/ToDecimal/
+#       ToDateTime/ToString
 #   ED1 a row whose apply writes under HKLM:\SOFTWARE\Policies\ reads
 #       EditionID in applicable, or says in gateNote.ED1 why the policy
 #       works on Home
@@ -1487,7 +1488,14 @@ function Get-CultureCallFindings($Data) {
             $method = $call.Member.Value.ToLowerInvariant()
             $arguments = @($call.Arguments | Where-Object { $null -ne $_ })
             if ($call.Static) {
-                if ($method -cnotmatch '^(try)?parse(exact)?$' -or $call.Expression -isnot [Management.Automation.Language.TypeExpressionAst]) { continue }
+                if ($call.Expression -isnot [Management.Automation.Language.TypeExpressionAst]) { continue }
+                # [Convert]::ToDouble('1,5') reads the text by the thread culture; a
+                # second argument is a culture or a number base, both of which are fine.
+                if ($call.Expression.TypeName.Name.ToLowerInvariant() -cmatch '^(system\.)?convert$') {
+                    if ($method -cmatch '^to(double|single|decimal|datetime|string)$' -and $arguments.Count -eq 1) { $reasons.Add("$field calls $($call.Expression.Extent.Text)::$($call.Member.Value) with one argument, which reads or writes text by the thread culture; pass [Globalization.CultureInfo]::InvariantCulture") }
+                    continue
+                }
+                if ($method -cnotmatch '^(try)?parse(exact)?$') { continue }
                 if ($call.Expression.TypeName.Name.ToLowerInvariant() -cnotmatch $parseTypeRe) { continue }
                 $culture = $false
                 foreach ($argument in $arguments) { if ($argument.Extent.Text.IndexOf('Culture', [StringComparison]::OrdinalIgnoreCase) -ge 0) { $culture = $true } }

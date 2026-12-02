@@ -47,6 +47,11 @@ BeforeDiscovery {
         'guard-false-without-revert' = 'only guard: true lets a tweak omit revert'
         'manual-with-guard'          = 'guard belongs to a tweak'
         'needs-unknown'              = 'needs only allows native'
+        'cleanup-with-revert'        = 'a cleanup has no revert'
+        'cleanup-with-target'        = 'a cleanup has no target'
+        'cleanup-without-default'    = 'a cleanup states whether it is in the default set'
+        'cleanup-default-not-boolean' = 'default is a boolean'
+        'tweak-with-default'         = 'default belongs to a cleanup'
     }
     $script:invalidCases = @(foreach ($key in $rules.Keys) {
             @{ Name = $key; Rule = $rules[$key]; Path = Join-Path $fixtureRoot "invalid/$key.json" }

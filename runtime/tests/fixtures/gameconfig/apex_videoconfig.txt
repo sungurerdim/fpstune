@@ -1,0 +1,5 @@
+"VideoConfig"
+{
+	"setting.mat_vsync_mode"		"0"
+	"setting.fullscreen"		"1"
+}

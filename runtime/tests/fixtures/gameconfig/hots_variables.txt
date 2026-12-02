@@ -1,0 +1,4 @@
+vsync=true
+GraphicsOptionTextureQuality[2]=0
+GraphicsOptionSSAO=1
+frameratecap=200

@@ -1,0 +1,16 @@
+"InstallConfigStore"
+{
+	"Software"
+	{
+		"Valve"
+		{
+			"Steam"
+			{
+				"AllowDownloadsDuringGameplay"		"1"
+				"Other"		"x"
+				// "Commented"		"9"
+				Bare		7
+			}
+		}
+	}
+}

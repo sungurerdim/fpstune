@@ -1,0 +1,34 @@
+{
+  "kind": "tweak",
+  "title": {
+    "en": "Stop Store apps from running in the background",
+    "tr": "Store uygulamalarının arka planda çalışmasını durdur"
+  },
+  "why": {
+    "en": "Apps from the Microsoft Store may keep working after you close them, which holds memory and CPU time while you play. This policy lets them run only while they are open.",
+    "tr": "Microsoft Store uygulamaları siz kapattıktan sonra da çalışmayı sürdürebilir; bu, siz oynarken bellek ve işlemci zamanı tutar. Bu ilke onların yalnızca açıkken çalışmasına izin verir."
+  },
+  "fixed": {
+    "en": "Store apps now run only while they are open.",
+    "tr": "Store uygulamaları artık yalnızca açıkken çalışıyor."
+  },
+  "risk": "advanced",
+  "riskNote": {
+    "en": "Store apps such as Mail, Calendar and chat apps stop syncing and stop showing notifications until you open them. The switch for this in Settings becomes locked.",
+    "tr": "Posta, Takvim ve sohbet uygulamaları gibi Store uygulamaları, siz açana kadar eşitlemeyi ve bildirim göstermeyi bırakır. Ayarlar'daki ilgili anahtar kilitlenir."
+  },
+  "sources": [
+    "https://learn.microsoft.com/en-us/windows/privacy/manage-connections-from-windows-operating-system-components-to-microsoft-services",
+    "https://learn.microsoft.com/en-us/windows/client-management/mdm/policy-csp-privacy"
+  ],
+  "gain": [
+    "ram"
+  ],
+  "restart": "none",
+  "detect": "$p = Get-ItemProperty -Path 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\AppPrivacy' -ErrorAction SilentlyContinue; if ($null -eq $p -or $null -eq $p.LetAppsRunInBackground) { 0 } else { [int]$p.LetAppsRunInBackground }",
+  "target": {
+    "value": 2
+  },
+  "apply": "$k = 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\AppPrivacy'; if (-not (Test-Path -LiteralPath $k)) { New-Item -Path $k -Force | Out-Null }; Set-ItemProperty -LiteralPath $k -Name LetAppsRunInBackground -Value ([int]$Target) -Type DWord -ErrorAction Stop",
+  "revert": "Remove-ItemProperty -Path 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\AppPrivacy' -Name LetAppsRunInBackground -ErrorAction SilentlyContinue"
+}

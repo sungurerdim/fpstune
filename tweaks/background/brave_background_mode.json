@@ -1,0 +1,31 @@
+{
+  "kind": "tweak",
+  "title": {
+    "en": "Stop Brave from running in the background",
+    "tr": "Brave'in arka planda çalışmasını durdur"
+  },
+  "why": {
+    "en": "Brave keeps running after its last window closes, which holds memory and CPU time while you play. Turning this off by policy makes Brave show \"managed by your organization\", which is harmless.",
+    "tr": "Brave son penceresi kapandıktan sonra da çalışmaya devam eder ve siz oynarken bellek ile işlemci zamanı tutar. Bunu ilke ile kapatmak Brave'in \"kuruluşunuz tarafından yönetiliyor\" yazmasına yol açar, bu zararsızdır."
+  },
+  "fixed": {
+    "en": "Brave now ends with its last window instead of running in the background.",
+    "tr": "Brave artık arka planda çalışmak yerine son penceresiyle birlikte sona eriyor."
+  },
+  "risk": "low",
+  "sources": [
+    "https://support.brave.app/hc/en-us/articles/360039248271",
+    "https://chromeenterprise.google/policies/#BackgroundModeEnabled"
+  ],
+  "gain": [
+    "ram"
+  ],
+  "restart": "none",
+  "applicable": "[bool]((Test-Path -LiteralPath 'HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\App Paths\\brave.exe') -or (Test-Path -LiteralPath 'HKCU:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\App Paths\\brave.exe'))",
+  "detect": "$p = Get-ItemProperty -Path 'HKLM:\\SOFTWARE\\Policies\\BraveSoftware\\Brave' -ErrorAction SilentlyContinue; if ($null -eq $p -or $null -eq $p.BackgroundModeEnabled) { 1 } else { [int]$p.BackgroundModeEnabled }",
+  "target": {
+    "value": 0
+  },
+  "apply": "$k = 'HKLM:\\SOFTWARE\\Policies\\BraveSoftware\\Brave'; if (-not (Test-Path -LiteralPath $k)) { New-Item -Path $k -Force | Out-Null }; Set-ItemProperty -LiteralPath $k -Name BackgroundModeEnabled -Value ([int]$Target) -Type DWord -ErrorAction Stop",
+  "revert": "Remove-ItemProperty -Path 'HKLM:\\SOFTWARE\\Policies\\BraveSoftware\\Brave' -Name BackgroundModeEnabled -ErrorAction SilentlyContinue"
+}

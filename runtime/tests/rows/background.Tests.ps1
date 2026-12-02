@@ -25,27 +25,29 @@ BeforeAll {
 }
 
 Describe 'background:<Name>' -ForEach @(
-    @{ Name = 'edge_background_mode'; Policy = 'HKLM:\SOFTWARE\Policies\Microsoft\Edge'; App = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\msedge.exe' }
-    @{ Name = 'chrome_background_mode'; Policy = 'HKLM:\SOFTWARE\Policies\Google\Chrome'; App = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\chrome.exe' }
+    @{ Name = 'edge_background_mode'; Value = 'BackgroundModeEnabled'; Policy = 'HKLM:\SOFTWARE\Policies\Microsoft\Edge'; App = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\msedge.exe' }
+    @{ Name = 'chrome_background_mode'; Value = 'BackgroundModeEnabled'; Policy = 'HKLM:\SOFTWARE\Policies\Google\Chrome'; App = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\chrome.exe' }
+    @{ Name = 'brave_background_mode'; Value = 'BackgroundModeEnabled'; Policy = 'HKLM:\SOFTWARE\Policies\BraveSoftware\Brave'; App = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\brave.exe' }
+    @{ Name = 'edge_startup_boost'; Value = 'StartupBoostEnabled'; Policy = 'HKLM:\SOFTWARE\Policies\Microsoft\Edge'; App = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\msedge.exe' }
 ) {
     It 'writes the policy and removes it again' {
         $r = Test-FpsRow "background:$Name" (New-FpsTestPc -Registry @{ $App = @{} })
         $r.Before | Should -Be 'will-fix'
-        $r.Writes | Should -Be @("new-key $Policy", "set $Policy BackgroundModeEnabled=0 (DWord)")
+        $r.Writes | Should -Be @("new-key $Policy", "set $Policy $Value=0 (DWord)")
         $r.After | Should -Be 'already-right'
-        $r.RevertWrites | Should -Be @("remove $Policy BackgroundModeEnabled")
+        $r.RevertWrites | Should -Be @("remove $Policy $Value")
         $r.Final | Should -Be 'will-fix'
     }
 
     It 'keeps the other values of a policy key that exists' {
-        $pc = New-FpsTestPc -Registry @{ $App = @{}; $Policy = @{ BackgroundModeEnabled = 1; Other = 7 } }
+        $pc = New-FpsTestPc -Registry @{ $App = @{}; $Policy = @{ $Value = 1; Other = 7 } }
         $r = Test-FpsRow "background:$Name" $pc
-        $r.Writes | Should -Be @("set $Policy BackgroundModeEnabled=0 (DWord)")
+        $r.Writes | Should -Be @("set $Policy $Value=0 (DWord)")
         Get-FpsTestValue $pc $Policy 'Other' | Should -Be 7
     }
 
     It 'is already right when the policy says 0' {
-        $r = Test-FpsRow "background:$Name" (New-FpsTestPc -Registry @{ $App = @{}; $Policy = @{ BackgroundModeEnabled = 0 } })
+        $r = Test-FpsRow "background:$Name" (New-FpsTestPc -Registry @{ $App = @{}; $Policy = @{ $Value = 0 } })
         $r.Before | Should -Be 'already-right'
         $r.Writes.Count | Should -Be 0
     }
@@ -55,10 +57,81 @@ Describe 'background:<Name>' -ForEach @(
     }
 }
 
-Describe 'background:chrome_background_mode' {
-    It 'finds a per-user install of Chrome' {
-        $pc = New-FpsTestPc -Registry @{ 'HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\chrome.exe' = @{} }
-        (Test-FpsRow 'background:chrome_background_mode' $pc).Before | Should -Be 'will-fix'
+Describe 'background:<Name>' -ForEach @(@{ Name = 'chrome_background_mode'; Exe = 'chrome.exe' }, @{ Name = 'brave_background_mode'; Exe = 'brave.exe' }) {
+    It 'finds a per-user install of the browser' {
+        $pc = New-FpsTestPc -Registry @{ "HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\$Exe" = @{} }
+        (Test-FpsRow "background:$Name" $pc).Before | Should -Be 'will-fix'
+    }
+}
+
+Describe 'background:background_apps (advanced, S6c)' {
+    BeforeAll { $script:appPrivacy = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\AppPrivacy' }
+
+    It 'writes the force-deny policy and removes it again' {
+        $r = Test-FpsRow 'background:background_apps' (New-FpsTestPc)
+        $r.Before | Should -Be 'will-fix'
+        $r.Writes | Should -Be @("new-key $($script:appPrivacy)", "set $($script:appPrivacy) LetAppsRunInBackground=2 (DWord)")
+        $r.After | Should -Be 'already-right'
+        $r.RevertWrites | Should -Be @("remove $($script:appPrivacy) LetAppsRunInBackground")
+        $r.Final | Should -Be 'will-fix'
+    }
+
+    It 'replaces policy value <Old> and keeps the other values of the key' -ForEach @(@{ Old = 0 }, @{ Old = 1 }) {
+        $pc = New-FpsTestPc -Registry @{ $script:appPrivacy = @{ LetAppsRunInBackground = $Old; LetAppsAccessCamera = 1 } }
+        $r = Test-FpsRow 'background:background_apps' $pc
+        $r.Writes | Should -Be @("set $($script:appPrivacy) LetAppsRunInBackground=2 (DWord)")
+        Get-FpsTestValue $pc $script:appPrivacy 'LetAppsAccessCamera' | Should -Be 1
+    }
+
+    It 'is already right when the policy says 2' {
+        $r = Test-FpsRow 'background:background_apps' (New-FpsTestPc -Registry @{ $script:appPrivacy = @{ LetAppsRunInBackground = 2 } })
+        $r.Before | Should -Be 'already-right'
+        $r.Writes.Count | Should -Be 0
+    }
+
+    It 'is an advanced row with its cost written down' {
+        $row = Get-Content -LiteralPath (Join-Path $script:FpsRowRepo 'tweaks/background/background_apps.json') -Raw | ConvertFrom-Json
+        $row.risk | Should -Be 'advanced'
+        $row.riskNote.tr | Should -Not -BeNullOrEmpty
+    }
+}
+
+Describe 'background:startup_apps (manual, S6c)' {
+    BeforeAll {
+        $script:run = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
+        $script:approved = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run'
+        $script:run32 = 'HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Run'
+    }
+
+    It 'is a manual step when an app starts with Windows, and runs nothing' {
+        $pc = New-FpsTestPc -Registry @{ $script:run = @{ Chat = 'chat.exe' } }
+        $r = Test-FpsRow 'background:startup_apps' $pc
+        $r.Before | Should -Be 'manual'
+        $r.Applied | Should -BeNullOrEmpty
+        $pc.Log.Count | Should -Be 0
+    }
+
+    It 'counts an app the user enabled again (even first byte)' {
+        $pc = New-FpsTestPc -Registry @{ $script:run = @{ Chat = 'chat.exe' }; $script:approved = @{ Chat = [byte[]](2, 0, 0, 0) } }
+        (Test-FpsRow 'background:startup_apps' $pc).Before | Should -Be 'manual'
+    }
+
+    It 'finds an app in the 32-bit machine list' {
+        (Test-FpsRow 'background:startup_apps' (New-FpsTestPc -Registry @{ $script:run32 = @{ Updater = 'u.exe' } })).Before | Should -Be 'manual'
+    }
+
+    It 'is hidden when <Case>' -ForEach @(
+        @{ Case = 'nothing starts with Windows'; Registry = @{} }
+        @{ Case = 'the list is empty'; Registry = @{ 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' = @{} } }
+        @{ Case = 'the only app is turned off (odd first byte)'; Registry = @{ 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' = @{ Chat = 'chat.exe' }; 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run' = @{ Chat = [byte[]](3, 0, 0, 0) } } }
+        @{ Case = 'the only entry is Windows Security'; Registry = @{ 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Run' = @{ SecurityHealth = 'x.exe' } } }
+    ) {
+        (Test-FpsRow 'background:startup_apps' (New-FpsTestPc -Registry $Registry)).Before | Should -Be 'not-applicable'
+    }
+
+    It 'is hidden when another account approved the elevation' {
+        $pc = New-FpsTestPc -Registry @{ $script:run = @{ Chat = 'chat.exe' } }
+        (Test-FpsRow 'background:startup_apps' $pc -OtherUser).Before | Should -Be 'not-applicable'
     }
 }
 

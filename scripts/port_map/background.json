@@ -2,7 +2,7 @@
   "stream": "background",
   "ids": [
     {"id": "perf:edge_background_mode", "state": "ported", "row": "background:edge_background_mode"},
-    {"id": "perf:edge_startup_boost", "state": "pending", "unit": "S6c"},
+    {"id": "perf:edge_startup_boost", "state": "ported", "row": "background:edge_startup_boost"},
     {"id": "services:DiagTrack", "state": "ported", "row": "background:diagtrack"},
     {"id": "services:Fax", "state": "dropped", "reason": "A no-op: the service is demand-start (Manual on learn.microsoft.com/en-us/windows/iot/iot-enterprise/optimize/services) and does not run on a PC that sends no fax, so disabling it frees nothing."},
     {"id": "services:MMCSS", "state": "ported", "row": "background:mmcss"},
@@ -17,9 +17,9 @@
     {"id": "services:XblGameSave", "state": "ported", "row": "background:xbox_game_save"},
     {"id": "services:XboxGipSvc", "state": "ported", "row": "background:xbox_accessories"},
     {"id": "services:XboxNetApiSvc", "state": "ported", "row": "background:xbox_networking"},
-    {"id": "services:background_apps", "state": "pending", "unit": "S6c"},
+    {"id": "services:background_apps", "state": "ported", "row": "background:background_apps"},
     {"id": "services:dmwappushservice", "state": "dropped", "reason": "Microsoft gives no guidance to disable it (learn.microsoft.com/en-us/windows/iot/iot-enterprise/optimize/services); it is demand-start and device management needs it."},
     {"id": "services:telemetry_tasks", "state": "ported", "row": "background:telemetry_tasks"},
-    {"id": "system:startup_apps", "state": "pending", "unit": "S6c"}
+    {"id": "system:startup_apps", "state": "ported", "row": "background:startup_apps"}
   ]
 }

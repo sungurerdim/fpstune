@@ -80,6 +80,8 @@ Describe 'game_mw3 gamerprofile rows' {
         @{ Row = 'mouse_acceleration'; Key = 'MouseAcceleration'; Drift = '2.500000'; Stock = '0.000000'; Value = '0'; Range = '0.000000 to 10.000000' }
         @{ Row = 'mouse_filter'; Key = 'MouseFilter'; Drift = '0.300000'; Stock = '0.000000'; Value = '0'; Range = '0.000000 to 10.000000' }
         @{ Row = 'mouse_smoothing'; Key = 'MouseSmoothing'; Drift = 'true'; Stock = 'false'; Value = 'false'; Range = 'one of false, true' }
+        @{ Row = 'ads_sensitivity'; Key = 'ADSSensitivity'; Drift = '0.850000'; Stock = '1.000000'; Value = '1'; Range = '0.100000 to 4.000000' }
+        @{ Row = 'ads_hold_breath_sensitivity'; Key = 'ADSHoldBreathSensitivity'; Drift = '1.200000'; Stock = '1.000000'; Value = '1'; Range = '0.100000 to 4.000000' }
     ) {
         $new = "Other@0 = 5 // 0 to 9`n$Key@0 = {0} // $Range`nLast@0 = x`n"
         $old = "Other@ 5 // 0 to 9`r`n$Key@ {0} // $Range`r`n"
@@ -153,6 +155,19 @@ Describe 'game_mw3 gamerprofile rows' {
         (Test-FpsRow 'game_mw3:fov' $pc).Before | Should -Be 'manual'
         (Test-FpsRow 'game_mw3:fov' (New-Mw3Pc -Options $null)).Before | Should -Be 'not-applicable'
         $pc.Log.Count | Should -Be 0
+    }
+}
+
+Describe 'game_mw3 aim rows (#129 M2)' {
+    It '<Row>: changes how aiming feels, so it is offered apart with its cost' -ForEach @(
+        @{ Row = 'ads_sensitivity' }
+        @{ Row = 'ads_hold_breath_sensitivity' }
+    ) {
+        $file = [IO.Path]::Combine((Split-Path -Parent (Split-Path -Parent (Split-Path -Parent $PSScriptRoot))), 'tweaks', 'game_mw3', "$Row.json")
+        $json = [IO.File]::ReadAllText($file, $script:utf8) | ConvertFrom-Json
+        $json.risk | Should -BeExactly 'advanced'
+        $json.guard | Should -BeTrue
+        @($json.sources | Where-Object { $_ -is [string] }).Count | Should -BeGreaterOrEqual 2
     }
 }
 

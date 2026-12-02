@@ -1,0 +1,40 @@
+{
+  "kind": "manual",
+  "title": {
+    "en": "Turn on Secure Boot in the BIOS/UEFI setup",
+    "tr": "BIOS/UEFI ayarlarında Güvenli Önyükleme'yi aç"
+  },
+  "why": {
+    "en": "Secure Boot is off on this PC. Riot Vanguard can ask for it, and games that use EA Javelin anti-cheat do not start without it on Windows 11.",
+    "tr": "Bu bilgisayarda Güvenli Önyükleme kapalı. Riot Vanguard bunu isteyebilir, EA Javelin hile korumasını kullanan oyunlar da Windows 11'de bu olmadan açılmaz."
+  },
+  "risk": "low",
+  "sources": [
+    "https://learn.microsoft.com/en-us/powershell/module/secureboot/confirm-securebootuefi",
+    "https://support.riotgames.com/en-us/riot/performance/vanguard-security-requirements",
+    "https://help.ea.com/en/articles/technical-issues/secure-boot/"
+  ],
+  "gain": [
+    "security",
+    "experience"
+  ],
+  "applicable": "$s = $null; try { $s = Confirm-SecureBootUEFI -ErrorAction Stop } catch { $s = $null }; ($s -is [bool]) -and (-not $s)",
+  "steps": {
+    "en": [
+      "Back up your important files first; a wrong BIOS/UEFI setting can keep the PC from starting.",
+      "Open Settings, then System, then Recovery, and select Restart now next to Advanced startup.",
+      "Select Troubleshoot, then Advanced options, then UEFI Firmware Settings.",
+      "Find Secure Boot, often on the Boot or Security page, and set it to Enabled.",
+      "Save and exit, then let Windows start.",
+      "If the option cannot be changed, follow the steps for your board on its maker's support site."
+    ],
+    "tr": [
+      "Önce önemli dosyalarınızı yedekleyin; yanlış bir BIOS/UEFI ayarı bilgisayarın açılmasını engelleyebilir.",
+      "Ayarlar'ı, ardından Sistem'i, ardından Kurtarma'yı açın ve Gelişmiş başlangıç'ın yanındaki Şimdi yeniden başlat'ı seçin.",
+      "Sorun gider'i, ardından Gelişmiş seçenekler'i, ardından UEFI Üretici Yazılımı Ayarları'nı seçin.",
+      "Çoğunlukla Boot ya da Security sayfasında bulunan Secure Boot seçeneğini bulun ve Enabled yapın.",
+      "Kaydedip çıkın ve Windows'un açılmasını bekleyin.",
+      "Seçenek değiştirilemiyorsa anakart üreticisinin destek sitesindeki adımları izleyin."
+    ]
+  }
+}

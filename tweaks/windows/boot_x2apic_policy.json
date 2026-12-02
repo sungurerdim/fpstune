@@ -1,0 +1,30 @@
+{
+  "kind": "tweak",
+  "guard": true,
+  "title": {
+    "en": "Remove the forced APIC mode from the boot settings",
+    "tr": "Zorlanmış APIC kipini önyükleme ayarlarından kaldır"
+  },
+  "why": {
+    "en": "Another tool can force the interrupt controller mode of the CPU on or off. Windows already uses the extended mode whenever the hardware supports it, so forcing it can only cause trouble.",
+    "tr": "Başka bir araç, işlemcinin kesme denetleyicisi kipini açık ya da kapalı olmaya zorlayabilir. Windows, donanım desteklediğinde genişletilmiş kipi zaten kullanır; bu yüzden zorlamak yalnızca sorun çıkarabilir."
+  },
+  "fixed": {
+    "en": "The forced APIC mode is gone from the boot settings, so Windows chooses the mode itself.",
+    "tr": "Zorlanmış APIC kipi önyükleme ayarlarından kaldırıldı, bu yüzden Windows kipi kendisi seçiyor."
+  },
+  "risk": "low",
+  "sources": [
+    "https://learn.microsoft.com/en-us/windows-hardware/drivers/devtest/bcdedit--set",
+    "https://learn.microsoft.com/en-us/previous-versions/windows/desktop/bcd/bcdosloaderelementtypes"
+  ],
+  "gain": [
+    "experience"
+  ],
+  "restart": "reboot",
+  "detect": "$n = 0; foreach ($o in @(Get-ChildItem -Path 'HKLM:\\BCD00000000\\Objects' -ErrorAction Stop)) { $k = 'HKLM:\\BCD00000000\\Objects\\' + $o.PSChildName; $d = Get-ItemProperty -LiteralPath ($k + '\\Description') -Name Type -ErrorAction SilentlyContinue; if ($null -eq $d -or @(270532611, 538968067) -cnotcontains [long]$d.Type) { continue }; $e = Get-ItemProperty -LiteralPath ($k + '\\Elements\\25000055') -Name Element -ErrorAction SilentlyContinue; if ($null -eq $e) { continue }; $b = [byte[]]$e.Element; if (@($b | Where-Object { $_ -ne 0 }).Count -gt 0) { $n++ } }; $n",
+  "target": {
+    "value": 0
+  },
+  "apply": "$exe = \"$env:SystemRoot\\System32\\bcdedit.exe\"; foreach ($o in @(Get-ChildItem -Path 'HKLM:\\BCD00000000\\Objects' -ErrorAction Stop)) { $k = 'HKLM:\\BCD00000000\\Objects\\' + $o.PSChildName; $d = Get-ItemProperty -LiteralPath ($k + '\\Description') -Name Type -ErrorAction SilentlyContinue; if ($null -eq $d -or @(270532611, 538968067) -cnotcontains [long]$d.Type) { continue }; $e = Get-ItemProperty -LiteralPath ($k + '\\Elements\\25000055') -Name Element -ErrorAction SilentlyContinue; if ($null -eq $e) { continue }; $b = [byte[]]$e.Element; if (@($b | Where-Object { $_ -ne 0 }).Count -gt 0) { & $exe /deletevalue $o.PSChildName x2apicpolicy | Out-Null; if ($LASTEXITCODE -ne 0) { throw 'bcdedit could not change the boot entry.' } } }"
+}

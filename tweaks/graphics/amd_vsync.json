@@ -29,5 +29,12 @@
   "gain": [
     "experience"
   ],
+  "vendor": "amd",
+  "siblings": {
+    "nvidia": "graphics:nvidia_vsync",
+    "intel": {
+      "gap": "No menu location for frame synchronization on an Intel page; not offered on 11th Gen UHD graphics (Intel article 000101734)."
+    }
+  },
   "applicable": "Test-FpsRenderingVendor -Vendor 'amd'"
 }

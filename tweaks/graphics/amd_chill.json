@@ -29,5 +29,14 @@
     "fps",
     "latency"
   ],
+  "vendor": "amd",
+  "siblings": {
+    "nvidia": {
+      "gap": "The driver has no motion-based frame limiter."
+    },
+    "intel": {
+      "gap": "No such feature is named on the Intel pages read."
+    }
+  },
   "applicable": "Test-FpsRenderingVendor -Vendor 'amd'"
 }

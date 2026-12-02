@@ -29,5 +29,12 @@
   "gain": [
     "fps"
   ],
+  "vendor": "amd",
+  "siblings": {
+    "nvidia": "graphics:nvidia_texture_quality",
+    "intel": {
+      "gap": "Not named on the Intel pages read."
+    }
+  },
   "applicable": "Test-FpsRenderingVendor -Vendor 'amd'"
 }

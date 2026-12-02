@@ -27,5 +27,14 @@
   "gain": [
     "fps"
   ],
+  "vendor": "amd",
+  "siblings": {
+    "nvidia": {
+      "gap": "The NVIDIA App capture opt-out is out of scope in #129 (undocumented keys)."
+    },
+    "intel": {
+      "gap": "No capture setting is named on the Intel pages read."
+    }
+  },
   "applicable": "Test-FpsRenderingVendor -Vendor 'amd'"
 }

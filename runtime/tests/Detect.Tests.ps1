@@ -333,3 +333,189 @@ Describe 'Detect classification' -Tag 'NeedsWindows' -Skip:$script:noRegistry {
         }
     }
 }
+
+# Rows built in memory: their commands touch nothing outside the process, so
+# these tests need no registry and run on every PowerShell.
+Describe 'Detect classification of in-memory rows' {
+    BeforeAll {
+        function script:New-MemRow([string]$Name, [hashtable]$Data) {
+            $base = @{
+                kind  = 'tweak'
+                title = @{ en = "Row $Name"; tr = "Row $Name tr" }
+                risk  = 'safe'
+            }
+            foreach ($key in $Data.Keys) { $base[$key] = $Data[$key] }
+            [pscustomobject]@{
+                Id = "mem:$Name"; Category = 'mem'; Name = $Name; Path = $null
+                Data = ($base | ConvertTo-Json -Depth 6 | ConvertFrom-Json)
+            }
+        }
+        function script:Get-MemState([string]$Name, [hashtable]$Data, [string]$Language = 'en') {
+            , @(Get-FpsRowState -Row (New-MemRow $Name $Data) -Language $Language)
+        }
+    }
+
+    Context 'applicable comes before the manual class' {
+        It 'does not list a manual row whose applicable is false' {
+            $s = Get-MemState advisory @{ kind = 'manual'; applicable = '$false' }
+            $s.Count | Should -Be 1
+            $s[0].Class | Should -BeExactly 'not-applicable'
+        }
+
+        It 'lists a manual row whose applicable is true' {
+            (Get-MemState advisory @{ kind = 'manual'; applicable = '$true' })[0].Class | Should -BeExactly 'manual'
+        }
+
+        It 'lists a manual row that has no applicable command' {
+            (Get-MemState advisory @{ kind = 'manual' })[0].Class | Should -BeExactly 'manual'
+        }
+
+        It 'is unreadable, never hidden, when the applicable of a manual row throws' {
+            $s = (Get-MemState advisory @{ kind = 'manual'; applicable = 'throw "no sensor"' })[0]
+            $s.Class | Should -BeExactly 'unreadable'
+            $s.Error | Should -Not -BeNullOrEmpty
+        }
+    }
+
+    Context 'unreadable shapes' {
+        It 'is unreadable when applicable returns <Name>' -ForEach @(
+            @{ Name = 'a string'; Command = "'true'" }
+            @{ Name = 'a number'; Command = '1' }
+            @{ Name = 'two values'; Command = '$true, $true' }
+            @{ Name = 'nothing'; Command = '$unused = 1' }
+        ) {
+            $s = Get-MemState shape @{ applicable = $Command; detect = '1'; target = @{ value = 1 } }
+            $s.Count | Should -Be 1
+            $s[0].Class | Should -BeExactly 'unreadable'
+        }
+
+        It 'is one unreadable row when an instance id is <Name>' -ForEach @(
+            @{ Name = 'empty'; Command = "[pscustomobject]@{ id = 'a' }, [pscustomobject]@{ id = '' }" }
+            @{ Name = 'blank'; Command = "[pscustomobject]@{ id = '  ' }" }
+            @{ Name = 'missing'; Command = "[pscustomobject]@{ label = 'no id' }" }
+            @{ Name = 'repeated'; Command = "[pscustomobject]@{ id = 'a' }, [pscustomobject]@{ id = 'b' }, [pscustomobject]@{ id = 'a' }" }
+        ) {
+            $s = Get-MemState inst @{ instances = $Command; detect = '1'; target = @{ value = 1 } }
+            $s.Count | Should -Be 1
+            $s[0].Class | Should -BeExactly 'unreadable'
+            $s[0].RowId | Should -BeExactly 'mem:inst'
+        }
+    }
+
+    Context 'TargetValue keeps the raw target beside the canonical text' {
+        It 'keeps a false JSON target a bool' {
+            $s = (Get-MemState flag @{ detect = '$true'; target = @{ value = $false } })[0]
+            $s.Class | Should -BeExactly 'will-fix'
+            $s.Target | Should -BeExactly 'false'
+            $s.TargetValue | Should -BeOfType [bool]
+            $s.TargetValue | Should -BeFalse
+        }
+
+        It 'keeps a numeric JSON target a number' {
+            $s = (Get-MemState num @{ detect = '5'; target = @{ value = 5 } })[0]
+            $s.Class | Should -BeExactly 'already-right'
+            $s.Target | Should -BeExactly '5'
+            $s.TargetValue | Should -Not -BeOfType [string]
+            $s.TargetValue | Should -Be 5
+        }
+
+        It 'keeps the value a target command returned, per instance' {
+            $s = Get-MemState cmd @{
+                instances = "[pscustomobject]@{ id = 'a' }, [pscustomobject]@{ id = 'b' }"
+                detect    = '0'
+                target    = @{ command = "if (`$Instance -ceq 'b') { `$false } else { 7 }" }
+            }
+            $a = $s | Where-Object { $_.Instance -ceq 'a' }
+            $b = $s | Where-Object { $_.Instance -ceq 'b' }
+            $a.TargetValue | Should -Be 7
+            $a.Target | Should -BeExactly '7'
+            $b.TargetValue | Should -BeOfType [bool]
+            $b.Target | Should -BeExactly 'false'
+        }
+
+        It 'has no TargetValue when the target could not be read' {
+            $s = (Get-MemState bad @{ detect = '1'; target = @{ command = 'throw "x"' } })[0]
+            $s.Class | Should -BeExactly 'unreadable'
+            $s.PSObject.Properties['TargetValue'] | Should -Not -BeNullOrEmpty
+            $s.TargetValue | Should -BeNullOrEmpty
+        }
+    }
+
+    Context 'risk, restart and label on the state' {
+        BeforeAll {
+            $script:noteTr = 'Dikkat: ba' + [char]0x011F + 'lant' + [char]0x0131 + ' kesilir.'
+            $script:risky = @{
+                risk     = 'advanced'
+                riskNote = @{ en = 'The adapter restarts.'; tr = $script:noteTr }
+                restart  = 'reboot'
+                detect   = '0'
+                target   = @{ value = 1 }
+            }
+        }
+
+        It 'exposes Risk for a <Risk> row' -ForEach @(
+            @{ Risk = 'safe' }, @{ Risk = 'low' }, @{ Risk = 'moderate' }, @{ Risk = 'advanced' }
+        ) {
+            (Get-MemState r @{ risk = $Risk; detect = '0'; target = @{ value = 1 } })[0].Risk | Should -BeExactly $Risk
+        }
+
+        It 'exposes RiskNote in the requested language' {
+            (Get-MemState risky $script:risky 'en')[0].RiskNote | Should -BeExactly 'The adapter restarts.'
+            (Get-MemState risky $script:risky 'tr')[0].RiskNote | Should -BeExactly $script:noteTr
+        }
+
+        It 'defaults to the English RiskNote' {
+            (Get-FpsRowState -Row (New-MemRow risky $script:risky)).RiskNote | Should -BeExactly 'The adapter restarts.'
+        }
+
+        It 'has a null RiskNote when the row has none' {
+            $s = (Get-MemState plain @{ detect = '0'; target = @{ value = 1 } } 'tr')[0]
+            $s.PSObject.Properties['RiskNote'] | Should -Not -BeNullOrEmpty
+            $s.RiskNote | Should -BeNullOrEmpty
+        }
+
+        It 'exposes Restart, and none when the row does not say' {
+            (Get-MemState risky $script:risky)[0].Restart | Should -BeExactly 'reboot'
+            (Get-MemState plain @{ detect = '0'; target = @{ value = 1 } })[0].Restart | Should -BeExactly 'none'
+        }
+
+        It 'carries risk on every class, a manual row included' {
+            $s = (Get-MemState advisory @{ kind = 'manual'; risk = 'low' })[0]
+            $s.Risk | Should -BeExactly 'low'
+            $s.Restart | Should -BeExactly 'none'
+            (Get-MemState gone @{ risk = 'moderate'; applicable = '$false' })[0].Risk | Should -BeExactly 'moderate'
+        }
+
+        It 'carries the instance label, or the id when there is no label' {
+            $s = Get-MemState inst @{
+                instances = "[pscustomobject]@{ id = '{0A}'; label = 'Ethernet 2' }, [pscustomobject]@{ id = '{0B}' }"
+                detect    = '0'
+                target    = @{ value = 1 }
+            }
+            ($s | Where-Object { $_.Instance -ceq '{0A}' }).Label | Should -BeExactly 'Ethernet 2'
+            ($s | Where-Object { $_.Instance -ceq '{0B}' }).Label | Should -BeExactly '{0B}'
+            ($s | Where-Object { $_.Instance -ceq '{0A}' }).RowId | Should -BeExactly 'mem:inst@{0A}'
+        }
+
+        It 'has a null Label on a row without instances' {
+            (Get-MemState plain @{ detect = '0'; target = @{ value = 1 } })[0].Label | Should -BeNullOrEmpty
+        }
+    }
+
+    Context 'Get-FpsState' {
+        AfterEach {
+            $script:FpsEmbeddedCatalogue = $null
+            $script:FpsEmbeddedSchemaVersion = $null
+        }
+
+        It 'classifies the embedded catalogue when no -Root is given, in the given language' {
+            $script:FpsEmbeddedCatalogue = @(New-MemRow risky @{
+                    risk = 'advanced'; riskNote = @{ en = 'Note.'; tr = 'Not tr.' }; detect = '0'; target = @{ value = 1 } })
+            $script:FpsEmbeddedSchemaVersion = $script:FpsSchemaVersion
+            $s = @(Get-FpsState -Language tr)
+            $s.Count | Should -Be 1
+            $s[0].Class | Should -BeExactly 'will-fix'
+            $s[0].RiskNote | Should -BeExactly 'Not tr.'
+        }
+    }
+}

@@ -40,27 +40,54 @@ function Test-FpsEqual {
     [string]::Equals((ConvertTo-FpsCanonical $Left), (ConvertTo-FpsCanonical $Right), [StringComparison]::Ordinal)
 }
 
-function Get-FpsScalar {
-    # Runs a command that must return exactly one scalar; returns its canonical form.
+function Get-FpsSingle {
+    # Runs a command that must return exactly one value; returns it as it came.
     param([string]$Command, $Instance, $Target)
     $values = @(Invoke-FpsCommand -Command $Command -Instance $Instance -Target $Target)
     if ($values.Count -ne 1) { throw "The command returned $($values.Count) values; exactly one is required." }
-    ConvertTo-FpsCanonical $values[0]
+    $values[0]
+}
+
+function Get-FpsScalar {
+    # Runs a command that must return exactly one scalar; returns its canonical form.
+    param([string]$Command, $Instance, $Target)
+    ConvertTo-FpsCanonical (Get-FpsSingle -Command $Command -Instance $Instance -Target $Target)
+}
+
+function Get-FpsDataText {
+    # The {en,tr} field $Name of a row in $Language; falls back to en, then to $null.
+    param($Data, [string]$Name, [string]$Language)
+    $field = $Data.PSObject.Properties[$Name]
+    if (-not $field -or $null -eq $field.Value) { return $null }
+    foreach ($lang in @($Language, 'en')) {
+        $p = $field.Value.PSObject.Properties[$lang]
+        if ($p -and $p.Value) { return [string]$p.Value }
+    }
+    $null
 }
 
 function New-FpsState {
-    param($Row, $Instance, $Label, [string]$Class, $Current, $Target, $ErrorText)
+    # $Raw is @{ Value = <raw target> } once the target was read; the canonical
+    # text of the same value is $Target.
+    param($Row, $Instance, $Label, [string]$Class, $Current, $Target, [hashtable]$Raw, $ErrorText, [string]$Language)
+    $data = $Row.Data
     $rowId = if ($null -ne $Instance) { "$($Row.Id)@$Instance" } else { $Row.Id }
+    $restart = 'none'
+    if ($data.PSObject.Properties['restart'] -and $data.restart) { $restart = [string]$data.restart }
     [pscustomobject]@{
-        RowId    = $rowId
-        Id       = $Row.Id
-        Instance = $Instance
-        Label    = $Label
-        Class    = $Class
-        Current  = $Current
-        Target   = $Target
-        Error    = $ErrorText
-        Entry    = $Row
+        RowId       = $rowId
+        Id          = $Row.Id
+        Instance    = $Instance
+        Label       = $Label
+        Class       = $Class
+        Current     = $Current
+        Target      = $Target
+        TargetValue = if ($Raw) { $Raw.Value } else { $null }
+        Risk        = if ($data.PSObject.Properties['risk']) { [string]$data.risk } else { $null }
+        RiskNote    = Get-FpsDataText -Data $data -Name 'riskNote' -Language $Language
+        Restart     = $restart
+        Error       = $ErrorText
+        Entry       = $Row
     }
 }
 
@@ -69,16 +96,23 @@ function Get-FpsRowState {
     .SYNOPSIS
       Classifies one catalogue row; returns one state per instance (or one state).
     .DESCRIPTION
-      Order: applicable, instances, then per instance detect, target, class.
+      Order: applicable, then the manual class, instances, then per instance
+      detect, target, class. A manual row whose applicable is false is
+      not-applicable, so an advisory that is already satisfied is not listed.
+    .PARAMETER Language
+      en or tr: the language of RiskNote on the state.
+    .OUTPUTS
+      RowId, Id, Instance, Label, Class, Current, Target (canonical text),
+      TargetValue (the raw target, type kept), Risk, RiskNote, Restart, Error,
+      Entry.
     #>
     [CmdletBinding()]
-    param([Parameter(Mandatory)]$Row)
+    param(
+        [Parameter(Mandatory)]$Row,
+        [ValidateSet('en', 'tr')][string]$Language = 'en'
+    )
 
     $data = $Row.Data
-    if ($data.kind -eq 'manual') {
-        return New-FpsState -Row $Row -Class 'manual'
-    }
-
     $instances = @($null)
     $labels = @{}
     try {
@@ -88,13 +122,16 @@ function Get-FpsRowState {
                 throw 'applicable must return exactly one boolean.'
             }
             if (-not $applicable[0]) {
-                return New-FpsState -Row $Row -Class 'not-applicable'
+                return New-FpsState -Row $Row -Class 'not-applicable' -Language $Language
             }
+        }
+        if ($data.kind -ceq 'manual') {
+            return New-FpsState -Row $Row -Class 'manual' -Language $Language
         }
         if ($data.PSObject.Properties['instances']) {
             $found = @(Invoke-FpsCommand -Command $data.instances)
             if ($found.Count -eq 0) {
-                return New-FpsState -Row $Row -Class 'not-applicable'
+                return New-FpsState -Row $Row -Class 'not-applicable' -Language $Language
             }
             $instances = @()
             foreach ($item in $found) {
@@ -108,28 +145,31 @@ function Get-FpsRowState {
         }
     }
     catch {
-        return New-FpsState -Row $Row -Class 'unreadable' -ErrorText $_.Exception.Message
+        return New-FpsState -Row $Row -Class 'unreadable' -ErrorText $_.Exception.Message -Language $Language
     }
 
     foreach ($instance in $instances) {
         $label = if ($null -ne $instance) { $labels[$instance] } else { $null }
         $current = $null
         $target = $null
+        $raw = $null
         try {
             if (-not $data.PSObject.Properties['detect']) { throw 'The row has no detect command.' }
             $current = Get-FpsScalar -Command $data.detect -Instance $instance -Target $null
             if (-not $data.PSObject.Properties['target']) { throw 'The row has no target.' }
-            if ($data.target.PSObject.Properties['command']) {
-                $target = Get-FpsScalar -Command $data.target.command -Instance $instance -Target $null
+            $value = if ($data.target.PSObject.Properties['command']) {
+                Get-FpsSingle -Command $data.target.command -Instance $instance -Target $null
             }
             else {
-                $target = ConvertTo-FpsCanonical $data.target.value
+                $data.target.value
             }
+            $target = ConvertTo-FpsCanonical $value
+            $raw = @{ Value = $value }
             $class = if ([string]::Equals($current, $target, [StringComparison]::Ordinal)) { 'already-right' } else { 'will-fix' }
-            New-FpsState -Row $Row -Instance $instance -Label $label -Class $class -Current $current -Target $target
+            New-FpsState -Row $Row -Instance $instance -Label $label -Class $class -Current $current -Target $target -Raw $raw -Language $Language
         }
         catch {
-            New-FpsState -Row $Row -Instance $instance -Label $label -Class 'unreadable' -Current $current -Target $target -ErrorText $_.Exception.Message
+            New-FpsState -Row $Row -Instance $instance -Label $label -Class 'unreadable' -Current $current -Target $target -Raw $raw -ErrorText $_.Exception.Message -Language $Language
         }
     }
 }
@@ -137,11 +177,16 @@ function Get-FpsRowState {
 function Get-FpsState {
     <#
     .SYNOPSIS
-      Classifies every row under a catalogue root.
+      Classifies every row of the catalogue: under -Root, or, without it, the
+      rows embedded in the bundle.
     #>
     [CmdletBinding()]
-    param([Parameter(Mandatory)][string]$Root)
+    param(
+        [string]$Root,
+        [ValidateSet('en', 'tr')][string]$Language = 'en'
+    )
     foreach ($row in @(Get-FpsCatalogue -Root $Root)) {
-        Get-FpsRowState -Row $row
+        Get-FpsRowState -Row $row -Language $Language
     }
 }
+

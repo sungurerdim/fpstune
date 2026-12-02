@@ -19,6 +19,10 @@
 # run.ps1 (template, ASCII only)
 #   - Placeholders: __FPS_RELEASE_TAG__, __FPS_BUNDLE_URL__, __FPS_BUNDLE_SHA256__
 #     (upper-case hex).
+#   - Preflight before anything else: refuses with one sentence (en, or tr on
+#     a Turkish UI) when the language mode is not FullLanguage, the engine is
+#     not Windows PowerShell 5.1, the process is 32-bit, or the Windows build
+#     is below 22000. Get-FpsHostFacts is the only reader of the host.
 #   - Enables TLS 1.2.
 #   - Test-FpsElevated is $false: Start-Process powershell -Verb RunAs with the
 #     same one-liner (... | iex), then return; nothing is downloaded.
@@ -43,6 +47,22 @@ BeforeAll {
     # A mock is an alias, and an alias wins over the function run.ps1 defines.
     function script:Get-FpsBundleBytes { param([string]$Url) throw 'stub: network must be mocked' }
     function script:Test-FpsElevated { throw 'stub: elevation must be mocked' }
+    function script:Get-FpsHostFacts { throw 'stub: the host facts must be mocked' }
+
+    # A host the preflight accepts; a test overrides single facts.
+    function script:New-HostFacts([hashtable]$Change = @{}) {
+        $facts = @{ LanguageMode = 'FullLanguage'; Edition = 'Desktop'; Major = 5; Minor = 1; Is64Bit = $true; Build = 22631; Turkish = $false }
+        foreach ($key in $Change.Keys) { $facts[$key] = $Change[$key] }
+        $facts
+    }
+
+    # Defines run.ps1's own functions (by name) in the caller's scope without running its flow.
+    function script:Get-RunFunctionText([string[]]$Names) {
+        $ast = [Management.Automation.Language.Parser]::ParseInput((Get-RunTemplate), [ref]$null, [ref]$null)
+        $defs = @($ast.FindAll({ param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst] }, $false) | Where-Object { $Names -ccontains $_.Name })
+        if ($defs.Count -ne $Names.Count) { throw "run.ps1 does not define all of: $($Names -join ', ')" }
+        ($defs | ForEach-Object { $_.Extent.Text }) -join "`n"
+    }
 
     function script:Invoke-Git([string]$Dir, [string[]]$GitArgs) {
         $null = & git -C $Dir -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false -c core.autocrlf=false @GitArgs 2>&1
@@ -387,6 +407,7 @@ Describe 'tools/build.ps1 security (U7b)' {
 Describe 'run.ps1 bootstrap' {
     BeforeEach {
         Mock Invoke-RestMethod { throw 'network is mocked' }
+        Mock Get-FpsHostFacts { New-HostFacts }
         Mock Invoke-WebRequest { throw 'network is mocked' }
         $script:savedProtocol = [Net.ServicePointManager]::SecurityProtocol
     }
@@ -499,6 +520,8 @@ Describe 'run.ps1 bootstrap' {
         $served = $script:utf8.GetBytes("'tampered'`n")
         $run = New-FilledRun (Get-Sha256Hex $script:utf8.GetBytes("'good'`n"))
         $child = @'
+function Facts-Stub { @{ LanguageMode = 'FullLanguage'; Edition = 'Desktop'; Major = 5; Minor = 1; Is64Bit = $true; Build = 22631; Turkish = $false } }
+Set-Alias -Name Get-FpsHostFacts -Value Facts-Stub
 function Test-Stub { $true }
 function Bytes-Stub { , [byte[]][Convert]::FromBase64String($env:FPSTUNE_TEST_BYTES) }
 Set-Alias -Name Test-FpsElevated -Value Test-Stub
@@ -523,6 +546,8 @@ $captured | ForEach-Object { 'CAPTURED: ' + $_ }
     It 'N2: under iex the not-elevated path returns without closing the host' {
         $run = New-FilledRun ('0' * 64)
         $child = @'
+function Facts-Stub { @{ LanguageMode = 'FullLanguage'; Edition = 'Desktop'; Major = 5; Minor = 1; Is64Bit = $true; Build = 22631; Turkish = $false } }
+Set-Alias -Name Get-FpsHostFacts -Value Facts-Stub
 function Test-Stub { $false }
 function Start-Process { 'STARTED' }
 Set-Alias -Name Test-FpsElevated -Value Test-Stub
@@ -536,5 +561,119 @@ Invoke-Expression ([IO.File]::ReadAllText($env:FPSTUNE_TEST_RUN))
         }
         finally { Remove-Item Env:\FPSTUNE_TEST_RUN -ErrorAction SilentlyContinue }
         ($out -join "`n") | Should -Match 'AFTER-IEX'
+    }
+}
+
+Describe 'run.ps1 preflight' {
+    BeforeAll {
+        . ([scriptblock]::Create((Get-RunFunctionText 'Get-FpsPreflightRefusal', 'Get-FpsRefusalText')))
+        $script:reasons = 'language-mode', 'engine', 'bitness', 'windows'
+        $script:turkishRe = '[' + (-join (@(0x00E7, 0x011F, 0x0131, 0x0130, 0x00F6, 0x015F, 0x00FC) | ForEach-Object { [char]$_ })) + ']'
+    }
+
+    It 'accepts Windows PowerShell 5.1, FullLanguage, 64-bit, Windows 11 (build <_>)' -ForEach @(22000, 22631, 26100) {
+        Get-FpsPreflightRefusal -Facts (New-HostFacts @{ Build = $_ }) | Should -BeNullOrEmpty
+    }
+
+    It 'refuses <Name> as <Reason>' -ForEach @(
+        @{ Name = 'ConstrainedLanguage'; Change = @{ LanguageMode = 'ConstrainedLanguage' }; Reason = 'language-mode' },
+        @{ Name = 'RestrictedLanguage'; Change = @{ LanguageMode = 'RestrictedLanguage' }; Reason = 'language-mode' },
+        @{ Name = 'PowerShell 7'; Change = @{ Edition = 'Core'; Major = 7; Minor = 4 }; Reason = 'engine' },
+        @{ Name = 'an engine with no edition'; Change = @{ Edition = ''; Major = 4; Minor = 0 }; Reason = 'engine' },
+        @{ Name = 'Desktop 5.0'; Change = @{ Minor = 0 }; Reason = 'engine' },
+        @{ Name = 'a 32-bit process'; Change = @{ Is64Bit = $false }; Reason = 'bitness' },
+        @{ Name = 'Windows 10 22H2'; Change = @{ Build = 19045 }; Reason = 'windows' },
+        @{ Name = 'build 21999'; Change = @{ Build = 21999 }; Reason = 'windows' }
+    ) {
+        Get-FpsPreflightRefusal -Facts (New-HostFacts $Change) | Should -BeExactly $Reason
+    }
+
+    It 'judges the language mode first, because nothing else can be read without it' {
+        $facts = New-HostFacts @{ LanguageMode = 'ConstrainedLanguage'; Edition = 'Core'; Major = 7; Is64Bit = $false; Build = 0 }
+        Get-FpsPreflightRefusal -Facts $facts | Should -BeExactly 'language-mode'
+    }
+
+    It 'has one sentence per reason in each language: ASCII in English, Turkish letters in Turkish' {
+        $facts = New-HostFacts @{ LanguageMode = 'ConstrainedLanguage'; Build = 19045 }
+        $en = @($script:reasons | ForEach-Object { Get-FpsRefusalText -Reason $_ -Facts $facts -Turkish $false })
+        $tr = @($script:reasons | ForEach-Object { Get-FpsRefusalText -Reason $_ -Facts $facts -Turkish $true })
+        @($en + $tr | Sort-Object -Unique).Count | Should -Be 8
+        foreach ($text in $en) {
+            $text -cmatch '^[\x20-\x7E]+$' | Should -BeTrue -Because $text
+            ($text -cmatch '^fpstune .+\.$' -and -not $text.Contains('. ')) | Should -BeTrue -Because "one sentence: $text"
+        }
+        foreach ($text in $tr) {
+            $text -cmatch $script:turkishRe | Should -BeTrue -Because $text
+            ($text -cmatch '^fpstune .+\.$' -and -not $text.Contains('. ')) | Should -BeTrue -Because "one sentence: $text"
+        }
+        ($en + $tr | Where-Object { $_.Contains('ConstrainedLanguage') }).Count | Should -Be 2 -Because 'the mode is named'
+        ($en + $tr | Where-Object { $_.Contains('19045') }).Count | Should -Be 2 -Because 'the build is named'
+    }
+
+    It 'Get-FpsHostFacts reads only the engine, the language mode, the process and the OS build' {
+        $facts = & ([scriptblock]::Create((Get-RunFunctionText 'Get-FpsHostFacts') + "`nGet-FpsHostFacts"))
+        @($facts.Keys | Sort-Object) | Should -Be @('Build', 'Edition', 'Is64Bit', 'LanguageMode', 'Major', 'Minor', 'Turkish')
+        $facts.Edition | Should -BeExactly ([string]$PSVersionTable.PSEdition)
+        $facts.Major | Should -Be $PSVersionTable.PSVersion.Major
+        $facts.LanguageMode | Should -BeExactly 'FullLanguage'
+        $facts.Is64Bit | Should -Be ([Environment]::Is64BitProcess)
+        $facts.Build | Should -Be ([Environment]::OSVersion.Version.Build)
+        $facts.Turkish | Should -BeOfType [bool]
+    }
+}
+
+Describe 'run.ps1 preflight in the flow' {
+    BeforeEach {
+        Mock Invoke-RestMethod { throw 'network is mocked' }
+        Mock Invoke-WebRequest { throw 'network is mocked' }
+        Mock Start-Process { }
+        Mock Test-FpsElevated { $false }
+        Mock Get-FpsBundleBytes { throw 'must not download on a refused host' }
+        $script:savedProtocol = [Net.ServicePointManager]::SecurityProtocol
+    }
+    AfterEach {
+        [Net.ServicePointManager]::SecurityProtocol = $script:savedProtocol
+    }
+
+    It 'refuses <Name>: one sentence, non-zero result, no elevation, no download' -ForEach @(
+        @{ Name = 'ConstrainedLanguage'; Change = @{ LanguageMode = 'ConstrainedLanguage' }; Word = 'ConstrainedLanguage' },
+        @{ Name = 'PowerShell 7'; Change = @{ Edition = 'Core'; Major = 7; Minor = 4 }; Word = 'Windows PowerShell 5.1' },
+        @{ Name = 'a 32-bit process'; Change = @{ Is64Bit = $false }; Word = '64' },
+        @{ Name = 'Windows 10'; Change = @{ Build = 19045 }; Word = 'Windows 11' },
+        @{ Name = 'Windows 10 on a Turkish UI'; Change = @{ Build = 19045; Turkish = $true }; Word = 'gerekir' }
+    ) {
+        $facts = New-HostFacts $Change
+        Mock Get-FpsHostFacts ({ $facts }.GetNewClosure())
+        [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls11
+        $r = Invoke-FilledRun (New-FilledRun ('0' * 64))
+        $r.ExitCode | Should -Not -Be 0
+        @($r.Output).Count | Should -Be 1 -Because ($r.Output -join "`n")
+        $r.Output[0].Contains($Word) | Should -BeTrue -Because $r.Output[0]
+        Should -Invoke Start-Process -Times 0 -Exactly
+        Should -Invoke Get-FpsBundleBytes -Times 0 -Exactly
+        [Net.ServicePointManager]::SecurityProtocol | Should -Be ([Net.SecurityProtocolType]::Tls11) -Because 'a refused host is left as it was'
+    }
+
+    It 'under iex a refusal leaves the host alive with a non-zero result' {
+        $run = New-FilledRun ('0' * 64)
+        $child = @'
+function Facts-Stub { @{ LanguageMode = 'FullLanguage'; Edition = 'Core'; Major = 7; Minor = 4; Is64Bit = $true; Build = 22631; Turkish = $false } }
+Set-Alias -Name Get-FpsHostFacts -Value Facts-Stub
+function Start-Process { 'STARTED' }
+$global:LASTEXITCODE = 0
+$captured = @(Invoke-Expression ([IO.File]::ReadAllText($env:FPSTUNE_TEST_RUN)) *>&1)
+$captured | ForEach-Object { 'CAPTURED: ' + $_ }
+'AFTER-IEX CODE=' + $global:LASTEXITCODE
+'@
+        $env:FPSTUNE_TEST_RUN = $run
+        try {
+            $enc = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($child))
+            $out = @(& powershell -NoProfile -ExecutionPolicy Bypass -EncodedCommand $enc 2>&1 | ForEach-Object { "$_" })
+        }
+        finally { Remove-Item Env:\FPSTUNE_TEST_RUN -ErrorAction SilentlyContinue }
+        $joined = $out -join "`n"
+        $joined | Should -Match 'CAPTURED: .*Windows PowerShell 5\.1'
+        $joined | Should -Not -Match 'STARTED'
+        $joined | Should -Match 'AFTER-IEX CODE=[1-9]'
     }
 }

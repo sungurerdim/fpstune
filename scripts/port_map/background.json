@@ -11,7 +11,7 @@
     {"id": "services:RetailDemo", "state": "dropped", "reason": "A no-op: the service acts only in retail demo mode, so disabling it frees nothing on a personal PC; the old row's own note and the Microsoft page disagree on its stock start type."},
     {"id": "services:SysMain", "state": "ported", "row": "background:sysmain"},
     {"id": "services:UCPD", "state": "dropped", "reason": "A kernel protection driver: no Microsoft page documents it or its stock start value, so a guard would write a driver start type on the old tree's word alone (Risk Taxonomy red line, evidence rule)."},
-    {"id": "services:WSearch", "state": "ported", "row": "background:search_indexing"},
+    {"id": "services:WSearch", "state": "dropped", "reason": "The start type the row restored (delayed automatic) is on no page read; the Microsoft services list for IoT Enterprise (learn.microsoft.com/windows/iot/iot-enterprise/optimize/services) gives Manual for WSearch. An advanced row cannot take a service back to a start type nobody could confirm."},
     {"id": "services:WerSvc", "state": "dropped", "reason": "Microsoft says do not disable it (learn.microsoft.com/en-us/windows/iot/iot-enterprise/optimize/services); it is demand-start and carries crash diagnostics."},
     {"id": "services:XblAuthManager", "state": "ported", "row": "background:xbox_sign_in"},
     {"id": "services:XblGameSave", "state": "ported", "row": "background:xbox_game_save"},

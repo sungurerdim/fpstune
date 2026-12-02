@@ -1,0 +1,13 @@
+{
+  "kind": "tweak",
+  "title": { "en": "Check a revert that repeats the apply", "tr": "Uygulamayi yineleyen bir geri alma" },
+  "why": { "en": "GD1 fixture: revert is the apply command again, so it undoes nothing.", "tr": "GD1 fiksturu: revert yine apply komutudur, bu yuzden hicbir seyi geri almaz." },
+  "fixed": { "en": "Fixture fixed.", "tr": "Fikstur duzeldi." },
+  "risk": "safe",
+  "sources": ["https://learn.microsoft.com/powershell/module/microsoft.powershell.management/set-itemproperty"],
+  "gain": ["experience"],
+  "detect": "[string](Get-ItemProperty -Path 'HKCU:\\Software\\FpsTuneFixture' -Name Value -ErrorAction Stop).Value",
+  "target": { "value": "1" },
+  "apply": "Set-ItemProperty -Path 'HKCU:\\Software\\FpsTuneFixture' -Name Value -Value 1",
+  "revert": "Set-ItemProperty -Path 'HKCU:\\Software\\FpsTuneFixture' -Name Value -Value 1"
+}

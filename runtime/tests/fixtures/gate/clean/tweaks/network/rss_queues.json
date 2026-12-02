@@ -1,6 +1,6 @@
 {
   "kind": "tweak",
-  "title": { "en": "Spread network work over more cores", "tr": "Ag isini daha fazla cekirdege dagit" },
+  "title": { "en": "Use more cores for network work", "tr": "Ag isini daha fazla cekirdege dagit" },
   "why": {
     "en": "More receive queues let several cores handle incoming packets instead of one.",
     "tr": "Daha fazla alma kuyrugu gelen paketleri tek bir cekirdek yerine birkac cekirdege dagitir."

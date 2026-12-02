@@ -6,7 +6,7 @@
     "tr": "Bellek, derecelendirilmis profili firmware icinde acilana kadar guvenli taban hizinda calisir."
   },
   "steps": {
-    "en": ["Restart and open the firmware setup.", "Find the memory profile setting and choose XMP or EXPO.", "Save and restart."],
+    "en": ["Restart and open the BIOS/UEFI setup.", "Find the memory profile setting and choose XMP or EXPO.", "Save and restart."],
     "tr": ["Yeniden baslatip firmware ayarlarini acin.", "Bellek profili ayarini bulun ve XMP veya EXPO secin.", "Kaydedip yeniden baslatin."]
   },
   "risk": "low",

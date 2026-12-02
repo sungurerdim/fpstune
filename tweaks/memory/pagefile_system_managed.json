@@ -19,8 +19,8 @@
   ],
   "gain": ["experience"],
   "restart": "reboot",
+  "guard": true,
   "detect": "[bool](Get-CimInstance -ClassName Win32_ComputerSystem -ErrorAction Stop).AutomaticManagedPagefile",
   "target": { "value": true },
-  "apply": "$cs = Get-CimInstance -ClassName Win32_ComputerSystem -ErrorAction Stop; Set-CimInstance -InputObject $cs -Property @{ AutomaticManagedPagefile = $true } -ErrorAction Stop",
-  "revert": "$cs = Get-CimInstance -ClassName Win32_ComputerSystem -ErrorAction Stop; Set-CimInstance -InputObject $cs -Property @{ AutomaticManagedPagefile = $true } -ErrorAction Stop"
+  "apply": "$cs = Get-CimInstance -ClassName Win32_ComputerSystem -ErrorAction Stop; Set-CimInstance -InputObject $cs -Property @{ AutomaticManagedPagefile = $true } -ErrorAction Stop"
 }

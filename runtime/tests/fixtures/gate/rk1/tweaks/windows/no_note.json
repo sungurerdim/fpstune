@@ -1,0 +1,16 @@
+{
+  "kind": "tweak",
+  "title": { "en": "Check an advanced tweak with no risk note", "tr": "Risk notu olmayan ileri duzey bir ayar" },
+  "why": { "en": "RK1 fixture: the risk is advanced and nothing tells the user what it costs.", "tr": "RK1 fiksturu: risk ileri duzeydir ve kullaniciya bedelini soyleyen bir sey yoktur." },
+  "fixed": { "en": "Fixture fixed.", "tr": "Fikstur duzeldi." },
+  "risk": "advanced",
+  "sources": [
+    "https://learn.microsoft.com/powershell/module/microsoft.powershell.management/set-itemproperty",
+    "https://learn.microsoft.com/powershell/module/microsoft.powershell.management/get-itemproperty"
+  ],
+  "gain": ["experience"],
+  "detect": "[string](Get-ItemProperty -Path 'HKCU:\\Software\\FpsTuneFixture' -Name Value -ErrorAction Stop).Value",
+  "target": { "value": "1" },
+  "apply": "Set-ItemProperty -Path 'HKCU:\\Software\\FpsTuneFixture' -Name Value -Value $Target",
+  "revert": "Remove-ItemProperty -Path 'HKCU:\\Software\\FpsTuneFixture' -Name Value -ErrorAction SilentlyContinue"
+}

@@ -5,7 +5,7 @@
     "tr": "Ağ alma kuyruklarını sınırla"
   },
   "why": {
-    "en": "A network adapter spreads incoming packets over several queues, each served by its own processor core; fewer queues leave more cores to the game, but a burst needs a couple of them to be absorbed.",
+    "en": "A network adapter spreads incoming packets over several queues, each served by its own CPU core; fewer queues leave more cores to the game, but a burst needs a couple of them to be absorbed.",
     "tr": "Bir ağ bağdaştırıcısı gelen paketleri, her biri kendi işlemci çekirdeği tarafından işlenen birkaç kuyruğa yayar; daha az kuyruk oyuna daha çok çekirdek bırakır, ancak ani yoğunluğu karşılamak için birkaç kuyruk gerekir."
   },
   "fixed": {

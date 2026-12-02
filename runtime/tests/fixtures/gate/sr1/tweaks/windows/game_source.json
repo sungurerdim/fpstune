@@ -1,0 +1,13 @@
+{
+  "kind": "tweak",
+  "title": { "en": "Check a game file cited outside a game folder", "tr": "Oyun klasoru disinda anilan bir oyun dosyasi" },
+  "why": { "en": "SR1 fixture: the source is a game's own file, but the row is not in a game folder.", "tr": "SR1 fiksturu: kaynak bir oyunun kendi dosyasidir, ama satir bir oyun klasorunde degildir." },
+  "fixed": { "en": "Fixture fixed.", "tr": "Fikstur duzeldi." },
+  "risk": "safe",
+  "sources": [{ "gameFile": "players/*/options.txt", "quote": "// 0 to 3" }],
+  "gain": ["fps"],
+  "detect": "[string](Get-ItemProperty -Path 'HKCU:\\Software\\FpsTuneFixture' -Name Value -ErrorAction Stop).Value",
+  "target": { "value": "1" },
+  "apply": "Set-ItemProperty -Path 'HKCU:\\Software\\FpsTuneFixture' -Name Value -Value $Target",
+  "revert": "Remove-ItemProperty -Path 'HKCU:\\Software\\FpsTuneFixture' -Name Value -ErrorAction SilentlyContinue"
+}

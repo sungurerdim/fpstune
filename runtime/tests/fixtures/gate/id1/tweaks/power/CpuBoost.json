@@ -1,6 +1,6 @@
 {
   "kind": "tweak",
-  "title": { "en": "A file name that is not an id", "tr": "Kimlik olmayan bir dosya adi" },
+  "title": { "en": "Check a file name that is not an id", "tr": "Kimlik olmayan bir dosya adi" },
   "why": { "en": "ID1 fixture: upper case letters cannot form a row id.", "tr": "ID1 fiksturu: buyuk harfler satir kimligi olusturamaz." },
   "fixed": { "en": "Fixture fixed.", "tr": "Fikstur duzeldi." },
   "risk": "safe",

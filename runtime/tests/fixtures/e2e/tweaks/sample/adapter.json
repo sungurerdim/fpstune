@@ -21,5 +21,9 @@
   },
   "apply": "$global:FpsE2E[\"adapter:$Instance\"] = $Target",
   "revert": "$global:FpsE2E[\"adapter:$Instance\"] = 0",
-  "instances": "[pscustomobject]@{ id = '{4D36E972-0001}'; label = 'Ethernet 2' }"
+  "instances": "[pscustomobject]@{ id = '{4D36E972-0001}'; label = 'Ethernet 2' }",
+  "fixed": {
+    "en": "Energy saving is off on this adapter.",
+    "tr": "Bu bağdaştırıcıda enerji tasarrufu kapatıldı."
+  }
 }

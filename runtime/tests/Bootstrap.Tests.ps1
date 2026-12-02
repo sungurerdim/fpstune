@@ -740,6 +740,82 @@ Describe 'run.ps1 bootstrap' {
         finally { Remove-Variable -Name FpsTestTurkish -Scope Global -ErrorAction SilentlyContinue }
     }
 
+    Context 'no silent step and no bare error (#130 U5)' {
+        BeforeAll {
+            . ([scriptblock]::Create((Get-RunFunctionText 'Get-FpsRunText')))
+            $script:runTurkishRe = '[' + (-join (@(0x00E7, 0x011F, 0x0131, 0x0130, 0x00F6, 0x015F, 0x00FC) | ForEach-Object { [char]$_ })) + ']'
+        }
+
+        It 'starts the elevated window so that it stays open, and says in the first one where the run continues (<Name>)' -ForEach @(
+            @{ Name = 'en'; Turkish = $false }, @{ Name = 'tr'; Turkish = $true }
+        ) {
+            $facts = New-HostFacts @{ Turkish = $Turkish }
+            Mock Get-FpsHostFacts ({ $facts }.GetNewClosure())
+            Mock Test-FpsElevated { $false }
+            Mock Start-Process { }
+            $r = Invoke-FilledRun (New-FilledRun ('0' * 64))
+            Should -Invoke Start-Process -Times 1 -Exactly -ParameterFilter { @($ArgumentList) -ccontains '-NoExit' }
+            ($r.Output -join "`n").Contains((Get-FpsRunText -Key 'new-window' -Turkish $Turkish)) | Should -BeTrue -Because ($r.Output -join "`n")
+            $r.ExitCode | Should -Be 0
+        }
+
+        It 'says so in one sentence when the administrator prompt is declined, and does not throw' {
+            Mock Test-FpsElevated { $false }
+            Mock Start-Process { throw 'The operation was canceled by the user.' }
+            $r = Invoke-FilledRun (New-FilledRun ('0' * 64))
+            ($r.Output -join "`n").Contains((Get-FpsRunText -Key 'elevation-declined' -Turkish $false)) | Should -BeTrue -Because ($r.Output -join "`n")
+            $r.ExitCode | Should -Not -Be 0
+        }
+
+        It 'names the release tag before the download starts' {
+            $served = $script:utf8.GetBytes("'ran'`n")
+            Mock Test-FpsElevated { $true }
+            Mock Get-FpsBundleBytes ({ , [byte[]]$served }.GetNewClosure())
+            $r = Invoke-FilledRun (New-FilledRun (Get-Sha256Hex $served))
+            $r.Output[0] | Should -BeExactly (Get-FpsRunText -Key 'downloading' -Turkish $false -Value $script:testTag)
+            $r.Output[0].Contains($script:testTag) | Should -BeTrue
+        }
+
+        It 'a failed download ends with a sentence that names the tag, then the reason; nothing is run' {
+            Mock Test-FpsElevated { $true }
+            Mock Get-FpsBundleBytes { throw 'The remote name could not be resolved' }
+            $r = $null
+            { $r = Invoke-FilledRun (New-FilledRun ('0' * 64)) } | Should -Not -Throw
+            $r = Invoke-FilledRun (New-FilledRun ('0' * 64))
+            $text = $r.Output -join "`n"
+            $text.Contains((Get-FpsRunText -Key 'download-failed' -Turkish $false -Value $script:testTag)) | Should -BeTrue -Because $text
+            $text.Contains((Get-FpsRunText -Key 'reason' -Turkish $false -Value 'The remote name could not be resolved')) | Should -BeTrue -Because $text
+            $r.ExitCode | Should -Not -Be 0
+        }
+
+        It 'an error inside the bundle ends with a sentence that names the tag, then the reason' {
+            $served = $script:utf8.GetBytes("throw 'the bundle broke here'`n")
+            Mock Test-FpsElevated { $true }
+            Mock Get-FpsBundleBytes ({ , [byte[]]$served }.GetNewClosure())
+            $run = New-FilledRun (Get-Sha256Hex $served)
+            { $null = Invoke-FilledRun $run } | Should -Not -Throw
+            $r = Invoke-FilledRun $run
+            $text = $r.Output -join "`n"
+            $text.Contains((Get-FpsRunText -Key 'run-failed' -Turkish $false -Value $script:testTag)) | Should -BeTrue -Because $text
+            $text.Contains((Get-FpsRunText -Key 'reason' -Turkish $false -Value 'the bundle broke here')) | Should -BeTrue -Because $text
+            $r.ExitCode | Should -Not -Be 0
+        }
+
+        It 'has every sentence in English and in Turkish, with the value in it (<_>)' -ForEach @('new-window', 'elevation-declined', 'downloading', 'download-failed', 'hash-mismatch', 'run-failed', 'reason') {
+            $en = Get-FpsRunText -Key $_ -Turkish $false -Value 'VALUE-1'
+            $tr = Get-FpsRunText -Key $_ -Turkish $true -Value 'VALUE-1'
+            $en | Should -Not -BeNullOrEmpty
+            $tr | Should -Not -BeNullOrEmpty
+            $tr | Should -Not -BeExactly $en
+            $en | Should -Not -MatchExactly $script:runTurkishRe
+            if ($_ -cne 'downloading' -and $_ -cne 'reason') { $tr | Should -MatchExactly $script:runTurkishRe }
+            if ('new-window', 'elevation-declined' -cnotcontains $_) {
+                $en.Contains('VALUE-1') | Should -BeTrue
+                $tr.Contains('VALUE-1') | Should -BeTrue
+            }
+        }
+    }
+
     It 'N1: sends no default Windows credentials to a proxy' {
         $text = Get-RunTemplate
         $text -cmatch 'DefaultCredentials|DefaultNetworkCredentials' | Should -BeFalse
@@ -976,9 +1052,9 @@ $state = @($global:FpsE2E.Keys | Sort-Object | ForEach-Object { "$_=$($global:Fp
         foreach ($name in 'fix_a', 'fix_b', 'fix_c', 'adapter', 'advanced', 'manual') {
             $row[$name] = Read-E2EJson (Join-Path $PSScriptRoot "fixtures/e2e/tweaks/sample/$name.json")
         }
-        $r = Invoke-E2E $lang @('', $s.'main.advancedWord')
+        $r = Invoke-E2E $lang @('', $s.'main.advancedWord', '')
         $lines = @($r.Lines)
-        $r.Left | Should -Be 0 -Because 'both questions were asked'
+        $r.Left | Should -Be 0 -Because 'all three questions were asked: fix, advanced, copy the report'
         $r.State | Should -BeExactly 'adapter:{4D36E972-0001}=1;advanced=1;fix_a=1;fix_b=1' -Because 'fix_c writes nothing, by design of the fixture'
 
         foreach ($line in $lines) { $line.Length | Should -BeLessOrEqual 80 -Because $line }
@@ -995,12 +1071,11 @@ $state = @($global:FpsE2E.Keys | Sort-Object | ForEach-Object { "$_=$($global:Fp
             "*$($row.advanced.title.$lang)"
             "*! $($row.advanced.riskNote.$lang.Substring(0, 40))*"
             (Format-E2E $s.'summary.manualHeading' 1)
-            " - $($row.manual.title.$lang)"
-            "    3. $($row.manual.steps.$lang[2])"
+            "   - $($row.manual.title.$lang)"
             "$((Format-E2E $s.applyPrompt 4).Substring(0, 40))*"
             $s.'progress.restoreTaking'
             $s.'progress.restoreDone'
-            " ``[1/4``] $($s.statusFixed) * $($row.adapter.title.$lang) - Ethernet 2"
+            " ``[1/4``] $($s.statusFixed) * Ethernet 2: $($row.adapter.fixed.$lang.Substring(0, 20))*"
             " ``[2/4``] $($s.statusFixed) * $($row.fix_a.fixed.$lang)"
             " ``[3/4``] $($s.statusFixed) * $($row.fix_b.fixed.$lang)"
             " ``[4/4``] $($s.statusFailed) * $($row.fix_c.title.$lang.Substring(0, 30))*"
@@ -1012,6 +1087,11 @@ $state = @($global:FpsE2E.Keys | Sort-Object | ForEach-Object { "$_=$($global:Fp
             "$((Format-E2E $s.'closing.failedName' $row.fix_c.title.$lang).Substring(0, 40))*"
             $s.applyReboot
             $s.'closing.undoNoSite'
+            (Format-E2E $s.'summary.manualHeading' 1)
+            " - $($row.manual.title.$lang)"
+            "    3. $($row.manual.steps.$lang[2])"
+            "$((Format-E2E $s.'main.copyPrompt' $s.'main.copyWord').Substring(0, 40))*"
+            '*: '
         )
         $at = -1
         foreach ($like in $expected) {
@@ -1020,13 +1100,14 @@ $state = @($global:FpsE2E.Keys | Sort-Object | ForEach-Object { "$_=$($global:Fp
             $next | Should -BeGreaterThan $at -Because "'$like' comes after line $at of:`n$($lines -join "`n")"
             $at = $next
         }
-        $at | Should -Be ($lines.Count - 1) -Because 'the undo line is the last one'
+        $at | Should -Be ($lines.Count - 1) -Because 'the report question is the last thing on the screen'
     }
 
     It 'typing anything at the first question changes nothing' {
         $s = Read-E2EJson (Join-Path $script:runtimeRoot 'strings/en.json')
         $r = Invoke-E2E 'en' @('n')
         $r.State | Should -BeExactly ''
-        @($r.Lines)[-1] | Should -BeExactly $s.applyCancelled
+        @($r.Lines) | Should -Contain $s.applyCancelled
+        @($r.Lines)[-1] | Should -BeLikeExactly '    3. *' -Because 'the steps of the manual setting are still shown'
     }
 }

@@ -584,6 +584,26 @@ Describe 'Cleanup rows (kind: cleanup)' {
     }
 }
 
+Describe 'Get-FpsState -Kind (the cleanup screen reads cleanup rows only)' {
+    AfterEach {
+        $script:FpsEmbeddedCatalogue = $null
+        $script:FpsEmbeddedSchemaVersion = $null
+        Remove-Variable -Name FpsKindRan -Scope Global -ErrorAction SilentlyContinue
+    }
+    It 'classifies only the rows of that kind, and runs no command of another row' {
+        $clean = { param($Name, $Default) [pscustomobject]@{ Id = "cleanup:$Name"; Category = 'cleanup'; Name = $Name; Path = $null
+                Data = ([pscustomobject]@{ kind = 'cleanup'; default = $Default; risk = 'low'; title = [pscustomobject]@{ en = $Name; tr = $Name }; detect = '5'; apply = '$x = 1' }) } }
+        $tweak = [pscustomobject]@{ Id = 'power:x'; Category = 'power'; Name = 'x'; Path = $null
+            Data = ([pscustomobject]@{ kind = 'tweak'; risk = 'low'; title = [pscustomobject]@{ en = 'x'; tr = 'x' }; detect = '$global:FpsKindRan = 1; 0'; target = [pscustomobject]@{ value = 1 } }) }
+        $script:FpsEmbeddedCatalogue = @((& $clean 'in' $true), $tweak, (& $clean 'out' $false))
+        $script:FpsEmbeddedSchemaVersion = $script:FpsSchemaVersion
+        @(Get-FpsState -IncludeOptionalCleanup -Kind cleanup | ForEach-Object { $_.Id }) | Should -Be @('cleanup:in', 'cleanup:out')
+        $global:FpsKindRan | Should -BeNullOrEmpty
+        @(Get-FpsState -Kind cleanup | ForEach-Object { $_.Id }) | Should -Be @('cleanup:in')
+        @(Get-FpsState -IncludeOptionalCleanup | ForEach-Object { $_.Id }) | Should -Be @('cleanup:in', 'power:x', 'cleanup:out')
+    }
+}
+
 Describe 'Per-user rows when another account approved the elevation (U15)' {
     BeforeAll {
         function script:New-UserRow([hashtable]$Data) {

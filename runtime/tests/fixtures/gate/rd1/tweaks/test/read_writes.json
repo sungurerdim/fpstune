@@ -1,0 +1,13 @@
+{
+  "kind": "tweak",
+  "title": { "en": "A read that writes", "tr": "Yazan bir okuma" },
+  "why": { "en": "RD1 fixture: detect sets the value it is meant to read.", "tr": "RD1 fiksturu: detect okumasi gereken degeri yazar." },
+  "fixed": { "en": "Fixture fixed.", "tr": "Fikstur duzeldi." },
+  "risk": "safe",
+  "sources": ["https://learn.microsoft.com/powershell/module/microsoft.powershell.management/set-itemproperty"],
+  "gain": ["experience"],
+  "detect": "Set-ItemProperty -Path 'HKCU:\\Software\\FpsTuneFixture' -Name Value -Value 1; '1'",
+  "target": { "value": "1" },
+  "apply": "Set-ItemProperty -Path 'HKCU:\\Software\\FpsTuneFixture' -Name Value -Value $Target",
+  "revert": "Remove-ItemProperty -Path 'HKCU:\\Software\\FpsTuneFixture' -Name Value -ErrorAction SilentlyContinue"
+}

@@ -358,7 +358,16 @@ Describe 'C4 Turkish letters only in tr fields and runtime/strings/tr.json' {
         # Written with a BOM so Windows PowerShell 5.1 itself would read it right.
         $helper = Join-Path $root 'runtime/Helper.ps1'
         [IO.File]::WriteAllText($helper, [IO.File]::ReadAllText($helper, $script:utf8), (New-Object Text.UTF8Encoding($true)))
-        Assert-Finding (Invoke-Gate -Root $root) 'C4' 'Helper.ps1'
+        # A Turkish letter in a .ps1 file is a non-ASCII byte too, so AS1 names the same file.
+        $result = Invoke-Gate -Root $root
+        @($result.Findings | Where-Object { $_.Rule -eq 'C4' -and $_.Leaf -eq 'Helper.ps1' }).Count | Should -BeGreaterThan 0 -Because $result.Text
+        @($result.Findings | Where-Object { $_.Rule -notin 'C4', 'AS1' -or $_.Leaf -ne 'Helper.ps1' }).Count | Should -Be 0 -Because $result.Text
+        $result.ExitCode | Should -Not -Be 0
+    }
+
+    It 'reports Turkish letters in runtime/strings/en.json' {
+        $root = New-GateRoot -Overlay 'c4_strings' -Tokens @{ '__TR__' = $script:turkish }
+        Assert-Finding (Invoke-Gate -Root $root) 'C4' 'en.json'
     }
 }
 
@@ -395,7 +404,7 @@ Describe 'C9 no machine literal in any command' {
     }
 }
 
-Describe 'C11 no number with %, ms or fps in why or fixed' {
+Describe 'C11 no number with %, ms or fps in title, why, fixed or riskNote' {
     It 'reports the committed fixture (why.en with %)' {
         Assert-Finding (Invoke-Gate -Root (New-GateRoot -Overlay 'c11')) 'C11' 'claim.json'
     }
@@ -409,11 +418,16 @@ Describe 'C11 no number with %, ms or fps in why or fixed' {
         @{ Field = 'why'; Lang = 'tr'; Text = 'Oyun %10 daha hizli calisir.' }
         @{ Field = 'fixed'; Lang = 'en'; Text = 'Input now arrives 20 ms sooner.' }
         @{ Field = 'fixed'; Lang = 'tr'; Text = 'Oyun artik 30 fps daha hizli.' }
+        @{ Field = 'title'; Lang = 'en'; Text = 'Gain 30 fps' }
+        @{ Field = 'title'; Lang = 'tr'; Text = 'Gecikmeyi 5 ms azalt' }
+        @{ Field = 'riskNote'; Lang = 'en'; Text = 'Battery life drops by about 10 %.' }
+        @{ Field = 'riskNote'; Lang = 'tr'; Text = 'Pil omru %10 kisalir.' }
     ) {
         $root = New-GateRoot -Overlay 'c11'
         Edit-GateJson $root 'tweaks/test/claim.json' {
             param($d)
             $d.why.en = 'C11 fixture: the copy claims no number.'
+            if ($Field -eq 'riskNote') { Set-Field $d 'riskNote' ([pscustomobject]@{ en = 'Fixture note.'; tr = 'Fikstur notu.' }) }
             Set-Field $d.$Field $Lang $Text
         }
         Assert-Finding (Invoke-Gate -Root $root) 'C11' 'claim.json'
@@ -505,7 +519,7 @@ Describe 'FS1 the runtime writes no file' {
     }
 }
 
-Describe 'AS1 runtime/run.ps1 is ASCII only' {
+Describe 'AS1 every runtime .ps1 file is ASCII only' {
     It 'reports a non-ASCII character in run.ps1' {
         $root = New-GateRoot -Overlay 'as1' -Tokens @{ '__NONASCII__' = [string][char]0x00E9 }
         Assert-Finding (Invoke-Gate -Root $root) 'AS1' 'run.ps1'
@@ -515,6 +529,36 @@ Describe 'AS1 runtime/run.ps1 is ASCII only' {
         $bytes = [byte[]](@(0xEF, 0xBB, 0xBF) + [Text.Encoding]::ASCII.GetBytes("Write-Host 'run'`r`n"))
         $root = New-GateRoot -Files @{ 'runtime/run.ps1' = $bytes }
         Assert-Finding (Invoke-Gate -Root $root) 'AS1' 'run.ps1'
+    }
+
+    It 'reports a non-ASCII character in runtime/<Relative>' -ForEach @(
+        @{ Relative = 'Detect.ps1' }
+        @{ Relative = 'tools/build.ps1' }
+        @{ Relative = 'tests/Some.Tests.ps1' }
+        @{ Relative = 'tests/fixtures/deep/file.ps1' }
+    ) {
+        $bytes = [byte[]](@([Text.Encoding]::ASCII.GetBytes('# caf')) + @(0xC3, 0xA9, 0x0D, 0x0A))
+        $root = New-GateRoot -Files @{ "runtime/$Relative" = $bytes }
+        Assert-Finding (Invoke-Gate -Root $root) 'AS1' (Split-Path -Leaf $Relative)
+    }
+
+    It 'reports a byte order mark in runtime/tools/build.ps1' {
+        $bytes = [byte[]](@(0xEF, 0xBB, 0xBF) + [Text.Encoding]::ASCII.GetBytes("Write-Host 'build'`r`n"))
+        $root = New-GateRoot -Files @{ 'runtime/tools/build.ps1' = $bytes }
+        Assert-Finding (Invoke-Gate -Root $root) 'AS1' 'build.ps1'
+    }
+
+    It 'reports run.ps1 even when it does not parse' {
+        $bytes = [byte[]](@([Text.Encoding]::ASCII.GetBytes('if (')) + @(0xC3, 0xA9))
+        $root = New-GateRoot -Files @{ 'runtime/run.ps1' = $bytes }
+        $result = Invoke-Gate -Root $root
+        @($result.Findings | Where-Object { $_.Rule -eq 'AS1' -and $_.Leaf -eq 'run.ps1' }).Count | Should -Be 1 -Because $result.Text
+    }
+
+    It 'does not scan the restored modules under runtime/.modules' {
+        $bytes = [byte[]](@([Text.Encoding]::ASCII.GetBytes('# caf')) + @(0xC3, 0xA9, 0x0D, 0x0A))
+        $root = New-GateRoot -Files @{ 'runtime/.modules/Pester/Pester.ps1' = $bytes }
+        Assert-Clean (Invoke-Gate -Root $root)
     }
 
     It 'finds no AS1 in the real runtime/run.ps1' {
@@ -527,11 +571,164 @@ Describe 'AS1 runtime/run.ps1 is ASCII only' {
     }
 }
 
+Describe 'LD1 a catalogue that does not load, is missing or is empty' {
+    It 'reports a tweak file that is not valid JSON' {
+        $root = New-GateRoot -Files @{ 'tweaks/test/broken.json' = "{`n  `"kind`": `"tweak`",`n  `"title`": {" }
+        $result = Invoke-Gate -Root $root
+        Assert-Finding $result 'LD1' 'tweaks'
+        $result.Text | Should -Match 'broken\.json'
+    }
+
+    It 'reports a root with no tweaks folder' {
+        $root = New-GateRoot
+        Remove-Item -LiteralPath (Join-Path $root 'tweaks') -Recurse -Force
+        Assert-Finding (Invoke-Gate -Root $root) 'LD1' 'tweaks'
+    }
+
+    It 'reports a tweaks folder with no row' {
+        $root = New-GateRoot
+        Remove-Item -LiteralPath (Join-Path $root 'tweaks') -Recurse -Force
+        New-Item -ItemType Directory -Path (Join-Path $root 'tweaks/power') | Out-Null
+        Assert-Finding (Invoke-Gate -Root $root) 'LD1' 'tweaks'
+    }
+
+    It 'counts the rows it checked' {
+        (Invoke-GateRules -Root (New-GateRoot)).Rows | Should -Be 5
+        (Invoke-GateRules -Root (New-GateRoot -Overlay 'c8')).Rows | Should -Be 6
+        (Invoke-GateRules -Root (Join-Path $TestDrive 'no-such-root')).Rows | Should -Be 0
+    }
+}
+
+Describe 'LN5 a read field runs only commands named in its text' {
+    # applicable, instances, detect and target.command decide what the tool
+    # believes about the machine. Invoke-Expression and a command name built at
+    # run time hide what is read from every other rule, so both are findings there.
+    BeforeAll {
+        $script:ln5Valid = '[string](Get-ItemProperty -Path ''HKCU:\Software\FpsTuneFixture'' -Name Value -ErrorAction Stop).Value'
+    }
+
+    It 'reports the committed fixture (Invoke-Expression in detect)' {
+        Assert-Finding (Invoke-Gate -Root (New-GateRoot -Overlay 'ln5')) 'LN5' 'dynamic.json'
+    }
+
+    It 'reports <Field> = <Command>' -ForEach @(
+        @{ Field = 'detect'; Command = 'iex "[string]1"' }
+        @{ Field = 'detect'; Command = '$c = ''Get-ItemProperty''; [string](& $c -Path ''HKCU:\Software\FpsTuneFixture'' -Name Value).Value' }
+        @{ Field = 'detect'; Command = '[string](& (''Get-'' + ''Date'')).Year' }
+        @{ Field = 'applicable'; Command = '$c = ''Test-Path''; [bool](. $c -LiteralPath ''HKCU:\Software\FpsTuneFixture'')' }
+        @{ Field = 'applicable'; Command = '[bool](Invoke-Expression ''$true'')' }
+        @{ Field = 'instances'; Command = '$c = ''Get-ChildItem''; & $c -Path ''HKCU:\Software\FpsTuneFixture'' | ForEach-Object { [pscustomobject]@{ id = $_.PSChildName; label = $_.PSChildName } }' }
+        @{ Field = 'target.command'; Command = 'Invoke-Expression ''"1"''' }
+        @{ Field = 'target.command'; Command = '& "Get-$($env:FPSTUNE_FIXTURE)"' }
+    ) {
+        $root = New-GateRoot -Overlay 'ln5'
+        Edit-GateJson $root 'tweaks/test/dynamic.json' {
+            param($d)
+            Set-Field $d 'detect' $script:ln5Valid
+            if ($Field -eq 'target.command') { Set-Field $d 'target' ([pscustomobject]@{ command = $Command }) }
+            else { Set-Field $d $Field $Command }
+        }
+        Assert-Finding (Invoke-Gate -Root $root) 'LN5' 'dynamic.json'
+    }
+
+    It 'allows <Field> = <Command>' -ForEach @(
+        @{ Field = 'detect'; Command = '[string](& { (Get-ItemProperty -Path ''HKCU:\Software\FpsTuneFixture'' -Name Value -ErrorAction Stop).Value })' }
+        @{ Field = 'detect'; Command = '[string](& ''Get-ItemProperty'' -Path ''HKCU:\Software\FpsTuneFixture'' -Name Value -ErrorAction Stop).Value' }
+        @{ Field = 'apply'; Command = '$tool = Join-Path $env:SystemRoot ''System32\powercfg.exe''; & $tool /setactive $Target' }
+    ) {
+        $root = New-GateRoot -Overlay 'ln5'
+        Edit-GateJson $root 'tweaks/test/dynamic.json' {
+            param($d)
+            Set-Field $d 'detect' $script:ln5Valid
+            Set-Field $d $Field $Command
+        }
+        Assert-Clean (Invoke-Gate -Root $root)
+    }
+}
+
+Describe 'LN2 a human-text property is never selected by name' {
+    # Select-Object -ExpandProperty Description hands the text on without a
+    # member access, so the comparison after it escapes the member rule.
+    It 'reports <Field> = <Command>' -ForEach @(
+        @{ Field = 'detect'; Command = '[string](Get-NetAdapter -Physical | Select-Object -ExpandProperty InterfaceDescription)' }
+        @{ Field = 'detect'; Command = '[string](Get-NetAdapter -Physical | Select-Object -ExpandProperty:InterfaceDescription)' }
+        @{ Field = 'detect'; Command = '[string]@(Get-PnpDevice -Class Net | Select-Object InstanceId, FriendlyName)[0]' }
+        @{ Field = 'detect'; Command = '[string]@(Get-Service | Sort-Object -Property DisplayName)[0].Name' }
+        @{ Field = 'detect'; Command = '[string]@(Get-CimInstance -ClassName Win32_VideoController | Group-Object Caption).Count' }
+        @{ Field = 'detect'; Command = '[string]@(Get-CimInstance -ClassName Win32_NetworkAdapter | ForEach-Object Description)[0]' }
+        @{ Field = 'detect'; Command = '[string]@(Get-CimInstance -ClassName Win32_NetworkAdapter | % -MemberName ''Description'')[0]' }
+        @{ Field = 'applicable'; Command = '[bool](Get-WinEvent -LogName System -MaxEvents 1 | select -expand Message)' }
+        @{ Field = 'instances'; Command = 'Get-NetAdapter -Physical | Select-Object @{ n = ''id''; e = { $_.InterfaceGuid } }, InterfaceDescription' }
+        @{ Field = 'apply'; Command = '$n = Get-NetAdapter | Sort-Object InterfaceDescription | Select-Object -First 1; Set-NetAdapterRss -Name $n.Name -Enabled $true' }
+    ) {
+        $root = New-GateRoot -Overlay 'ln2'
+        Edit-GateJson $root 'tweaks/test/text_compare.json' {
+            param($d)
+            Set-Field $d 'detect' '[string](Get-ItemProperty -Path ''HKCU:\Software\FpsTuneFixture'' -Name Value -ErrorAction Stop).Value'
+            Set-Field $d $Field $Command
+        }
+        Assert-Finding (Invoke-Gate -Root $root) 'LN2' 'text_compare.json'
+    }
+
+    It 'allows instances to show a human-text property as a label' {
+        # The clean catalogue does exactly this: label = $_.InterfaceDescription.
+        $root = New-GateRoot -Overlay 'ln2'
+        Edit-GateJson $root 'tweaks/test/text_compare.json' {
+            param($d)
+            Set-Field $d 'detect' '[string](Get-ItemProperty -Path ''HKCU:\Software\FpsTuneFixture'' -Name Value -ErrorAction Stop).Value'
+            Set-Field $d 'instances' 'Get-NetAdapter -Physical | ForEach-Object { [pscustomobject]@{ id = $_.InterfaceGuid; label = $_.InterfaceDescription } }'
+        }
+        Assert-Clean (Invoke-Gate -Root $root)
+    }
+}
+
+Describe 'RD1 a read field writes nothing' {
+    BeforeAll {
+        $script:rd1Valid = '[string](Get-ItemProperty -Path ''HKCU:\Software\FpsTuneFixture'' -Name Value -ErrorAction Stop).Value'
+    }
+
+    It 'reports the committed fixture (Set-ItemProperty in detect)' {
+        Assert-Finding (Invoke-Gate -Root (New-GateRoot -Overlay 'rd1')) 'RD1' 'read_writes.json'
+    }
+
+    It 'reports <Field> = <Command>' -ForEach @(
+        @{ Field = 'detect'; Command = 'New-ItemProperty -Path ''HKCU:\Software\FpsTuneFixture'' -Name Value -Value 1 -Force | Out-Null; ''1''' }
+        @{ Field = 'detect'; Command = 'Remove-ItemProperty -Path ''HKCU:\Software\FpsTuneFixture'' -Name Value; ''1''' }
+        @{ Field = 'detect'; Command = 'reg add HKCU\Software\FpsTuneFixture /v Value /t REG_DWORD /d 1 /f | Out-Null; ''1''' }
+        @{ Field = 'detect'; Command = 'reg.exe delete HKCU\Software\FpsTuneFixture /v Value /f | Out-Null; ''1''' }
+        @{ Field = 'detect'; Command = '''1'' | Out-File -FilePath (Join-Path $env:TEMP ''fpstune-note.txt''); ''1''' }
+        @{ Field = 'detect'; Command = '[IO.File]::WriteAllText((Join-Path $env:TEMP ''fpstune-note.txt''), ''1''); ''1''' }
+        @{ Field = 'detect'; Command = '''1'' > (Join-Path $env:TEMP ''fpstune-note.txt''); ''1''' }
+        @{ Field = 'applicable'; Command = 'New-Item -Path ''HKCU:\Software\FpsTuneFixture'' -Force | Out-Null; $true' }
+        @{ Field = 'instances'; Command = 'Remove-Item -Path ''HKCU:\Software\FpsTuneFixture'' -Recurse; [pscustomobject]@{ id = ''a''; label = ''a'' }' }
+        @{ Field = 'target.command'; Command = 'Set-ItemProperty -Path ''HKCU:\Software\FpsTuneFixture'' -Name Value -Value 1; ''1''' }
+        @{ Field = 'target.command'; Command = 'Clear-ItemProperty -Path ''HKCU:\Software\FpsTuneFixture'' -Name Value; ''1''' }
+    ) {
+        $root = New-GateRoot -Overlay 'rd1'
+        Edit-GateJson $root 'tweaks/test/read_writes.json' {
+            param($d)
+            Set-Field $d 'detect' $script:rd1Valid
+            if ($Field -eq 'target.command') { Set-Field $d 'target' ([pscustomobject]@{ command = $Command }) }
+            else { Set-Field $d $Field $Command }
+        }
+        Assert-Finding (Invoke-Gate -Root $root) 'RD1' 'read_writes.json'
+    }
+
+    It 'allows a read that sends its noise to $null' {
+        $root = New-GateRoot -Overlay 'rd1'
+        Edit-GateJson $root 'tweaks/test/read_writes.json' {
+            param($d)
+            Set-Field $d 'detect' '[string](Get-ItemProperty -Path ''HKCU:\Software\FpsTuneFixture'' -Name Value -ErrorAction Stop 2> $null).Value'
+        }
+        Assert-Clean (Invoke-Gate -Root $root)
+    }
+}
+
 Describe 'gate.ps1 command line' {
-    It 'exits 0 and prints nothing on the clean catalogue' {
+    It 'exits 0 and prints only the row count on the clean catalogue' {
         $result = Invoke-GateProcess -Root (New-GateRoot)
         $result.ExitCode | Should -Be 0 -Because $result.Text
-        $result.Output.Count | Should -Be 0 -Because $result.Text
+        $result.Text | Should -BeExactly 'rows: 5'
     }
 
     It 'exits 1 and prints exactly the lines the rules return' {
@@ -542,20 +739,21 @@ Describe 'gate.ps1 command line' {
         $expected.Count | Should -Be 2
         $result = Invoke-GateProcess -Root $root
         $result.ExitCode | Should -Be 1 -Because $result.Text
-        $result.Text | Should -BeExactly ($expected -join [Environment]::NewLine)
+        $result.Text | Should -BeExactly (@($expected + 'rows: 7') -join [Environment]::NewLine)
     }
 
     It 'exits 1 with an LD1 line when the root folder does not exist' {
         $missing = Join-Path $TestDrive 'no-such-root'
         $result = Invoke-GateProcess -Root $missing
         $result.ExitCode | Should -Be 1 -Because $result.Text
-        $result.Text | Should -BeExactly "LD1 ${missing}: root folder not found"
+        $result.Text | Should -BeExactly "LD1 ${missing}: root folder not found$([Environment]::NewLine)rows: 0"
     }
 
     It 'takes the repository root when -Root is not given' {
-        $expected = @((Invoke-GateRules -Root $script:repoRoot).Findings)
+        $rules = Invoke-GateRules -Root $script:repoRoot
+        $expected = @($rules.Findings)
         $result = Invoke-GateProcess
-        $result.Text | Should -BeExactly ($expected -join [Environment]::NewLine)
+        $result.Text | Should -BeExactly (@($expected + "rows: $($rules.Rows)") -join [Environment]::NewLine)
         $result.ExitCode | Should -Be ([int]($expected.Count -gt 0))
     }
 }

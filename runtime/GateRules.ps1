@@ -1,7 +1,27 @@
 # Catalogue gate rules (decisions D4 and D7 G2/G3). Windows PowerShell 5.1.
 # Dot-sourced by runtime/gate.ps1 and by the gate tests, after Catalogue.ps1:
 # it defines functions and constants only and never exits. Invoke-GateRules
-# returns the findings of one root; the rule list is in the header of gate.ps1.
+# returns the findings of one root.
+#
+# Rules. The read fields are applicable, instances, detect and target.command.
+#   LN1 native exe output never feeds a read field
+#   LN2 a human-text property is never compared, parsed or selected by name
+#   LN3 every command parses
+#   LN4 a pattern holding the letter i or an ASCII letter range is matched
+#       case-sensitively
+#   LN5 a read field runs no Invoke-Expression and no command whose name is
+#       not a literal
+#   RD1 a read field makes no registry or file write
+#   C4  Turkish letters only in tr fields and runtime/strings/tr.json
+#   C8  one registry write per tweak unless a compound is named
+#   C9  no machine literal
+#   C11 no number with %, ms or fps in title, why, fixed or riskNote
+#   ID1 the path forms a valid id
+#   FS1 the runtime writes no file (cmdlet, .NET method by type or by name,
+#       writer, redirection)
+#   AS1 every .ps1 below runtime/ is plain ASCII without a byte order mark
+#   LD1 the root or its tweaks folder is missing, the catalogue does not
+#       load, or it holds no row
 
 $script:utf8 = New-Object Text.UTF8Encoding($false)
 $script:nativeCache = @{}
@@ -24,6 +44,11 @@ $script:humanProps = 'InterfaceDescription', 'Description', 'FriendlyName', 'Dis
 $script:compareRe = '^[ic]?(eq|ne|gt|ge|lt|le|like|notlike|match|notmatch|replace|split|contains|notcontains|in|notin)$'
 $script:keepTextMethods = 'ToLower', 'ToUpper', 'ToLowerInvariant', 'ToUpperInvariant', 'Trim', 'TrimStart', 'TrimEnd', 'ToString'
 $script:parseTextMethods = 'Contains', 'StartsWith', 'EndsWith', 'Split', 'Replace', 'IndexOf', 'LastIndexOf', 'Match', 'Matches', 'IsMatch', 'Substring', 'Remove', 'Insert'
+# Commands that select a property by name, so a human-text name handed to one
+# of them leaves as text without a member access.
+$script:propertyCmdRe = '^(select-object|select|sort-object|sort|group-object|group|foreach-object|foreach|%|measure-object|measure|compare-object|compare|diff)$'
+# Deleting cmdlets and aliases: a write as far as a read field is concerned.
+$script:removeCmdRe = '^(remove-itemproperty|remove-item|clear-itemproperty|clear-item|clear-content|rp|ri|rm|rmdir|rd|del|erase|clp|cli|clc)$'
 # File-writing cmdlets and aliases, matched against the lower-cased command name.
 $script:fileWriteCmdRe = '^(set-content|add-content|out-file|new-item|copy-item|move-item|rename-item|export-csv|export-clixml|tee-object|start-transcript|save-help|sc|ac|ni|cpi|copy|cp|mi|move|mv|rni|ren|tee|epcsv)$'
 # .NET types that write, and the static methods and instance methods that do so by name.
@@ -205,6 +230,53 @@ function Get-RegistryWriteCount($Ast) {
         }
     }
     $count
+}
+
+# True when a property-selecting command is handed a human-text property name
+# (-ExpandProperty Description, Sort-Object DisplayName, a name inside a list).
+function Test-TextPropertyArgument($Command) {
+    if ((Get-LowerName $Command) -cnotmatch $propertyCmdRe) { return $false }
+    $elements = @($Command.CommandElements)
+    for ($i = 1; $i -lt $elements.Count; $i++) {
+        $node = $elements[$i]
+        if ($node -is [Management.Automation.Language.CommandParameterAst]) { $node = $node.Argument }
+        $items = @($node)
+        if ($node -is [Management.Automation.Language.ArrayLiteralAst]) { $items = @($node.Elements) }
+        foreach ($item in $items) {
+            if ($item -is [Management.Automation.Language.StringConstantExpressionAst] -and $humanProps -contains $item.Value) { return $true }
+        }
+    }
+    $false
+}
+
+# LN5: the reasons a read field runs something its text does not name.
+function Get-HiddenCommandFindings($Ast) {
+    $reasons = New-Object Collections.Generic.List[string]
+    foreach ($command in (Find-Ast $Ast ([Management.Automation.Language.CommandAst]))) {
+        $name = Get-LowerName $command
+        if ($name -cmatch '^(invoke-expression|iex)$') { $reasons.Add('runs Invoke-Expression') }
+        elseif (-not $name -and $command.CommandElements[0] -isnot [Management.Automation.Language.ScriptBlockExpressionAst]) {
+            $reasons.Add("runs a command whose name is not a literal ($($command.CommandElements[0].Extent.Text))")
+        }
+    }
+    @($reasons | Select-Object -Unique)
+}
+
+# RD1: the names of the registry and file writes in a read field.
+function Get-ReadFieldWrites($Ast) {
+    $writes = New-Object Collections.Generic.List[string]
+    foreach ($command in (Find-Ast $Ast ([Management.Automation.Language.CommandAst]))) {
+        $name = $command.GetCommandName()
+        if (-not $name) { continue }
+        $lower = $name.ToLowerInvariant()
+        if ($lower -cmatch '^(set-itemproperty|new-itemproperty|sp)$' -or $lower -cmatch $removeCmdRe) { $writes.Add($name) }
+        elseif ($lower -cmatch '^reg(\.exe)?$' -and $command.CommandElements.Count -gt 1) {
+            $verb = $command.CommandElements[1]
+            if ($verb -is [Management.Automation.Language.StringConstantExpressionAst] -and $verb.Value.ToLowerInvariant() -cmatch '^(add|import|delete|copy|restore|load|unload)$') { $writes.Add("$name $($verb.Value)") }
+        }
+    }
+    foreach ($write in @(Get-FileWrites $Ast)) { $writes.Add($write) }
+    @($writes | Select-Object -Unique)
 }
 
 # ---- LN4: case-folding patterns ----------------------------------------------
@@ -404,7 +476,7 @@ function Get-FileWrites($Ast) {
 }
 
 # Checks one root and returns its findings, one "<rule-id> <file>: <reason>"
-# line each. Add-Finding and Get-Rel read $findings and $rootFull from this
+# line each, and the number of catalogue rows it checked. Add-Finding and Get-Rel read $findings and $rootFull from this
 # function's scope.
 function Invoke-GateRules {
     param([Parameter(Mandatory)][string]$Root)
@@ -413,18 +485,25 @@ function Invoke-GateRules {
     $findings = New-Object Collections.Generic.List[string]
     if (-not (Test-Path -LiteralPath $Root -PathType Container)) {
         $findings.Add("LD1 ${Root}: root folder not found")
-        return [pscustomobject]@{ Findings = $findings.ToArray() }
+        return [pscustomobject]@{ Findings = $findings.ToArray(); Rows = 0 }
     }
     $rootFull = (Resolve-Path -LiteralPath $Root).ProviderPath.TrimEnd('\', '/')
+    $rows = @()
     # Case-insensitive matching must not depend on the machine culture (Turkish I).
     $culture = [Threading.Thread]::CurrentThread.CurrentCulture
     [Threading.Thread]::CurrentThread.CurrentCulture = [Globalization.CultureInfo]::InvariantCulture
     try {
         # ---- tweaks -----------------------------------------------------------------
         $tweaksRoot = Join-Path $rootFull 'tweaks'
-        if (Test-Path -LiteralPath $tweaksRoot -PathType Container) {
-            $rows = @()
-            try { $rows = @(Get-FpsCatalogue -Root $tweaksRoot) }
+        # A gate that checked nothing must not read as green.
+        if (-not (Test-Path -LiteralPath $tweaksRoot -PathType Container)) {
+            Add-Finding 'LD1' 'tweaks' 'the tweaks folder does not exist'
+        }
+        else {
+            try {
+                $rows = @(Get-FpsCatalogue -Root $tweaksRoot)
+                if ($rows.Count -eq 0) { Add-Finding 'LD1' 'tweaks' 'the catalogue holds no row' }
+            }
             catch { Add-Finding 'LD1' 'tweaks' $_.Exception.Message }
 
             foreach ($row in $rows) {
@@ -441,8 +520,8 @@ function Invoke-GateRules {
                     if ($text -cmatch $turkishRe) { Add-Finding 'C4' $file 'Turkish letters outside a tr field'; break }
                 }
 
-                # C11 in why and fixed
-                foreach ($name in 'why', 'fixed') {
+                # C11 in the copy fields
+                foreach ($name in 'title', 'why', 'fixed', 'riskNote') {
                     $property = $data.PSObject.Properties[$name]
                     if (-not $property) { continue }
                     foreach ($text in @(Get-JsonStrings $property.Value $false)) {
@@ -475,6 +554,9 @@ function Invoke-GateRules {
                                 Add-Finding 'LN1' $file "$field uses the output of the native command '$name'"
                             }
                         }
+                        foreach ($reason in @(Get-HiddenCommandFindings $ast)) { Add-Finding 'LN5' $file "$field $reason" }
+                        $readWrites = @(Get-ReadFieldWrites $ast)
+                        if ($readWrites.Count -gt 0) { Add-Finding 'RD1' $file "$field writes ($($readWrites -join ', '))" }
                     }
 
                     $textUse = $false
@@ -485,8 +567,9 @@ function Invoke-GateRules {
                     }
                     foreach ($command in (Find-Ast $ast ([Management.Automation.Language.CommandAst]))) {
                         if (Test-TextWhereObject $command) { $textUse = $true }
+                        if (Test-TextPropertyArgument $command) { $textUse = $true }
                     }
-                    if ($textUse) { Add-Finding 'LN2' $file "$field compares or parses a human-text property" }
+                    if ($textUse) { Add-Finding 'LN2' $file "$field compares, parses or selects a human-text property" }
 
                     foreach ($reason in @(Get-CaseFoldFindings $ast)) { Add-Finding 'LN4' $file "$field $reason" }
 
@@ -529,16 +612,20 @@ function Invoke-GateRules {
                 if ($writes.Count -gt 0) {
                     Add-Finding 'FS1' $file "the runtime writes a file ($($writes -join ', '))"
                 }
+            }
 
-                if ($item.Name -ceq 'run.ps1') {
-                    $bytes = [IO.File]::ReadAllBytes($item.FullName)
-                    if ($bytes.Length -ge 3 -and $bytes[0] -eq 0xEF -and $bytes[1] -eq 0xBB -and $bytes[2] -eq 0xBF) {
-                        Add-Finding 'AS1' $file 'starts with a UTF-8 byte order mark'
-                    }
-                    else {
-                        for ($i = 0; $i -lt $bytes.Length; $i++) {
-                            if ($bytes[$i] -gt 127) { Add-Finding 'AS1' $file "non-ASCII byte at offset $i"; break }
-                        }
+            # AS1 on every .ps1 below runtime/, whether or not it parses. A folder
+            # whose name starts with a dot (the restored .modules) is not ours.
+            $scripts = [string[]]@(Get-ChildItem -LiteralPath $runtimeRoot -Filter '*.ps1' -File -Recurse | ForEach-Object { Get-Rel $_.FullName } | Where-Object { $_ -cnotmatch '/\.' })
+            [Array]::Sort($scripts, [StringComparer]::Ordinal)
+            foreach ($file in $scripts) {
+                $bytes = [IO.File]::ReadAllBytes((Join-Path $rootFull $file))
+                if ($bytes.Length -ge 3 -and $bytes[0] -eq 0xEF -and $bytes[1] -eq 0xBB -and $bytes[2] -eq 0xBF) {
+                    Add-Finding 'AS1' $file 'starts with a UTF-8 byte order mark'
+                }
+                else {
+                    for ($i = 0; $i -lt $bytes.Length; $i++) {
+                        if ($bytes[$i] -gt 127) { Add-Finding 'AS1' $file "non-ASCII byte at offset $i"; break }
                     }
                 }
             }
@@ -554,5 +641,5 @@ function Invoke-GateRules {
         }
     }
     finally { [Threading.Thread]::CurrentThread.CurrentCulture = $culture }
-    [pscustomobject]@{ Findings = $findings.ToArray() }
+    [pscustomobject]@{ Findings = $findings.ToArray(); Rows = $rows.Count }
 }

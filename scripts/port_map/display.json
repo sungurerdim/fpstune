@@ -1,0 +1,7 @@
+{
+  "stream": "display",
+  "ids": [
+    {"id": "display:mpo_disable", "state": "pending", "unit": "S8a"},
+    {"id": "display:windowed_flip_model", "state": "pending", "unit": "S8a"}
+  ]
+}

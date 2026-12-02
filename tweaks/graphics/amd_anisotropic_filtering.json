@@ -1,0 +1,33 @@
+{
+  "kind": "manual",
+  "title": {
+    "en": "Turn off forced Anisotropic Filtering in AMD Software",
+    "tr": "Sürücünün zorunlu Anisotropic Filtering ayarını kapat"
+  },
+  "why": {
+    "en": "When Anisotropic Filtering is enabled in AMD Software, the driver applies its own filtering level, which costs frames. Left off, the level chosen in each game's own options is the one in use.",
+    "tr": "AMD Software içinde Anisotropic Filtering etkinleştirildiğinde sürücü kendi filtreleme düzeyini uygular ve bu kare hızından götürür. Kapalı bırakıldığında her oyunun kendi ayarlarında seçilen düzey geçerli olur."
+  },
+  "steps": {
+    "en": [
+      "Open AMD Software, type Graphics in its search box and select Graphics Settings.",
+      "On the Global Graphics page, select Advanced to show the full list.",
+      "Set Anisotropic Filtering to Disabled.",
+      "If a game has its own profile under Gaming, make the same change there; a game profile overrides the global setting."
+    ],
+    "tr": [
+      "AMD Software uygulamasını açın, arama kutusuna Graphics yazın ve Graphics Settings sonucunu seçin.",
+      "Global Graphics sayfasında tam listeyi görmek için Advanced seçeneğine tıklayın.",
+      "Anisotropic Filtering ayarını Disabled yapın.",
+      "Bir oyunun Gaming bölümünde kendi profili varsa aynı değişikliği orada da yapın; oyun profili genel ayarın önüne geçer."
+    ]
+  },
+  "risk": "low",
+  "sources": [
+    "https://www.amd.com/en/resources/support-articles/faqs/DH3-012.html"
+  ],
+  "gain": [
+    "fps"
+  ],
+  "applicable": "Test-FpsRenderingVendor -Vendor 'amd'"
+}

@@ -1,0 +1,40 @@
+{
+  "kind": "manual",
+  "title": {
+    "en": "Turn on Radeon Boost",
+    "tr": "Radeon Boost özelliğini aç"
+  },
+  "why": {
+    "en": "Radeon Boost lowers the rendering resolution while you move the view fast and restores it when the view settles. In supported games that buys frames at the moments the graphics card is the limit.",
+    "tr": "Radeon Boost, görüşü hızlı çevirdiğinizde işleme çözünürlüğünü düşürür ve görüş durulduğunda geri yükseltir. Desteklenen oyunlarda bu, ekran kartının sınırda olduğu anlarda kare kazandırır."
+  },
+  "steps": {
+    "en": [
+      "Open AMD Software, type Graphics in its search box and select Graphics Settings.",
+      "On the Global Graphics page, set Radeon Boost to Enabled.",
+      "Leave Minimum Resolution Change where it is; a higher value gives more frames in motion and a softer picture.",
+      "Leave Radeon Chill disabled; AMD Software turns Radeon Boost off while Radeon Chill is on.",
+      "If a game has its own profile under Gaming, make the same change there; a game profile overrides the global setting."
+    ],
+    "tr": [
+      "AMD Software uygulamasını açın, arama kutusuna Graphics yazın ve Graphics Settings sonucunu seçin.",
+      "Global Graphics sayfasında Radeon Boost ayarını Enabled yapın.",
+      "Minimum Resolution Change değerini olduğu yerde bırakın; daha yüksek bir değer hareket halinde daha çok kare ve daha yumuşak bir görüntü verir.",
+      "Radeon Chill kapalı kalsın; Radeon Chill açıkken AMD Software, Radeon Boost özelliğini kapatır.",
+      "Bir oyunun Gaming bölümünde kendi profili varsa aynı değişikliği orada da yapın; oyun profili genel ayarın önüne geçer."
+    ]
+  },
+  "risk": "advanced",
+  "riskNote": {
+    "en": "The picture gets softer exactly while you turn or track a target. Turn it back off if enemies become harder to make out in motion.",
+    "tr": "Görüntü tam da döndüğünüz ya da bir hedefi izlediğiniz anda yumuşar. Hareket halindeyken rakipleri seçmek zorlaşırsa yeniden kapatın."
+  },
+  "sources": [
+    "https://www.amd.com/en/resources/support-articles/faqs/DH3-033.html",
+    "https://www.amd.com/en/resources/support-articles/faqs/DH3-012.html"
+  ],
+  "gain": [
+    "fps"
+  ],
+  "applicable": "Test-FpsRenderingVendor -Vendor 'amd'"
+}

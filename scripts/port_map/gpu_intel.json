@@ -1,0 +1,24 @@
+{
+  "stream": "gpu_intel",
+  "note": "Unit V5 of #129. The old tree has no Intel GPU id. No Intel row ships: every concept below is a recorded C10 gap with its reason, until an Intel page gives the menu path in Intel Graphics Software (manual row) or Intel Arc hardware confirms a store (apply). The product page names features without their location, and the one support article with option names (000095281) describes the retired Arc Control.",
+  "ids": [],
+  "pages_read": [
+    "https://www.intel.com/content/www/us/en/products/details/discrete-gpus/arc/software/graphics-software.html",
+    "https://www.intel.com/content/www/us/en/support/articles/000095281/graphics.html",
+    "https://www.intel.com/content/www/us/en/support/articles/000101734/graphics.html"
+  ],
+  "gaps": [
+    {"concept": "vsync", "amd": "graphics:amd_vsync", "reason": "Intel names frame synchronization, for DirectX 9 and 11 titles, but no page read gives its menu location; it is not offered on 11th Gen UHD graphics (000101734)."},
+    {"concept": "enhanced_sync", "amd": "graphics:amd_enhanced_sync", "reason": "The sync modes are named only for the retired Arc Control (000095281); no menu location in Intel Graphics Software was confirmed."},
+    {"concept": "chill", "amd": "graphics:amd_chill", "reason": "No motion-based frame limiter is named on the Intel pages read."},
+    {"concept": "frtc", "amd": "graphics:amd_frtc", "reason": "No frame limiter is named on the Intel pages read."},
+    {"concept": "anti_lag", "amd": "graphics:amd_anti_lag", "reason": "Intel names a low latency mode, for DirectX 9 and 11 titles, but no page read gives its menu location."},
+    {"concept": "shader_cache", "amd": "held", "reason": "No shader cache switch is named on the Intel pages read."},
+    {"concept": "radeon_boost", "amd": "graphics:amd_radeon_boost", "reason": "No input-driven resolution scaling is named on the Intel pages read."},
+    {"concept": "anisotropic_filtering", "amd": "graphics:amd_anisotropic_filtering", "reason": "Not named on the Intel pages read."},
+    {"concept": "surface_format_optimization", "amd": "graphics:amd_surface_format_optimization", "reason": "An AMD driver option; Intel names no equivalent."},
+    {"concept": "texture_filtering_quality", "amd": "graphics:amd_texture_filtering_quality", "reason": "Not named on the Intel pages read."},
+    {"concept": "relive_recording", "amd": "graphics:amd_relive_recording", "reason": "No background capture setting is named on the Intel pages read."},
+    {"concept": "afmf", "amd": "graphics:amd_afmf", "reason": "Intel names an XeSS-FG override that adds generated frames, with no menu location; D-31 would ship it off."}
+  ]
+}

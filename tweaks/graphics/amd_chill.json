@@ -1,0 +1,33 @@
+{
+  "kind": "manual",
+  "title": {
+    "en": "Turn off Radeon Chill",
+    "tr": "Radeon Chill özelliğini kapat"
+  },
+  "why": {
+    "en": "Radeon Chill lowers the frame rate whenever you stop moving, in the middle of a match as well, and raises it only after you move again. While it is on, AMD Software also turns off Radeon Anti-Lag and Radeon Boost.",
+    "tr": "Radeon Chill, maçın ortasında bile siz durduğunuz anda kare hızını düşürür ve ancak yeniden hareket ettikten sonra yükseltir. Açık olduğu sürece AMD Software, Radeon Anti-Lag ve Radeon Boost özelliklerini de kapatır."
+  },
+  "steps": {
+    "en": [
+      "Open AMD Software, type Graphics in its search box and select Graphics Settings.",
+      "On the Global Graphics page, set Radeon Chill to Disabled.",
+      "If a game has its own profile under Gaming, make the same change there; a game profile overrides the global setting."
+    ],
+    "tr": [
+      "AMD Software uygulamasını açın, arama kutusuna Graphics yazın ve Graphics Settings sonucunu seçin.",
+      "Global Graphics sayfasında Radeon Chill ayarını Disabled yapın.",
+      "Bir oyunun Gaming bölümünde kendi profili varsa aynı değişikliği orada da yapın; oyun profili genel ayarın önüne geçer."
+    ]
+  },
+  "risk": "low",
+  "sources": [
+    "https://www.amd.com/en/resources/support-articles/faqs/DH3-033.html",
+    "https://www.amd.com/en/resources/support-articles/faqs/DH3-012.html"
+  ],
+  "gain": [
+    "fps",
+    "latency"
+  ],
+  "applicable": "Test-FpsRenderingVendor -Vendor 'amd'"
+}

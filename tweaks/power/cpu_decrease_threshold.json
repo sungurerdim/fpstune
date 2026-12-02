@@ -1,0 +1,36 @@
+{
+  "kind": "tweak",
+  "title": {
+    "en": "Restore the Windows default CPU slow-down threshold",
+    "tr": "İşlemci yavaşlama eşiğini Windows varsayılanına döndür"
+  },
+  "why": {
+    "en": "Another tool can change the load below which Windows lowers the CPU clock speed, so the clock drops in the middle of a game or never drops and the CPU stays hot.",
+    "tr": "Başka bir araç, Windows'un işlemci saat hızını düşürdüğü yük sınırını değiştirebilir; saat hızı ya oyunun ortasında düşer ya da hiç düşmez ve işlemci sıcak kalır."
+  },
+  "fixed": {
+    "en": "The CPU slow-down threshold is back to the Windows default.",
+    "tr": "İşlemci yavaşlama eşiği Windows varsayılanına döndü."
+  },
+  "risk": "low",
+  "riskNote": {
+    "en": "On a CPU with two kinds of cores, the second kind has its own setting, which stays as it is.",
+    "tr": "İki tür çekirdeği olan işlemcilerde ikinci türün kendi ayarı vardır ve o değişmez."
+  },
+  "sources": [
+    "https://learn.microsoft.com/en-us/windows-server/administration/performance-tuning/hardware/power/processor-power-management-tuning",
+    "https://learn.microsoft.com/en-us/windows-hardware/customize/power-settings/options-for-perf-state-engine-perfdecreasethreshold"
+  ],
+  "gain": [
+    "fps",
+    "thermal"
+  ],
+  "restart": "none",
+  "guard": true,
+  "applicable": "$s = (Get-ItemProperty -Path 'HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Power\\User\\PowerSchemes' -Name ActivePowerScheme -ErrorAction Stop).ActivePowerScheme; $d = Get-ItemProperty -Path ('HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Power\\PowerSettings\\54533251-82be-4824-96c1-47b60b740d00\\12a0ab44-fe28-4fa9-b3bd-4b64f44960a6\\DefaultPowerSchemeValues\\' + $s) -Name ACSettingIndex -ErrorAction SilentlyContinue; $ad = Get-ItemProperty -Path ('HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Power\\PowerSettings\\54533251-82be-4824-96c1-47b60b740d00\\8baa4a8a-14c6-4451-8e8b-14bdbd197537\\DefaultPowerSchemeValues\\' + $s) -Name ACSettingIndex -ErrorAction SilentlyContinue; $au = Get-ItemProperty -Path ('HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Power\\User\\PowerSchemes\\' + $s + '\\54533251-82be-4824-96c1-47b60b740d00\\8baa4a8a-14c6-4451-8e8b-14bdbd197537') -Name ACSettingIndex -ErrorAction SilentlyContinue; $a = if ($null -ne $au) { [int]$au.ACSettingIndex } elseif ($null -ne $ad) { [int]$ad.ACSettingIndex } else { -1 }; [bool]($null -ne $d -and $a -eq 0)",
+  "detect": "$s = (Get-ItemProperty -Path 'HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Power\\User\\PowerSchemes' -Name ActivePowerScheme -ErrorAction Stop).ActivePowerScheme; $d = Get-ItemProperty -Path ('HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Power\\PowerSettings\\54533251-82be-4824-96c1-47b60b740d00\\12a0ab44-fe28-4fa9-b3bd-4b64f44960a6\\DefaultPowerSchemeValues\\' + $s) -Name ACSettingIndex -ErrorAction SilentlyContinue; $u = Get-ItemProperty -Path ('HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Power\\User\\PowerSchemes\\' + $s + '\\54533251-82be-4824-96c1-47b60b740d00\\12a0ab44-fe28-4fa9-b3bd-4b64f44960a6') -Name ACSettingIndex -ErrorAction SilentlyContinue; $c = if ($null -ne $u) { [int]$u.ACSettingIndex } elseif ($null -ne $d) { [int]$d.ACSettingIndex } else { -1 }; $c",
+  "target": {
+    "command": "$s = (Get-ItemProperty -Path 'HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Power\\User\\PowerSchemes' -Name ActivePowerScheme -ErrorAction Stop).ActivePowerScheme; [int](Get-ItemProperty -Path ('HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Power\\PowerSettings\\54533251-82be-4824-96c1-47b60b740d00\\12a0ab44-fe28-4fa9-b3bd-4b64f44960a6\\DefaultPowerSchemeValues\\' + $s) -Name ACSettingIndex -ErrorAction Stop).ACSettingIndex"
+  },
+  "apply": "$s = (Get-ItemProperty -Path 'HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Power\\User\\PowerSchemes' -Name ActivePowerScheme -ErrorAction Stop).ActivePowerScheme; $exe = \"$env:SystemRoot\\System32\\powercfg.exe\"; & $exe /setacvalueindex $s 54533251-82be-4824-96c1-47b60b740d00 12a0ab44-fe28-4fa9-b3bd-4b64f44960a6 $Target | Out-Null; if ($LASTEXITCODE -ne 0) { throw 'powercfg could not set the value.' }; & $exe /setactive $s | Out-Null; if ($LASTEXITCODE -ne 0) { throw 'powercfg could not re-activate the plan.' }"
+}

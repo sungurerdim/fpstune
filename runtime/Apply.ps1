@@ -1,16 +1,83 @@
-# Apply and verify (decision D3, unit U6 of #127).
+# Apply, verify and revert (decision D3, units U6/U6c of #127).
 # Requires Catalogue.ps1 (Invoke-FpsCommand), Detect.ps1 (Get-FpsScalar,
-# Test-FpsEqual) and Journal.ps1 to be dot-sourced first. Windows PowerShell
-# 5.1 compatible; ASCII only; defines functions only; writes no file.
+# Test-FpsEqual, Get-FpsDataText), Summary.ps1 (Get-FpsStrings) and
+# Journal.ps1 to be dot-sourced first. Windows PowerShell 5.1 compatible;
+# ASCII only; defines functions only; writes no file.
 #
-# Only will-fix rows are applied. Before the first write a restore point exists
-# (a recent one is reused, otherwise one is created and confirmed). Each row is
-# applied, then read again with its detect command (= verify). One failing row
-# never stops the others.
+# Apply runs every will-fix row it is handed; it does not choose by risk (the
+# caller decides which rows to hand over). Before the first write it takes a
+# restore point when it can (a recent one is reused). Each row is applied,
+# then read again with its detect command (= verify). One failing row never
+# stops the others.
+#
+# Every outcome that is not a plain success carries a reason code. The text a
+# user reads for a code is runtime/strings key "apply.reason.<code>"; no
+# English literal and no exception text is ever put in Message.
+$script:FpsApplyReasonCodes = @(
+    'no-entry', 'apply-error', 'native-exit', 'not-verified', 'after-cycle', 'no-restore-point',
+    'restore-point-disabled', 'restore-point-failed', 'restore-point-unconfirmed',
+    'no-revert', 'revert-error', 'revert-unreadable', 'revert-no-change'
+)
 
-function Get-FpsApplyLanguage {
-    # tr when the UI culture is Turkish, otherwise en (culture object only).
-    if ((Get-UICulture).TwoLetterISOLanguageName -eq 'tr') { 'tr' } else { 'en' }
+function Get-FpsReasonText {
+    <#
+    .SYNOPSIS
+      The sentence for a reason code in en or tr (strings key apply.reason.<code>).
+      A code without a sentence comes back as the code itself.
+    #>
+    param(
+        [Parameter(Mandatory)][string]$Code,
+        [ValidateSet('en', 'tr')][string]$Language = 'en'
+    )
+    $strings = Get-FpsStrings -Language $Language
+    $p = $strings.PSObject.Properties["apply.reason.$Code"]
+    if ($p -and $p.Value) { return [string]$p.Value }
+    $Code
+}
+
+function Get-FpsRegistryNumber {
+    # A registry value as a number; $null when the key or the value is absent,
+    # unreadable or not a number.
+    param([string]$Path, [string]$Name)
+    try {
+        $item = Get-ItemProperty -LiteralPath $Path -Name $Name -ErrorAction Stop
+        $value = $item.$Name
+        if ($value -is [int] -or $value -is [uint32] -or $value -is [long]) { return [long]$value }
+    }
+    catch {
+        return $null
+    }
+    $null
+}
+
+function Get-FpsRestoreCapability {
+    <#
+    .SYNOPSIS
+      Says whether a restore point can be expected: enabled, disabled or unknown.
+      Reads two numbers and changes nothing, so it can run before any prompt.
+    .DESCRIPTION
+      Sources (numbers only, no tool output is parsed):
+      - HKLM:\SOFTWARE\Policies\Microsoft\Windows NT\SystemRestore, DisableSR
+        (the "Turn off System Restore" policy): 1 means disabled.
+      - HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\SystemRestore,
+        RPSessionInterval (the same number the WMI class SystemRestoreConfig
+        exposes): 0 means disabled, 1 or more means enabled.
+      Anything else is unknown.
+      Not verified (written without a Windows machine): that Windows 11 keeps
+      RPSessionInterval at 0 while System Protection is off and at 1 while it
+      is on for the system drive, and what Checkpoint-Computer reports when it
+      is off. So this answer is only a hint for the prompt: Apply still tries
+      to take the point and trusts only a new sequence number.
+    #>
+    [CmdletBinding()]
+    param()
+
+    $policy = Get-FpsRegistryNumber -Path 'HKLM:\SOFTWARE\Policies\Microsoft\Windows NT\SystemRestore' -Name 'DisableSR'
+    if ($policy -eq 1) { return 'disabled' }
+    $interval = Get-FpsRegistryNumber -Path 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\SystemRestore' -Name 'RPSessionInterval'
+    if ($null -eq $interval) { return 'unknown' }
+    if ($interval -eq 0) { return 'disabled' }
+    'enabled'
 }
 
 function ConvertTo-FpsRestoreTime {
@@ -34,13 +101,24 @@ function Get-FpsNewestRestorePoint {
     $best
 }
 
+function New-FpsRestoreFailure {
+    # The failed result of Confirm-FpsRestorePoint. When System Protection reads
+    # as off, that is the reason, whatever step failed.
+    param([string]$Reason)
+    if ((Get-FpsRestoreCapability) -ceq 'disabled') { $Reason = 'restore-point-disabled' }
+    [pscustomobject]@{ Ok = $false; Reason = $Reason; Reused = $false; Sequence = $null; Time = $null }
+}
+
 function Confirm-FpsRestorePoint {
     <#
     .SYNOPSIS
-      Makes sure a restore point exists. Returns Ok, Reason, Reused, Sequence, Time.
+      Takes a restore point when it can. Returns Ok, Reason, Reused, Sequence, Time.
     .DESCRIPTION
       Newest point under 24 h old: reused. Otherwise Checkpoint-Computer runs
       and success counts only when a newer sequence number then appears.
+      It never turns System Protection on. When no point could be made, Reason
+      is restore-point-disabled (System Protection reads as off),
+      restore-point-failed or restore-point-unconfirmed.
     #>
     [CmdletBinding()]
     param()
@@ -49,7 +127,7 @@ function Confirm-FpsRestorePoint {
         $newest = Get-FpsNewestRestorePoint
     }
     catch {
-        return [pscustomobject]@{ Ok = $false; Reason = 'restore-point-failed'; Reused = $false; Sequence = $null; Time = $null }
+        return New-FpsRestoreFailure -Reason 'restore-point-failed'
     }
     if ($null -ne $newest) {
         $ageHours = ((Get-Date) - $newest.Time).TotalHours
@@ -62,7 +140,7 @@ function Confirm-FpsRestorePoint {
         Checkpoint-Computer -Description 'FpsTune' -RestorePointType MODIFY_SETTINGS -ErrorAction Stop -WarningAction SilentlyContinue | Out-Null
     }
     catch {
-        return [pscustomobject]@{ Ok = $false; Reason = 'restore-point-failed'; Reused = $false; Sequence = $null; Time = $null }
+        return New-FpsRestoreFailure -Reason 'restore-point-failed'
     }
     $after = $null
     try {
@@ -72,7 +150,7 @@ function Confirm-FpsRestorePoint {
         $after = $null
     }
     if ($null -eq $after -or ($null -ne $newest -and $after.Sequence -le $newest.Sequence)) {
-        return [pscustomobject]@{ Ok = $false; Reason = 'restore-point-unconfirmed'; Reused = $false; Sequence = $null; Time = $null }
+        return New-FpsRestoreFailure -Reason 'restore-point-unconfirmed'
     }
     [pscustomobject]@{ Ok = $true; Reason = $null; Reused = $false; Sequence = $after.Sequence; Time = $after.Time }
 }
@@ -101,8 +179,8 @@ function Get-FpsApplyOrder {
             if ($data.PSObject.Properties['after']) { $after = @($data.after) }
             $blocked = $false
             foreach ($other in $remaining) {
-                if ($other.Id -eq $state.Id) { continue }
-                if ($after -contains $other.Id) { $blocked = $true; break }
+                if ($other.Id -ceq $state.Id) { continue }
+                if ($after -ccontains $other.Id) { $blocked = $true; break }
             }
             if (-not $blocked) { $pick = $i; break }
         }
@@ -114,111 +192,140 @@ function Get-FpsApplyOrder {
 }
 
 function New-FpsApplyRow {
-    param([string]$RowId, [string]$Status, [string]$Message, [string]$Reason, $Current)
+    # One result row. Message is the given text, else the sentence of the reason
+    # code. Detail is raw diagnostic text (an exception message): not localized,
+    # never meant for the summary screen.
+    param([string]$RowId, [string]$Status, [string]$Reason, [string]$Language, [string]$Message, $Current, [string]$Detail)
+    if (-not $Message -and $Reason) { $Message = Get-FpsReasonText -Code $Reason -Language $Language }
     [pscustomobject]@{
         RowId   = $RowId
         Status  = $Status
         Message = if ($Message) { $Message } else { $null }
         Reason  = if ($Reason) { $Reason } else { $null }
         Current = $Current
+        Detail  = if ($Detail) { $Detail } else { $null }
     }
 }
 
-function Get-FpsFixedText {
-    # The row's fixed sentence in the UI language; falls back to en, then to the title.
-    param($Entry, [string]$Language)
-    $data = $Entry.Data
-    foreach ($name in 'fixed', 'title') {
-        if (-not $data.PSObject.Properties[$name]) { continue }
-        $pair = $data.$name
-        foreach ($lang in @($Language, 'en')) {
-            $p = $pair.PSObject.Properties[$lang]
-            if ($p -and $p.Value) { return [string]$p.Value }
+function Split-FpsRunnable {
+    # Splits states into those that can run (Entry with data, and the raw
+    # TargetValue from detect) and result rows for the rest, which fail closed.
+    param([object[]]$States, $Journal, [ValidateSet('apply', 'revert')][string]$Phase, [string]$Language)
+    $runnable = New-Object 'System.Collections.Generic.List[object]'
+    $failed = New-Object 'System.Collections.Generic.List[object]'
+    foreach ($state in $States) {
+        $hasEntry = $state.PSObject.Properties['Entry'] -and $null -ne $state.Entry -and $null -ne $state.Entry.Data
+        if ($hasEntry -and $state.PSObject.Properties['TargetValue']) {
+            $runnable.Add($state)
+        }
+        else {
+            Add-FpsJournalEntry -Journal $Journal -Id $state.RowId -Phase $Phase -Outcome failed -Reason 'no-entry'
+            $failed.Add((New-FpsApplyRow -RowId $state.RowId -Status failed -Reason 'no-entry' -Language $Language))
         }
     }
-    $Entry.Id
+    [pscustomobject]@{ Runnable = $runnable.ToArray(); Failed = $failed.ToArray() }
+}
+
+function Invoke-FpsRowCommand {
+    # Runs the row's apply or revert command with $Instance and the raw target.
+    # Returns $null on success, else @{ Reason; Detail }.
+    param($State, [ValidateSet('apply', 'revert')][string]$Name, [string]$ErrorReason)
+    $data = $State.Entry.Data
+    try {
+        if (-not $data.PSObject.Properties[$Name] -or -not $data.$Name) { throw "The row has no $Name command." }
+        $null = Invoke-FpsCommand -Command $data.$Name -Instance $State.Instance -Target $State.TargetValue
+    }
+    catch {
+        # A native exit is the typed FpsNativeExit error of Invoke-FpsCommand, never its message text.
+        $reason = if ($_.FullyQualifiedErrorId -ceq 'FpsNativeExit') { 'native-exit' } else { $ErrorReason }
+        return @{ Reason = $reason; Detail = $_.Exception.Message }
+    }
+    $null
+}
+
+function Read-FpsRowAgain {
+    # Runs detect again. Returns @{ Read; Equal; Detail }: Read is $null when
+    # the row could not be read, Equal says whether it reads the target.
+    param($State)
+    $result = @{ Read = $null; Equal = $false; Detail = $null }
+    try {
+        $result.Read = Get-FpsScalar -Command $State.Entry.Data.detect -Instance $State.Instance -Target $null
+        $result.Equal = Test-FpsEqual $result.Read $State.Target
+    }
+    catch {
+        $result.Detail = $_.Exception.Message
+    }
+    $result
 }
 
 function Invoke-FpsApplyRow {
-    # Applies and verifies one will-fix state that has an Entry. Returns the result row.
+    # Applies and verifies one runnable will-fix state. Returns the result row.
     param($State, $Journal, [string]$Language)
 
-    $data = $State.Entry.Data
     $clock = [Diagnostics.Stopwatch]::StartNew()
-
-    $reason = $null
-    $message = $null
-    try {
-        if (-not $data.PSObject.Properties['apply'] -or -not $data.apply) { throw 'The row has no apply command.' }
-        $null = Invoke-FpsCommand -Command $data.apply -Instance $State.Instance -Target $State.Target
-    }
-    catch {
-        $message = $_.Exception.Message
-        # A native exit is the typed FpsNativeExit error of Invoke-FpsCommand, never its message text.
-        $reason = if ($_.FullyQualifiedErrorId -ceq 'FpsNativeExit') { 'native-exit' } else { 'apply-error' }
-    }
+    $failure = Invoke-FpsRowCommand -State $State -Name apply -ErrorReason 'apply-error'
     $clock.Stop()
-    if ($reason) {
-        Add-FpsJournalEntry -Journal $Journal -Id $State.RowId -Phase apply -Outcome failed -DurationMs $clock.ElapsedMilliseconds -Reason $reason
-        return New-FpsApplyRow -RowId $State.RowId -Status failed -Message $message -Reason $reason
+    if ($failure) {
+        Add-FpsJournalEntry -Journal $Journal -Id $State.RowId -Phase apply -Outcome failed -DurationMs $clock.ElapsedMilliseconds -Reason $failure.Reason
+        return New-FpsApplyRow -RowId $State.RowId -Status failed -Reason $failure.Reason -Language $Language -Detail $failure.Detail
     }
     Add-FpsJournalEntry -Journal $Journal -Id $State.RowId -Phase apply -Outcome ok -DurationMs $clock.ElapsedMilliseconds
 
     $clock = [Diagnostics.Stopwatch]::StartNew()
-    $read = $null
-    $equal = $false
-    try {
-        $read = Get-FpsScalar -Command $data.detect -Instance $State.Instance -Target $null
-        $equal = Test-FpsEqual $read $State.Target
-    }
-    catch {
-        $message = $_.Exception.Message
-    }
+    $again = Read-FpsRowAgain -State $State
     $clock.Stop()
-    if (-not $equal) {
-        if (-not $message) { $message = 'The value read after applying does not match the target.' }
+    if (-not $again.Equal) {
         Add-FpsJournalEntry -Journal $Journal -Id $State.RowId -Phase verify -Outcome failed -DurationMs $clock.ElapsedMilliseconds -Reason 'not-verified'
-        return New-FpsApplyRow -RowId $State.RowId -Status failed -Message $message -Reason 'not-verified' -Current $read
+        return New-FpsApplyRow -RowId $State.RowId -Status failed -Reason 'not-verified' -Language $Language -Current $again.Read -Detail $again.Detail
     }
     Add-FpsJournalEntry -Journal $Journal -Id $State.RowId -Phase verify -Outcome ok -DurationMs $clock.ElapsedMilliseconds
-    New-FpsApplyRow -RowId $State.RowId -Status fixed -Message (Get-FpsFixedText -Entry $State.Entry -Language $Language) -Current $read
+    $fixed = Get-FpsDataText -Data $State.Entry.Data -Name 'fixed' -Language $Language
+    if (-not $fixed) { $fixed = Get-FpsDataText -Data $State.Entry.Data -Name 'title' -Language $Language }
+    if (-not $fixed) { $fixed = $State.RowId }
+    New-FpsApplyRow -RowId $State.RowId -Status fixed -Message $fixed -Current $again.Read
 }
 
 function Invoke-FpsApply {
     <#
     .SYNOPSIS
-      Applies the will-fix rows among detect states, then verifies each.
+      Applies the will-fix rows among the detect states it is handed, then
+      verifies each. It has no risk filter: the caller chooses the rows.
     .PARAMETER Rows
-      States from Get-FpsRowState / Get-FpsState (each carries Entry).
+      States from Get-FpsRowState / Get-FpsState (each carries Entry and
+      TargetValue).
+    .PARAMETER Language
+      en or tr: the language of every Message.
+    .PARAMETER AllowNoRestorePoint
+      The user knows there may be no restore point and chose to go on. Apply
+      still takes the point when it can. Without this switch a missing point
+      stops the run before any write.
     .OUTPUTS
-      Stopped, StopReason, RestorePoint {Reused, SequenceNumber, Time},
-      RebootNeeded, Rows {RowId, Status, Message, Reason, Current}, Journal.
+      Stopped, StopReason (code), StopMessage (its sentence),
+      RestorePointState (not-needed, reused, created, unavailable),
+      RestorePointReason (code when unavailable),
+      RestorePoint {Reused, SequenceNumber, Time} or $null, RebootNeeded,
+      Rows {RowId, Status (fixed, failed, skipped), Message, Reason, Current,
+      Detail}, Journal.
     #>
     [CmdletBinding()]
-    param([AllowEmptyCollection()][object[]]$Rows = @())
+    param(
+        [AllowEmptyCollection()][object[]]$Rows = @(),
+        [ValidateSet('en', 'tr')][string]$Language = 'en',
+        [switch]$AllowNoRestorePoint
+    )
 
-    $language = Get-FpsApplyLanguage
     $journal = New-FpsJournal
     $results = New-Object 'System.Collections.Generic.List[object]'
     $reboot = $false
-    $stopped = $false
     $stopReason = $null
     $restore = $null
+    $restoreState = 'not-needed'
+    $restoreReason = $null
 
-    $fix = @($Rows | Where-Object { $null -ne $_ -and $_.Class -eq 'will-fix' })
-    $runnable = New-Object 'System.Collections.Generic.List[object]'
-    foreach ($state in $fix) {
-        $hasEntry = $state.PSObject.Properties['Entry'] -and $null -ne $state.Entry -and $null -ne $state.Entry.Data
-        if ($hasEntry) {
-            $runnable.Add($state)
-        }
-        else {
-            Add-FpsJournalEntry -Journal $journal -Id $state.RowId -Phase apply -Outcome failed -Reason 'no-entry'
-            $results.Add((New-FpsApplyRow -RowId $state.RowId -Status failed -Message 'The row has no catalogue entry, so nothing was applied.' -Reason 'no-entry'))
-        }
-    }
-
-    $order = Get-FpsApplyOrder -States $runnable.ToArray()
+    $fix = @($Rows | Where-Object { $null -ne $_ -and $_.Class -ceq 'will-fix' })
+    $split = Split-FpsRunnable -States $fix -Journal $journal -Phase apply -Language $Language
+    foreach ($row in $split.Failed) { $results.Add($row) }
+    $runnable = @($split.Runnable)
 
     if ($runnable.Count -gt 0) {
         $clock = [Diagnostics.Stopwatch]::StartNew()
@@ -227,37 +334,129 @@ function Invoke-FpsApply {
         if ($point.Ok) {
             Add-FpsJournalEntry -Journal $journal -Id 'restore-point' -Phase restore-point -Outcome ok -DurationMs $clock.ElapsedMilliseconds
             $restore = [pscustomobject]@{ Reused = $point.Reused; SequenceNumber = $point.Sequence; Time = $point.Time }
+            $restoreState = if ($point.Reused) { 'reused' } else { 'created' }
         }
         else {
             Add-FpsJournalEntry -Journal $journal -Id 'restore-point' -Phase restore-point -Outcome failed -DurationMs $clock.ElapsedMilliseconds -Reason $point.Reason
-            $stopped = $true
-            $stopReason = $point.Reason
+            $restoreState = 'unavailable'
+            $restoreReason = $point.Reason
+            if (-not $AllowNoRestorePoint) { $stopReason = $point.Reason }
         }
     }
 
-    if ($stopped) {
+    if ($stopReason) {
         foreach ($state in $runnable) {
-            $results.Add((New-FpsApplyRow -RowId $state.RowId -Status skipped -Message 'Nothing was applied because no restore point could be made.' -Reason $stopReason))
+            $results.Add((New-FpsApplyRow -RowId $state.RowId -Status skipped -Reason 'no-restore-point' -Language $Language))
         }
     }
     else {
+        $order = Get-FpsApplyOrder -States $runnable
         foreach ($state in $order.Ordered) {
-            $row = Invoke-FpsApplyRow -State $state -Journal $journal -Language $language
+            $row = Invoke-FpsApplyRow -State $state -Journal $journal -Language $Language
             $results.Add($row)
-            if ($row.Status -eq 'fixed' -and $state.Entry.Data.PSObject.Properties['restart'] -and $state.Entry.Data.restart -eq 'reboot') {
+            if ($row.Status -ceq 'fixed' -and $state.Entry.Data.PSObject.Properties['restart'] -and $state.Entry.Data.restart -ceq 'reboot') {
                 $reboot = $true
             }
         }
         foreach ($state in $order.Cyclic) {
             Add-FpsJournalEntry -Journal $journal -Id $state.RowId -Phase apply -Outcome failed -Reason 'after-cycle'
-            $results.Add((New-FpsApplyRow -RowId $state.RowId -Status failed -Message 'The "after" order of this row can never be satisfied.' -Reason 'after-cycle'))
+            $results.Add((New-FpsApplyRow -RowId $state.RowId -Status failed -Reason 'after-cycle' -Language $Language))
         }
     }
 
     [pscustomobject]@{
-        Stopped      = $stopped
-        StopReason   = $stopReason
-        RestorePoint = $restore
+        Stopped            = [bool]$stopReason
+        StopReason         = $stopReason
+        StopMessage        = if ($stopReason) { Get-FpsReasonText -Code $stopReason -Language $Language } else { $null }
+        RestorePointState  = $restoreState
+        RestorePointReason = $restoreReason
+        RestorePoint       = $restore
+        RebootNeeded       = $reboot
+        Rows               = $results.ToArray()
+        Journal            = $journal.ToArray()
+    }
+}
+
+function Invoke-FpsRevertRow {
+    # Runs the revert command of one runnable state and reads the row again.
+    param($State, $Journal, [string]$Language)
+
+    $data = $State.Entry.Data
+    if (-not $data.PSObject.Properties['revert']) {
+        # A guard row: its target is the default, so there is nothing to undo.
+        Add-FpsJournalEntry -Journal $Journal -Id $State.RowId -Phase revert -Outcome skipped -Reason 'no-revert'
+        return New-FpsApplyRow -RowId $State.RowId -Status skipped -Reason 'no-revert' -Language $Language
+    }
+
+    $clock = [Diagnostics.Stopwatch]::StartNew()
+    $failure = Invoke-FpsRowCommand -State $State -Name revert -ErrorReason 'revert-error'
+    $clock.Stop()
+    if ($failure) {
+        Add-FpsJournalEntry -Journal $Journal -Id $State.RowId -Phase revert -Outcome failed -DurationMs $clock.ElapsedMilliseconds -Reason $failure.Reason
+        return New-FpsApplyRow -RowId $State.RowId -Status failed -Reason $failure.Reason -Language $Language -Detail $failure.Detail
+    }
+    Add-FpsJournalEntry -Journal $Journal -Id $State.RowId -Phase revert -Outcome ok -DurationMs $clock.ElapsedMilliseconds
+
+    $clock = [Diagnostics.Stopwatch]::StartNew()
+    $again = Read-FpsRowAgain -State $State
+    $clock.Stop()
+    if ($null -eq $again.Read) {
+        Add-FpsJournalEntry -Journal $Journal -Id $State.RowId -Phase verify -Outcome failed -DurationMs $clock.ElapsedMilliseconds -Reason 'revert-unreadable'
+        return New-FpsApplyRow -RowId $State.RowId -Status failed -Reason 'revert-unreadable' -Language $Language -Detail $again.Detail
+    }
+    if ($again.Equal) {
+        # No earlier value is stored, so this is not called a failure: the
+        # default the revert wrote can be the very value the row recommends.
+        Add-FpsJournalEntry -Journal $Journal -Id $State.RowId -Phase verify -Outcome ok -DurationMs $clock.ElapsedMilliseconds -Reason 'revert-no-change'
+        return New-FpsApplyRow -RowId $State.RowId -Status unchanged -Reason 'revert-no-change' -Language $Language -Current $again.Read
+    }
+    Add-FpsJournalEntry -Journal $Journal -Id $State.RowId -Phase verify -Outcome ok -DurationMs $clock.ElapsedMilliseconds
+    New-FpsApplyRow -RowId $State.RowId -Status reverted -Current $again.Read
+}
+
+function Invoke-FpsRevert {
+    <#
+    .SYNOPSIS
+      Runs the revert command of each tweak row it is handed and verifies it by
+      reading the row again. Rows run in the reverse of the apply order.
+    .DESCRIPTION
+      Revert writes the default of the row's own domain; no earlier value is
+      stored anywhere. It takes the states of class will-fix or already-right
+      (the states detect returned before or after an apply); manual,
+      not-applicable and unreadable rows are left alone. No restore point.
+    .OUTPUTS
+      RebootNeeded, Rows {RowId, Status, Message, Reason, Current, Detail},
+      Journal. Status: reverted (the row no longer reads the target),
+      unchanged (revert ran, the row still reads the target: revert-no-change),
+      skipped (a guard row without a revert command: no-revert), failed
+      (revert-error, native-exit, revert-unreadable, no-entry).
+    #>
+    [CmdletBinding()]
+    param(
+        [AllowEmptyCollection()][object[]]$Rows = @(),
+        [ValidateSet('en', 'tr')][string]$Language = 'en'
+    )
+
+    $journal = New-FpsJournal
+    $results = New-Object 'System.Collections.Generic.List[object]'
+    $reboot = $false
+
+    $tweaks = @($Rows | Where-Object { $null -ne $_ -and ($_.Class -ceq 'will-fix' -or $_.Class -ceq 'already-right') })
+    $split = Split-FpsRunnable -States $tweaks -Journal $journal -Phase revert -Language $Language
+    foreach ($row in $split.Failed) { $results.Add($row) }
+
+    $order = Get-FpsApplyOrder -States @($split.Runnable)
+    $states = @($order.Ordered) + @($order.Cyclic)
+    [Array]::Reverse($states)
+    foreach ($state in $states) {
+        $row = Invoke-FpsRevertRow -State $state -Journal $journal -Language $Language
+        $results.Add($row)
+        if ($row.Status -ceq 'reverted' -and $state.Entry.Data.PSObject.Properties['restart'] -and $state.Entry.Data.restart -ceq 'reboot') {
+            $reboot = $true
+        }
+    }
+
+    [pscustomobject]@{
         RebootNeeded = $reboot
         Rows         = $results.ToArray()
         Journal      = $journal.ToArray()

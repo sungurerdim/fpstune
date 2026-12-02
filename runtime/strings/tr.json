@@ -37,5 +37,18 @@
   "closing.site": "Tüm ayarlar ve komutları: {0}",
   "closing.nothing": "fpstune'un düzeltebileceği her şey zaten doğru. Hiçbir şey değiştirilmedi.",
   "applyStopped": "Durduruldu: {0}",
-  "applyReboot": "Değişikliklerin tamamlanması için bilgisayarı yeniden başlatın."
+  "applyReboot": "Değişikliklerin tamamlanması için bilgisayarı yeniden başlatın.",
+  "apply.reason.no-entry": "Bu ayarın bilgileri eksik olduğu için hiçbir şey değiştirilmedi.",
+  "apply.reason.apply-error": "Değişiklik yapılamadı.",
+  "apply.reason.native-exit": "Bir Windows aracı hata bildirdiği için değişiklik yapılamadı.",
+  "apply.reason.not-verified": "Değişiklik yapıldı ama ayar hâlâ farklı okunuyor.",
+  "apply.reason.after-cycle": "Bu ayarın bağlı olduğu sıra sağlanamadığı için ayara dokunulmadı.",
+  "apply.reason.no-restore-point": "Geri yükleme noktası oluşturulamadığı için değiştirilmedi.",
+  "apply.reason.restore-point-disabled": "Bu bilgisayarda Sistem Koruması kapalı olduğu için geri yükleme noktası oluşturulamadı.",
+  "apply.reason.restore-point-failed": "Windows geri yükleme noktası oluşturamadı.",
+  "apply.reason.restore-point-unconfirmed": "Windows geri yükleme noktasının oluşturulduğunu doğrulamadı.",
+  "apply.reason.no-revert": "Geri alınacak bir şey yok: bu ayar yalnızca varsayılanı geri getirir.",
+  "apply.reason.revert-error": "Değişiklik geri alınamadı.",
+  "apply.reason.revert-unreadable": "Geri alma çalıştı ama ayar sonrasında okunamadı.",
+  "apply.reason.revert-no-change": "Geri alma çalıştı, ayar hâlâ önerilen değeri gösteriyor."
 }

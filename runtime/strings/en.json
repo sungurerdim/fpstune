@@ -37,5 +37,18 @@
   "closing.site": "Every setting and its commands: {0}",
   "closing.nothing": "Everything fpstune can fix is already right. Nothing was changed.",
   "applyStopped": "Stopped: {0}",
-  "applyReboot": "Restart the PC to finish."
+  "applyReboot": "Restart the PC to finish.",
+  "apply.reason.no-entry": "The details of this setting are missing, so nothing was changed.",
+  "apply.reason.apply-error": "The change could not be made.",
+  "apply.reason.native-exit": "A Windows tool reported an error, so the change was not made.",
+  "apply.reason.not-verified": "The change was made, but the setting still reads differently.",
+  "apply.reason.after-cycle": "The order this setting depends on cannot be met, so it was left alone.",
+  "apply.reason.no-restore-point": "Not changed, because no restore point could be made.",
+  "apply.reason.restore-point-disabled": "System Protection is off on this PC, so no restore point could be made.",
+  "apply.reason.restore-point-failed": "Windows could not make a restore point.",
+  "apply.reason.restore-point-unconfirmed": "Windows did not confirm that the restore point was made.",
+  "apply.reason.no-revert": "Nothing to undo: this setting only puts the default back.",
+  "apply.reason.revert-error": "The change could not be undone.",
+  "apply.reason.revert-unreadable": "The undo ran, but the setting could not be read afterwards.",
+  "apply.reason.revert-no-change": "The undo ran, and the setting still reads the recommended value."
 }

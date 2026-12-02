@@ -1,10 +1,15 @@
-# Catalogue gate runtime/gate.ps1 (decisions D4 and D7 G2/G3).
+# Catalogue gate: runtime/GateRules.ps1 and its wrapper runtime/gate.ps1
+# (decisions D4 and D7 G2/G3).
 #
 # Contract pinned here:
 #   powershell -NoProfile -File runtime/gate.ps1 [-Root <root>]
 # <root> holds tweaks/<category>/<name>.json and runtime/*.ps1 (the repository
 # root by default). Exit code 0 on a clean root, non-zero on any finding, and
 # one line per finding: "<rule-id> <file>: <reason>".
+#
+# The rule cases call Invoke-GateRules in this process (a process start per
+# case made the file take over twenty minutes, #134); the last Describe starts
+# gate.ps1 itself to pin the command line, the printed lines and the exit code.
 #
 # Every case starts from a copy of fixtures/gate/clean in TestDrive and lays
 # one rule's overlay folder (fixtures/gate/<rule>) on top, so a red case differs
@@ -87,20 +92,30 @@ BeforeAll {
         $Object | Add-Member -NotePropertyName $Name -NotePropertyValue $Value -Force
     }
 
-    function script:Invoke-Gate([string]$Root) {
-        if (-not (Test-Path -LiteralPath $script:gate)) {
-            throw "runtime/gate.ps1 does not exist: the catalogue gate is not implemented yet."
-        }
-        $arguments = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $script:gate)
-        if ($Root) { $arguments += @('-Root', $Root) }
-        $output = @(& powershell.exe @arguments 2>&1 | ForEach-Object { "$_" })
-        $code = $LASTEXITCODE
-        $findings = @(foreach ($line in $output) {
+    . (Join-Path (Split-Path -Parent $PSScriptRoot) 'Catalogue.ps1')
+    . (Join-Path (Split-Path -Parent $PSScriptRoot) 'GateRules.ps1')
+
+    function script:ConvertTo-GateResult([string[]]$Output, [int]$ExitCode) {
+        $findings = @(foreach ($line in $Output) {
                 if ($line -cmatch '^(?<rule>[A-Z]+[0-9]+) (?<file>.+?): (?<reason>\S.*)$') {
                     [pscustomobject]@{ Rule = $Matches.rule; File = $Matches.file; Leaf = (Split-Path -Leaf $Matches.file); Line = $line }
                 }
             })
-        [pscustomobject]@{ ExitCode = $code; Output = $output; Findings = $findings; Text = ($output -join [Environment]::NewLine) }
+        [pscustomobject]@{ ExitCode = $ExitCode; Output = $Output; Findings = $findings; Text = ($Output -join [Environment]::NewLine) }
+    }
+
+    # The rules, in this process; the exit code is the one gate.ps1 derives.
+    function script:Invoke-Gate([string]$Root) {
+        $output = @((Invoke-GateRules -Root $Root).Findings)
+        ConvertTo-GateResult $output ([int]($output.Count -gt 0))
+    }
+
+    # gate.ps1 itself, as a process (the command-line contract).
+    function script:Invoke-GateProcess([string]$Root) {
+        $arguments = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $script:gate)
+        if ($Root) { $arguments += @('-Root', $Root) }
+        $output = @(& powershell.exe @arguments 2>&1 | ForEach-Object { "$_" })
+        ConvertTo-GateResult $output $LASTEXITCODE
     }
 
     # Red: non-zero exit, the rule names the expected file, and no other rule fires.
@@ -509,5 +524,38 @@ Describe 'AS1 runtime/run.ps1 is ASCII only' {
         }
         $result = Invoke-Gate -Root $script:repoRoot
         @($result.Findings | Where-Object { $_.Rule -eq 'AS1' }).Count | Should -Be 0 -Because $result.Text
+    }
+}
+
+Describe 'gate.ps1 command line' {
+    It 'exits 0 and prints nothing on the clean catalogue' {
+        $result = Invoke-GateProcess -Root (New-GateRoot)
+        $result.ExitCode | Should -Be 0 -Because $result.Text
+        $result.Output.Count | Should -Be 0 -Because $result.Text
+    }
+
+    It 'exits 1 and prints exactly the lines the rules return' {
+        $root = New-GateRoot -Overlay 'c8' -Files @{
+            'tweaks/power/CpuBoost.json' = [IO.File]::ReadAllText((Join-Path $script:fixtures 'id1/tweaks/power/CpuBoost.json'), $script:utf8)
+        }
+        $expected = @((Invoke-GateRules -Root $root).Findings)
+        $expected.Count | Should -Be 2
+        $result = Invoke-GateProcess -Root $root
+        $result.ExitCode | Should -Be 1 -Because $result.Text
+        $result.Text | Should -BeExactly ($expected -join [Environment]::NewLine)
+    }
+
+    It 'exits 1 with an LD1 line when the root folder does not exist' {
+        $missing = Join-Path $TestDrive 'no-such-root'
+        $result = Invoke-GateProcess -Root $missing
+        $result.ExitCode | Should -Be 1 -Because $result.Text
+        $result.Text | Should -BeExactly "LD1 ${missing}: root folder not found"
+    }
+
+    It 'takes the repository root when -Root is not given' {
+        $expected = @((Invoke-GateRules -Root $script:repoRoot).Findings)
+        $result = Invoke-GateProcess
+        $result.Text | Should -BeExactly ($expected -join [Environment]::NewLine)
+        $result.ExitCode | Should -Be ([int]($expected.Count -gt 0))
     }
 }

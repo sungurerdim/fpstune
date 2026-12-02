@@ -1,0 +1,30 @@
+{
+  "kind": "tweak",
+  "guard": true,
+  "title": {
+    "en": "Restore the Windows default wait for apps at shutdown",
+    "tr": "Kapanışta uygulamalara tanınan süreyi varsayılana döndür"
+  },
+  "why": {
+    "en": "Another tool can shorten the time Windows gives apps to close at shutdown, so an app that is still saving is ended and its work can be lost.",
+    "tr": "Başka bir araç, Windows'un kapanışta uygulamalara tanıdığı süreyi kısaltabilir; böylece hâlâ kayıt yapan bir uygulama sonlandırılır ve yaptığı iş kaybolabilir."
+  },
+  "fixed": {
+    "en": "The shutdown wait for apps is back to the Windows default, so apps get their full time to save and close.",
+    "tr": "Kapanışta uygulamalara tanınan süre Windows varsayılanına döndü, bu yüzden uygulamalar kaydedip kapanmak için tam süreyi alıyor."
+  },
+  "risk": "low",
+  "sources": [
+    "https://learn.microsoft.com/en-us/previous-versions/windows/it-pro/windows-2000-server/cc978624(v=technet.10)"
+  ],
+  "gain": [
+    "experience"
+  ],
+  "restart": "none",
+  "perUser": true,
+  "detect": "$p = Get-ItemProperty -Path 'HKCU:\\Control Panel\\Desktop' -ErrorAction SilentlyContinue; $null -ne $p -and $null -ne $p.WaitToKillAppTimeout",
+  "target": {
+    "value": false
+  },
+  "apply": "Remove-ItemProperty -Path 'HKCU:\\Control Panel\\Desktop' -Name WaitToKillAppTimeout -ErrorAction Stop"
+}

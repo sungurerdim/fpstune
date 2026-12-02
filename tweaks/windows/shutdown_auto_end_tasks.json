@@ -1,0 +1,30 @@
+{
+  "kind": "tweak",
+  "guard": true,
+  "title": {
+    "en": "Stop Windows from closing apps without asking at shutdown",
+    "tr": "Windows'un kapanışta sormadan uygulama kapatmasını durdur"
+  },
+  "why": {
+    "en": "Another tool can make Windows end every open app at shutdown without asking, which throws away unsaved work.",
+    "tr": "Başka bir araç, Windows'un kapanışta açık olan her uygulamayı sormadan sonlandırmasına yol açabilir; bu da kaydedilmemiş işleri yok eder."
+  },
+  "fixed": {
+    "en": "Windows asks again before it ends an app at shutdown, so unsaved work is not thrown away.",
+    "tr": "Windows kapanışta bir uygulamayı sonlandırmadan önce yeniden soruyor, bu yüzden kaydedilmemiş işler yok olmuyor."
+  },
+  "risk": "low",
+  "sources": [
+    "https://learn.microsoft.com/en-us/previous-versions/windows/it-pro/windows-2000-server/cc978604(v=technet.10)"
+  ],
+  "gain": [
+    "experience"
+  ],
+  "restart": "none",
+  "perUser": true,
+  "detect": "$p = Get-ItemProperty -Path 'HKCU:\\Control Panel\\Desktop' -ErrorAction SilentlyContinue; $null -ne $p -and [string]$p.AutoEndTasks -ceq '1'",
+  "target": {
+    "value": false
+  },
+  "apply": "Remove-ItemProperty -Path 'HKCU:\\Control Panel\\Desktop' -Name AutoEndTasks -ErrorAction Stop"
+}

@@ -1,0 +1,30 @@
+{
+  "kind": "manual",
+  "title": {
+    "en": "Set Windows Update active hours to the time you play",
+    "tr": "Windows Update etkin saatlerini oyun saatlerine ayarla"
+  },
+  "why": {
+    "en": "Windows Update restarts the PC to finish an update outside its active hours. If those hours do not cover the time you play, a restart prompt or a restart can land in the middle of a match.",
+    "tr": "Windows Update, bir güncellemeyi tamamlamak için bilgisayarı etkin saatlerin dışında yeniden başlatır. Bu saatler oyun oynadığınız zamanı kapsamıyorsa yeniden başlatma istemi ya da yeniden başlatma maçın ortasına denk gelebilir."
+  },
+  "steps": {
+    "en": [
+      "Open Settings, then Windows Update, then Advanced options.",
+      "Select Active hours and choose Manually in the Adjust active hours list.",
+      "Set the start and end times so they cover the hours you usually play."
+    ],
+    "tr": [
+      "Ayarlar'ı, ardından Windows Update'i, ardından Gelişmiş seçenekler'i açın.",
+      "Etkin saatler'i seçin ve Etkin saatleri ayarla listesinde El ile seçeneğini belirleyin.",
+      "Başlangıç ve bitiş saatlerini genellikle oyun oynadığınız saatleri kapsayacak şekilde ayarlayın."
+    ]
+  },
+  "risk": "safe",
+  "sources": [
+    "https://support.microsoft.com/windows/get-updates-when-you-re-away-from-your-pc-with-active-hours-in-windows-09b5376c-7647-4361-1423-c29aa692a8c4"
+  ],
+  "gain": [
+    "experience"
+  ]
+}

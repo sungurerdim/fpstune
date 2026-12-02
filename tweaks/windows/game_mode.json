@@ -1,0 +1,31 @@
+{
+  "kind": "tweak",
+  "guard": true,
+  "title": {
+    "en": "Turn Game Mode back on",
+    "tr": "Oyun Modu'nu yeniden aç"
+  },
+  "why": {
+    "en": "Game Mode is on by default and keeps Windows Update from installing drivers and asking for a restart while a game runs. Another tool, or an old guide, may have turned it off.",
+    "tr": "Oyun Modu varsayılan olarak açıktır ve oyun çalışırken Windows Update'in sürücü yüklemesini ve yeniden başlatma istemesini engeller. Başka bir araç ya da eski bir rehber onu kapatmış olabilir."
+  },
+  "fixed": {
+    "en": "Game Mode is on again, so Windows Update stays out of the way while a game runs.",
+    "tr": "Oyun Modu yeniden açık, bu yüzden oyun çalışırken Windows Update araya girmiyor."
+  },
+  "risk": "safe",
+  "sources": [
+    "https://learn.microsoft.com/en-us/windows/apps/develop/settings/settings-windows-11"
+  ],
+  "gain": [
+    "fps",
+    "experience"
+  ],
+  "restart": "none",
+  "perUser": true,
+  "detect": "$p = Get-ItemProperty -Path 'HKCU:\\Software\\Microsoft\\GameBar' -Name AutoGameModeEnabled -ErrorAction SilentlyContinue; if ($null -eq $p) { 1 } else { [int]$p.AutoGameModeEnabled }",
+  "target": {
+    "value": 1
+  },
+  "apply": "$k = 'HKCU:\\Software\\Microsoft\\GameBar'; if (-not (Test-Path -LiteralPath $k)) { New-Item -Path $k -Force | Out-Null }; Set-ItemProperty -LiteralPath $k -Name AutoGameModeEnabled -Value ([int]$Target) -Type DWord -ErrorAction Stop"
+}

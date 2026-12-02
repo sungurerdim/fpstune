@@ -1,0 +1,30 @@
+{
+  "kind": "tweak",
+  "guard": true,
+  "title": {
+    "en": "Restore the Windows default wait for unresponsive apps",
+    "tr": "Yanıt vermeyen uygulama bekleme süresini varsayılana döndür"
+  },
+  "why": {
+    "en": "Another tool can shorten how long Windows waits before it treats an app as not responding, so a game that is only loading can be offered for closing.",
+    "tr": "Başka bir araç, Windows'un bir uygulamayı yanıt vermiyor saymadan önce beklediği süreyi kısaltabilir; böylece yalnızca yükleme yapan bir oyun için kapatma önerilebilir."
+  },
+  "fixed": {
+    "en": "The wait for apps that stop responding is back to the Windows default.",
+    "tr": "Yanıt vermeyen uygulamalar için bekleme süresi Windows varsayılanına döndü."
+  },
+  "risk": "low",
+  "sources": [
+    "https://learn.microsoft.com/en-us/previous-versions/windows/it-pro/windows-2000-server/cc978614(v=technet.10)"
+  ],
+  "gain": [
+    "experience"
+  ],
+  "restart": "none",
+  "perUser": true,
+  "detect": "$p = Get-ItemProperty -Path 'HKCU:\\Control Panel\\Desktop' -ErrorAction SilentlyContinue; $null -ne $p -and $null -ne $p.HungAppTimeout",
+  "target": {
+    "value": false
+  },
+  "apply": "Remove-ItemProperty -Path 'HKCU:\\Control Panel\\Desktop' -Name HungAppTimeout -ErrorAction Stop"
+}

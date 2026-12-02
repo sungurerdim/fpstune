@@ -1,0 +1,33 @@
+{
+  "kind": "manual",
+  "title": {
+    "en": "Turn on Memory integrity in Windows Security",
+    "tr": "Windows Güvenliği'nde Bellek bütünlüğünü aç"
+  },
+  "why": {
+    "en": "Memory integrity is off on this PC. It keeps malicious and faulty drivers out of the core of Windows, and this tool never turns it off to gain speed.",
+    "tr": "Bu bilgisayarda Bellek bütünlüğü kapalı. Bu özellik kötü amaçlı ve hatalı sürücüleri Windows çekirdeğinden uzak tutar ve bu araç onu hız kazanmak için asla kapatmaz."
+  },
+  "steps": {
+    "en": [
+      "Open Windows Security and select Device security.",
+      "Select Core isolation details and turn on Memory integrity.",
+      "If Windows lists incompatible drivers, update or remove them first, then try again.",
+      "Let the PC start again when Windows asks."
+    ],
+    "tr": [
+      "Windows Güvenliği'ni açın ve Cihaz güvenliği'ni seçin.",
+      "Çekirdek yalıtımı ayrıntıları'nı seçin ve Bellek bütünlüğü'nü açın.",
+      "Windows uyumsuz sürücüler listelerse önce onları güncelleyin ya da kaldırın, sonra yeniden deneyin.",
+      "Windows istediğinde bilgisayarın yeniden açılmasına izin verin."
+    ]
+  },
+  "risk": "low",
+  "sources": [
+    "https://learn.microsoft.com/en-us/windows/security/hardware-security/enable-virtualization-based-protection-of-code-integrity"
+  ],
+  "gain": [
+    "security"
+  ],
+  "applicable": "$g = Get-CimInstance -Namespace 'root\\Microsoft\\Windows\\DeviceGuard' -ClassName Win32_DeviceGuard -ErrorAction SilentlyContinue; [bool]($g -and @($g.SecurityServicesRunning) -cnotcontains 2)"
+}

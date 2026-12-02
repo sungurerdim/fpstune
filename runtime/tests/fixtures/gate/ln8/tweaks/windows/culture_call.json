@@ -1,0 +1,28 @@
+{
+  "kind": "tweak",
+  "title": {
+    "en": "Check a read that formats by culture",
+    "tr": "Kulture gore bicimlendiren bir okuma"
+  },
+  "why": {
+    "en": "LN8 fixture: detect formats a number with the thread culture, so the text differs by language.",
+    "tr": "LN8 fiksturu: detect bir sayiyi is parcacigi kulturuyle bicimlendirir, bu yuzden metin dile gore degisir."
+  },
+  "fixed": {
+    "en": "Fixture fixed.",
+    "tr": "Fikstur duzeldi."
+  },
+  "risk": "safe",
+  "sources": [
+    "https://learn.microsoft.com/powershell/scripting/overview"
+  ],
+  "gain": [
+    "experience"
+  ],
+  "detect": "'{0}' -f (Get-ItemProperty -Path 'HKLM:\\SOFTWARE\\FpsTuneFixture' -Name Value -ErrorAction Stop).Value",
+  "target": {
+    "value": "1"
+  },
+  "apply": "Set-ItemProperty -Path 'HKLM:\\SOFTWARE\\FpsTuneFixture' -Name Value -Value $Target",
+  "revert": "Remove-ItemProperty -Path 'HKLM:\\SOFTWARE\\FpsTuneFixture' -Name Value -ErrorAction SilentlyContinue"
+}

@@ -1,0 +1,28 @@
+{
+  "kind": "tweak",
+  "title": {
+    "en": "Check a read that compares enum text",
+    "tr": "Numaralama metnini karsilastiran bir okuma"
+  },
+  "why": {
+    "en": "LN6 fixture: detect compares the text of an enum, which may differ by Windows language.",
+    "tr": "LN6 fiksturu: detect bir numaralamanin metnini karsilastirir, bu metin Windows diline gore degisebilir."
+  },
+  "fixed": {
+    "en": "Fixture fixed.",
+    "tr": "Fikstur duzeldi."
+  },
+  "risk": "safe",
+  "sources": [
+    "https://learn.microsoft.com/powershell/scripting/overview"
+  ],
+  "gain": [
+    "experience"
+  ],
+  "detect": "[string](Get-NetTCPSetting -SettingName Internet -ErrorAction Stop).CongestionProvider -ceq 'CUBIC'",
+  "target": {
+    "value": true
+  },
+  "apply": "Set-ItemProperty -Path 'HKLM:\\SOFTWARE\\FpsTuneFixture' -Name Value -Value $Target",
+  "revert": "Remove-ItemProperty -Path 'HKLM:\\SOFTWARE\\FpsTuneFixture' -Name Value -ErrorAction SilentlyContinue"
+}

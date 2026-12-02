@@ -1,6 +1,7 @@
 # One made-up doctor run for the report tests: samples a machine could have
 # given, judged by the real judges. Dot-source after the doctor files.
-# New-DoctorFixture answers Run, Results, Findings, Unmeasured and Days.
+# New-DoctorFixture answers Run, Results, Findings, Unmeasured and Days;
+# New-DoctorFixtureSamples and New-DoctorFixtureReads are that machine's readers.
 # -Quiet gives a run in which nothing was found and nothing could be read.
 
 function New-DoctorFixtureSamples {
@@ -46,12 +47,31 @@ function New-DoctorFixtureSamples {
     @{ cpu = $cpu; gpu = $gpu; gateway = $gateway; resolver = $resolver; processes = $processes; pcie = $pcie }
 }
 
+function New-DoctorFixtureReads {
+    # What the one-time readers of that machine answer: the game, the contexts,
+    # the drives, the error records, the free space and the frame capture.
+    param([datetime]$Since = (Get-Date).AddDays(-7))
+    @{
+        Game       = [pscustomobject]@{ Ok = $true; Reason = ''; ProcessId = 4242; Luid = '0X00000000_0X0000C1A2'; Utilization = 96.0; Name = 'shooter.exe' }
+        CpuContext = [pscustomobject]@{ OnBattery = $false; PlanCap = 100; PlanCapReason = ''; FirmwareLimitEvents = 0; EventReason = '' }
+        GpuContext = [pscustomobject]@{ Vendors = [string[]]@('nvidia'); Vendor = 'nvidia'; NvidiaSmi = 'nvidia-smi.exe'; Index = 0; LimitKind = 'margin'; LimitC = $null; LimitReason = ''; VramTotalBytes = $null }
+        Drives     = [pscustomobject]@{ Ok = $true; Reason = ''; Drives = @(
+                [pscustomobject]@{ Ok = $true; Reason = ''; Id = 'eui.0001'; Label = 'Fast NVMe 1TB'; TemperatureC = 71; ThresholdC = 70; WearPercent = 12 }
+                [pscustomobject]@{ Ok = $true; Reason = ''; Id = 'eui.0002'; Label = 'Old SATA 500GB'; TemperatureC = 0; ThresholdC = 0; WearPercent = $null }) }
+        Events     = [pscustomobject]@{ Ok = $true; Reason = ''; Unread = [string[]]@(); Since = $Since; Events = @(
+                [pscustomobject]@{ Provider = 'Microsoft-Windows-Kernel-Power'; Id = 41; Time = $Since }
+                [pscustomobject]@{ Provider = 'Microsoft-Windows-Kernel-Power'; Id = 41; Time = $Since }) }
+        Frames     = [pscustomobject]@{ Ok = $true; Reason = ''; Column = 'FrameTime'; Skipped = 0; FrameTimesMs = [double[]]@(1..5000 | ForEach-Object { if ($_ % 50 -eq 0) { 21.5 } else { 6.9 } }) }
+        Space      = [pscustomobject]@{ Ok = $true; Reason = ''; Drive = 'C:'; FreeBytes = [double](14.2 * 1GB); SizeBytes = [double](476 * 1GB) }
+    }
+}
+
 function New-DoctorFixture {
     param([switch]$Quiet)
     $days = 7
     $since = (Get-Date).AddDays(-$days)
-    $game = [pscustomobject]@{ Ok = $true; Reason = ''; ProcessId = 4242; Luid = '0X00000000_0X0000C1A2'; Utilization = 96.0; Name = 'shooter.exe' }
-    $run = [pscustomobject]@{ Ok = $true; Reason = ''; Game = $game; Seconds = 60.2 }
+    $reads = New-DoctorFixtureReads -Since $since
+    $run = [pscustomobject]@{ Ok = $true; Reason = ''; Game = $reads.Game; Seconds = 60.2 }
     if ($Quiet) {
         $results = @(
             (Get-FpsDoctorThrottleVerdict -Samples @(New-FpsDoctorUnmeasured 'class-missing') -Context $null)
@@ -68,26 +88,17 @@ function New-DoctorFixture {
     }
     else {
         $samples = New-DoctorFixtureSamples
-        $cpuContext = [pscustomobject]@{ OnBattery = $false; PlanCap = 100; PlanCapReason = ''; FirmwareLimitEvents = 0; EventReason = '' }
-        $gpuContext = [pscustomobject]@{ Vendors = [string[]]@('nvidia'); Vendor = 'nvidia'; NvidiaSmi = 'nvidia-smi.exe'; Index = 0; LimitKind = 'margin'; LimitC = $null; LimitReason = ''; VramTotalBytes = $null }
-        $drives = [pscustomobject]@{ Ok = $true; Reason = ''; Drives = @(
-                [pscustomobject]@{ Ok = $true; Reason = ''; Id = 'eui.0001'; Label = 'Fast NVMe 1TB'; TemperatureC = 71; ThresholdC = 70; WearPercent = 12 }
-                [pscustomobject]@{ Ok = $true; Reason = ''; Id = 'eui.0002'; Label = 'Old SATA 500GB'; TemperatureC = 0; ThresholdC = 0; WearPercent = $null }) }
-        $events = [pscustomobject]@{ Ok = $true; Reason = ''; Unread = [string[]]@(); Since = $since; Events = @(
-                [pscustomobject]@{ Provider = 'Microsoft-Windows-Kernel-Power'; Id = 41; Time = $since }
-                [pscustomobject]@{ Provider = 'Microsoft-Windows-Kernel-Power'; Id = 41; Time = $since }) }
-        $frames = [pscustomobject]@{ Ok = $true; Reason = ''; Column = 'FrameTime'; Skipped = 0; FrameTimesMs = [double[]]@(1..5000 | ForEach-Object { if ($_ % 50 -eq 0) { 21.5 } else { 6.9 } }) }
         $results = @(
-            (Get-FpsDoctorThrottleVerdict -Samples $samples.cpu -Context $cpuContext)
-            (Get-FpsDoctorGpuVerdict -Samples $samples.gpu -Context $gpuContext)
-            (Get-FpsFrameTimeVerdict -Capture $frames)
+            (Get-FpsDoctorThrottleVerdict -Samples $samples.cpu -Context $reads.CpuContext)
+            (Get-FpsDoctorGpuVerdict -Samples $samples.gpu -Context $reads.GpuContext)
+            (Get-FpsFrameTimeVerdict -Capture $reads.Frames)
             (Get-FpsDoctorNetworkVerdict -Target gateway -Address '192.0.2.1' -Samples $samples.gateway)
             (Get-FpsDoctorNetworkVerdict -Target resolver -Address '192.0.2.53' -Samples $samples.resolver)
             (Get-FpsDoctorProcessVerdict -Samples $samples.processes -GameProcessId 4242)
-            (Get-FpsDoctorDriveVerdict -Read $drives)
+            (Get-FpsDoctorDriveVerdict -Read $reads.Drives)
             (Get-FpsDoctorPcieVerdict -Samples $samples.pcie)
-            (Get-FpsDoctorEventVerdict -Read $events)
-            (Get-FpsDoctorDiskSpaceVerdict -Read ([pscustomobject]@{ Ok = $true; Reason = ''; Drive = 'C:'; FreeBytes = [double](14.2 * 1GB); SizeBytes = [double](476 * 1GB) }))
+            (Get-FpsDoctorEventVerdict -Read $reads.Events)
+            (Get-FpsDoctorDiskSpaceVerdict -Read $reads.Space)
         )
     }
     [pscustomobject]@{

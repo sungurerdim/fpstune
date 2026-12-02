@@ -451,6 +451,27 @@ Describe 'tools/build.ps1 -Doctor (the doctor as one lazy module)' {
         $r.Lines | Should -BeGreaterThan 1
     }
 
+    It 'runs the doctor flow of the bundle across the module boundary, and shows no screen without a game' {
+        $r = & {
+            . $script:doctorBundle -NoMain
+            $screen = New-Object 'Collections.Generic.List[string]'
+            $asked = New-Object 'Collections.Generic.List[string]'
+            function Write-FpsLine { param([string[]]$Lines) foreach ($l in @($Lines)) { $screen.Add([string]$l) } }
+            function Read-Host { param($Prompt) $asked.Add([string]$Prompt); '' }
+            function Wait-FpsDoctor { param([int]$Seconds) }
+            function Get-FpsLanguage { 'en' }
+            $offered = Test-FpsDoctorOffered
+            Invoke-FpsDoctor -NoFix
+            [pscustomobject]@{ Offered = $offered; Screen = ($screen -join ' '); Asked = $asked.Count; Strings = Get-FpsStrings -Language en }
+        }
+        $r.Offered | Should -BeTrue
+        $r.Asked | Should -Be 1 -Because 'the frame tool is asked for before the run'
+        # The real game finder answers for this machine: no game, or a reading it cannot take.
+        $r.Screen | Should -Match 'No running game was found|The measurement could not start\. \S'
+        $r.Screen | Should -Match ([regex]::Escape('Measuring starts in 10 seconds'))
+        $r.Screen | Should -Not -Match ([regex]::Escape($r.Strings.'doctor.heading'))
+    }
+
     It 'gives one hash when built twice, and no doctor without the switch' {
         $again = Join-Path $TestDrive 'doctor-bundle-2.ps1'
         (Invoke-FpsBuildAt $script:tweaksRoot $again -Build $script:doctorBuild -Extra @('-Doctor')).ExitCode | Should -Be 0

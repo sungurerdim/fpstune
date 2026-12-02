@@ -158,6 +158,23 @@ Describe 'tools/build.ps1 bundle' {
         ($ra.Output -join "`n") -cmatch ('(?<![0-9A-F])' + $ha + '(?![0-9A-F])') | Should -BeTrue -Because 'the build prints the bundle SHA-256'
     }
 
+    It 'carries the release tag and the site address when the build is given them' {
+        $out = Join-Path $TestDrive 'tagged.ps1'
+        $r = Invoke-FpsBuild -Out $out -Extra @('-Tag', 'v1.2.3', '-SiteUrl', 'https://example.invalid/fpstune')
+        $r.ExitCode | Should -Be 0 -Because ($r.Output -join "`n")
+        . $out -NoMain
+        $script:FpsReleaseTag | Should -BeExactly 'v1.2.3'
+        $script:FpsSiteUrl | Should -BeExactly 'https://example.invalid/fpstune'
+        . (New-BuiltBundle 'untagged') -NoMain
+        $script:FpsReleaseTag | Should -BeExactly ''
+        $script:FpsSiteUrl | Should -BeExactly ''
+    }
+
+    It 'refuses a -SiteUrl that is not a plain https address (<_>)' -ForEach @('http://example.invalid', "https://example.invalid/'x", 'https://example.invalid/a b') {
+        $r = Invoke-FpsBuild -Out (Join-Path $TestDrive 'bad-site.ps1') -Extra @('-SiteUrl', $_)
+        $r.ExitCode | Should -Not -Be 0
+    }
+
     It 'has no CR byte, no BOM and is valid UTF-8' {
         $bytes = [IO.File]::ReadAllBytes((New-BuiltBundle 'bytes'))
         $bytes.Length | Should -BeGreaterThan 0

@@ -2,7 +2,7 @@
 # Windows PowerShell 5.1 compatible; defines functions only. ASCII only: all
 # user text lives in strings/en.json and strings/tr.json (UTF-8, read explicitly).
 #
-# Every Format-* function is pure: it returns lines and prints nothing, so the
+# Every function here is pure: it returns lines and prints nothing, so the
 # screen is tested without a console. Lines are at most 80 columns. They state
 # counts and steps only: no percentages and no numeric gain claims (C11).
 
@@ -431,19 +431,4 @@ function Format-FpsClosing {
         Format-FpsWrapped -Text $undo
     }
     if ($SiteUrl) { Format-FpsWrapped -Text ([string]::Format($inv, $s.'closing.site', $SiteUrl)) }
-}
-
-function Show-FpsSummary {
-    <#
-    .SYNOPSIS
-      Prints the summary lines. The only function here that writes to the host.
-    #>
-    param(
-        [AllowEmptyCollection()][object[]]$Rows = @(),
-        [string]$Language
-    )
-    if (-not $Language) { $Language = Get-FpsLanguage }
-    foreach ($line in @(Format-FpsSummary -Rows $Rows -Language $Language)) {
-        Write-Host $line
-    }
 }

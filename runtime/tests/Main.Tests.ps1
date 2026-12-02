@@ -344,6 +344,29 @@ Describe 'Invoke-FpsMain' {
             (Find-Event 'LINE  `[1/1`] ok * Fixed a:adv.') | Should -BeGreaterThan -1
         }
 
+        It 'asks about advanced settings without "too" when Enter had nothing to fix' {
+            $script:states = @((New-State 'c:adv' 'will-fix' 'advanced' 'NOTE'))
+            $script:answers.Enqueue('yes')
+            Invoke-FpsMain
+            (Find-Question (Format-One 'main.advancedPromptOnly' 1, 'yes')) | Should -BeGreaterThan -1
+            (Find-Question (Format-One 'main.advancedPrompt' 1, 'yes')) | Should -Be -1
+            Get-Applied | Should -Be @('APPLY c:adv lang=en allow=False')
+        }
+
+        It 'prints the version and the site the bundle carries: header, undo line and site line' {
+            $script:FpsReleaseTag = 'v9.8.7'
+            $script:FpsSiteUrl = 'https://example.invalid/fpstune'
+            try {
+                $script:states = @((New-State 'a:one'))
+                $script:answers.Enqueue('')
+                Invoke-FpsMain
+            }
+            finally { $script:FpsReleaseTag = ''; $script:FpsSiteUrl = '' }
+            $script:events[0] | Should -BeLikeExactly 'LINE fpstune v9.8.7 *https://example.invalid/fpstune'
+            $script:events | Should -Contain ('LINE ' + @(Format-FpsWrapped -Text $script:s.'closing.undo')[0])
+            $script:events[-1] | Should -BeExactly ('LINE ' + (Format-One 'closing.site' 'https://example.invalid/fpstune'))
+        }
+
         It 'says once that another account approved the elevation, only when it did (<_>)' -ForEach @($true, $false) {
             $other = $_
             Mock Test-FpsOtherUser { $other }.GetNewClosure()
@@ -369,6 +392,13 @@ Describe 'Invoke-FpsMain' {
                 if ($event -clike 'LINE *') { $event.Length - 5 | Should -BeLessOrEqual 80 -Because $event }
                 if ($event -clike 'PROMPT *') { $event.Length - 7 + 2 | Should -BeLessOrEqual 80 -Because "$event (Read-Host adds a colon and a space)" }
             }
+        }
+
+        It 'hands Detect whether another account approved, so per-user settings are left alone (<Other>)' -ForEach @(@{ Other = $true }, @{ Other = $false }) {
+            Mock Test-FpsOtherUser { $Other }.GetNewClosure()
+            $script:states = @()
+            Invoke-FpsMain
+            Should -Invoke Get-FpsState -Times 1 -Exactly -ParameterFilter { [bool]$OtherUser -eq $Other }
         }
     }
 }

@@ -647,3 +647,10 @@ Describe 'Cleanup rows in the summary' {
         finally { [Threading.Thread]::CurrentThread.CurrentCulture = $old }
     }
 }
+
+Describe 'Summary.ps1 surface' {
+    It 'has no function that prints: Main owns the one Write-FpsLine' {
+        Get-Command Show-FpsSummary -ErrorAction SilentlyContinue | Should -BeNullOrEmpty
+        [IO.File]::ReadAllText((Join-Path $PSScriptRoot '../Summary.ps1')) | Should -Not -Match 'Write-Host'
+    }
+}

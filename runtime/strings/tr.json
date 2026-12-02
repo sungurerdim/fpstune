@@ -60,9 +60,10 @@
   "size.mb": "{0} MB",
   "size.small": "1 MB'tan az",
   "main.advancedPrompt": "Bunları da ({0}) uygulamak için {1} yazıp Enter'a basın. Dokunulmasın isterseniz yalnızca Enter'a basın",
+  "main.advancedPromptOnly": "Bunları ({0}) uygulamak için {1} yazıp Enter'a basın. Dokunulmasın isterseniz yalnızca Enter'a basın",
   "main.advancedWord": "evet",
   "main.advancedSkipped": "İleri düzey ayarlara dokunulmadı.",
   "main.restoreDisabled": "Bu bilgisayarda Sistem Koruması kapalı, bu yüzden geri yükleme noktası oluşturulamaz. fpstune bunu sizin yerinize açmaz.",
   "main.restoreUnknown": "fpstune bu bilgisayarda geri yükleme noktası oluşturulup oluşturulamayacağını anlayamadı. İlk değişiklikten önce deneyecek.",
-  "main.otherUser": "Yönetici onayını başka bir hesap verdi. Kullanıcı hesabına bağlı ayarlar sizin hesabınız için değil, o hesap için okunur ve değiştirilir."
+  "main.otherUser": "Yönetici onayını başka bir hesap verdi. Kullanıcı hesabına bağlı ayarlara dokunulmaz, çünkü sizin hesabınız için değil o hesap için değişirlerdi."
 }

@@ -1,5 +1,9 @@
 {
   "totals": "Denetlenen {0} · zaten doğru {1} · düzeltilecek {2} · elle yapılacak {3}",
+  "summary.fixHeading": "DÜZELTİLECEK ({0})",
+  "summary.advancedHeading": "İLERİ DÜZEY ({0})",
+  "summary.advancedNote": "Enter bunları değiştirmez. Önce her birinin altındaki notu okuyun.",
+  "summary.restartTag": "[yeniden başlatma gerekir]",
   "manualHeading": "Bunlar için bir ayarı kendiniz değiştirmelisiniz:",
   "manualNoSteps": "Bunun için henüz adım yok.",
   "unreadableOne": "{0} satır okunamadı, dokunulmayacak: {1}",

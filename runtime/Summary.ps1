@@ -32,8 +32,10 @@ function Get-FpsStrings {
 
 function Get-FpsLocalText {
     # Picks the {en,tr} text for a language; falls back to en, then to nothing.
+    # A plain string is already the text.
     param($Pair, [string]$Language)
     if ($null -eq $Pair) { return $null }
+    if ($Pair -is [string]) { return $Pair }
     $p = $Pair.PSObject.Properties[$Language]
     if ($p -and $p.Value) { return [string]$p.Value }
     $p = $Pair.PSObject.Properties['en']
@@ -45,6 +47,7 @@ function Get-FpsLocalList {
     # The {en,tr} list (manual steps) for a language as strings. A single string is a list of one.
     param($Pair, [string]$Language)
     if ($null -eq $Pair) { return @() }
+    if ($Pair -is [string]) { return @($Pair) }
     foreach ($name in @($Language, 'en')) {
         $p = $Pair.PSObject.Properties[$name]
         if (-not $p) { continue }
@@ -96,16 +99,34 @@ function Format-FpsWrapped {
 }
 
 function Get-FpsEntryField {
-    # {en,tr} pair for a state: its own Title / Steps property, else the field on state.Entry.Data.
-    param($State, [ValidateSet('title', 'steps')][string]$Name)
-    $own = $State.PSObject.Properties[$(if ($Name -eq 'title') { 'Title' } else { 'Steps' })]
-    if ($own) { return $own.Value }
+    # A field of a state: its own property (Title, Steps, Risk, RiskNote, Restart),
+    # else the same field on state.Entry.Data (title, steps, risk, riskNote, restart).
+    param($State, [ValidateSet('title', 'steps', 'risk', 'riskNote', 'restart')][string]$Name)
+    $own = $State.PSObject.Properties[$Name.Substring(0, 1).ToUpperInvariant() + $Name.Substring(1)]
+    if ($own -and $null -ne $own.Value) { return $own.Value }
     $entry = $State.PSObject.Properties['Entry']
     if ($entry -and $entry.Value -and $entry.Value.Data) {
         $field = $entry.Value.Data.PSObject.Properties[$Name]
         if ($field) { return $field.Value }
     }
     $null
+}
+
+function Format-FpsFixList {
+    # The numbered list of settings to fix: title, a restart tag, and the risk note under it.
+    param([object[]]$Rows, $Strings, [string]$Language)
+    $inv = [Globalization.CultureInfo]::InvariantCulture
+    $width = $Rows.Count.ToString($inv).Length + 2
+    for ($n = 0; $n -lt $Rows.Count; $n++) {
+        $row = $Rows[$n]
+        $name = Get-FpsLocalText -Pair (Get-FpsEntryField -State $row -Name 'title') -Language $Language
+        if (-not $name) { $name = [string]$row.RowId }
+        if ([string](Get-FpsEntryField -State $row -Name 'restart') -ceq 'reboot') { $name = "$name $($Strings.'summary.restartTag')" }
+        $prefix = ($n + 1).ToString($inv).PadLeft($width) + '. '
+        Format-FpsWrapped -Text $name -Prefix $prefix
+        $note = Get-FpsLocalText -Pair (Get-FpsEntryField -State $row -Name 'riskNote') -Language $Language
+        if ($note) { Format-FpsWrapped -Text $note -Prefix ((' ' * $prefix.Length) + '! ') }
+    }
 }
 
 function Format-FpsSummary {
@@ -130,13 +151,29 @@ function Format-FpsSummary {
     $Rows = @($Rows | Where-Object { $null -ne $_ })
 
     $right = @($Rows | Where-Object { $_.Class -eq 'already-right' })
-    $fix = @($Rows | Where-Object { $_.Class -eq 'will-fix' })
+    $willFix = @($Rows | Where-Object { $_.Class -eq 'will-fix' })
+    $advanced = @($willFix | Where-Object { [string](Get-FpsEntryField -State $_ -Name 'risk') -ceq 'advanced' })
+    $fix = @($willFix | Where-Object { [string](Get-FpsEntryField -State $_ -Name 'risk') -cne 'advanced' })
     $manual = @($Rows | Where-Object { $_.Class -eq 'manual' })
     $unreadable = @($Rows | Where-Object { $_.Class -eq 'unreadable' })
     $notApplicable = @($Rows | Where-Object { $_.Class -eq 'not-applicable' })
 
     $lines = New-Object System.Collections.Generic.List[string]
-    $lines.Add([string]::Format($inv, $s.totals, $Rows.Count, $right.Count, $fix.Count, $manual.Count))
+    $lines.Add([string]::Format($inv, $s.totals, $Rows.Count, $right.Count, $willFix.Count, $manual.Count))
+
+    if ($fix.Count -gt 0) {
+        $lines.Add('')
+        $lines.Add([string]::Format($inv, $s.'summary.fixHeading', $fix.Count))
+        foreach ($line in @(Format-FpsFixList -Rows $fix -Strings $s -Language $Language)) { $lines.Add($line) }
+    }
+
+    # Advanced ones stand apart: the one Enter does not apply them.
+    if ($advanced.Count -gt 0) {
+        $lines.Add('')
+        $lines.Add([string]::Format($inv, $s.'summary.advancedHeading', $advanced.Count))
+        foreach ($line in @(Format-FpsWrapped -Text $s.'summary.advancedNote')) { $lines.Add($line) }
+        foreach ($line in @(Format-FpsFixList -Rows $advanced -Strings $s -Language $Language)) { $lines.Add($line) }
+    }
 
     if ($manual.Count -gt 0) {
         $lines.Add('')

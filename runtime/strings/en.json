@@ -1,5 +1,9 @@
 {
   "totals": "Checked {0} · already right {1} · will fix {2} · manual {3}",
+  "summary.fixHeading": "WILL FIX ({0})",
+  "summary.advancedHeading": "ADVANCED ({0})",
+  "summary.advancedNote": "Enter does not change these. Read the note under each one first.",
+  "summary.restartTag": "[needs a restart]",
   "manualHeading": "These need you to change a setting yourself:",
   "manualNoSteps": "No steps are available for this one yet.",
   "unreadableOne": "{0} row could not be read and will be left alone: {1}",

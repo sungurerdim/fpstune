@@ -11,6 +11,17 @@ BeforeAll {
         [pscustomobject]@{ RowId = $rowId; Id = $Id; Instance = $Instance; Label = $null; Class = $Class; Current = $null; Target = $null; Error = $null; Entry = $Entry }
     }
 
+    # A will-fix state as Detect exposes it: plain properties, no catalogue entry needed.
+    function script:New-FixRow([string]$Id, $Title, [string]$Risk = 'low', $RiskNote, [string]$Restart = 'none', $Instance, $Label) {
+        $row = New-Row $Id 'will-fix' $Instance
+        $row.Label = $Label
+        $row | Add-Member -NotePropertyName Title -NotePropertyValue $Title
+        $row | Add-Member -NotePropertyName Risk -NotePropertyValue $Risk
+        $row | Add-Member -NotePropertyName RiskNote -NotePropertyValue $RiskNote
+        $row | Add-Member -NotePropertyName Restart -NotePropertyValue $Restart
+        $row
+    }
+
     function script:Read-Strings([string]$Name) {
         [IO.File]::ReadAllText((Join-Path $script:stringsRoot "$Name.json"), $script:utf8) | ConvertFrom-Json
     }
@@ -217,6 +228,73 @@ Describe 'Format-FpsSummary manual rows' {
         $en = Read-Strings 'en'
         $text = Get-Text (Format-FpsSummary -Rows @(New-Row 'power:a' 'will-fix' $null) -Language en)
         $text | Should -Not -MatchExactly ([regex]::Escape($en.manualHeading))
+    }
+}
+
+Describe 'Format-FpsSummary will-fix list and risk' {
+    BeforeAll {
+        $script:fixRows = @(
+            (New-FixRow 'power:boost' ([pscustomobject]@{ en = 'Restore the CPU boost mode'; tr = 'Mod geri' }))
+            (New-FixRow 'network:rss' ([pscustomobject]@{ en = 'Limit receive queues'; tr = 'Kuyruk' }) 'advanced' ([pscustomobject]@{ en = 'The effect is not measured.'; tr = 'Etki yok.' }))
+            (New-FixRow 'power:throttle' ([pscustomobject]@{ en = 'Turn off power throttling'; tr = 'Kapat' }) 'moderate' ([pscustomobject]@{ en = 'Raises heat on a laptop.'; tr = 'Isi artar.' }) 'reboot')
+            (New-FixRow 'network:teredo' 'Restore the Teredo setting')
+        )
+        $script:en = Read-Strings 'en'
+        function script:Find-Line($Lines, [string]$Text) {
+            for ($n = 0; $n -lt $Lines.Count; $n++) { if (([string]$Lines[$n]).Contains($Text)) { return $n } }
+            -1
+        }
+    }
+    It 'lists each will-fix title, numbered, under the will-fix heading' {
+        $lines = @(Format-FpsSummary -Rows $script:fixRows -Language en)
+        $head = [Array]::IndexOf($lines, [string]::Format($script:en.'summary.fixHeading', 3))
+        $head | Should -BeGreaterOrEqual 0
+        $lines[$head + 1] | Should -BeExactly '  1. Restore the CPU boost mode'
+        (Find-Line $lines '  2. Turn off power throttling') | Should -BeGreaterThan $head
+        $lines | Should -Contain '  3. Restore the Teredo setting'
+    }
+    It 'puts advanced ones in their own block, after the will-fix block' {
+        $lines = @(Format-FpsSummary -Rows $script:fixRows -Language en)
+        $head = [Array]::IndexOf($lines, [string]::Format($script:en.'summary.advancedHeading', 1))
+        $lastNormal = Find-Line $lines 'Restore the Teredo setting'
+        $head | Should -BeGreaterThan $lastNormal
+        $lines[$head - 1] | Should -BeExactly ''
+        $lines | Should -Contain $script:en.'summary.advancedNote'
+        (Find-Line $lines 'Limit receive queues') | Should -BeGreaterThan $head
+        (Find-Line $lines 'The effect is not measured.') | Should -Be ((Find-Line $lines 'Limit receive queues') + 1)
+    }
+    It 'prints the risk note of a moderate one under its title, inside the will-fix block' {
+        $lines = @(Format-FpsSummary -Rows $script:fixRows -Language en)
+        $title = Find-Line $lines 'Turn off power throttling'
+        $lines[$title + 1] | Should -BeExactly '     ! Raises heat on a laptop.'
+        $title | Should -BeLessThan (Find-Line $lines 'ADVANCED')
+    }
+    It 'tags the one that needs a restart and no other' {
+        $lines = @(Format-FpsSummary -Rows $script:fixRows -Language en)
+        $tagged = @($lines | Where-Object { $_.Contains($script:en.'summary.restartTag') })
+        $tagged.Count | Should -Be 1
+        $tagged[0] | Should -MatchExactly 'Turn off power throttling'
+    }
+    It 'uses the Turkish title and note' {
+        $lines = @(Format-FpsSummary -Rows $script:fixRows -Language tr)
+        $lines | Should -Contain '     ! Etki yok.'
+        (Get-Text $lines) | Should -Not -MatchExactly 'The effect is not measured'
+    }
+    It 'reads title, risk and restart from the catalogue entry when the state has none' {
+        $entry = [pscustomobject]@{ Id = 'power:x'; Data = [pscustomobject]@{
+                kind = 'tweak'; risk = 'advanced'; restart = 'reboot'
+                title = [pscustomobject]@{ en = 'Entry title'; tr = 'Baslik' }
+                riskNote = [pscustomobject]@{ en = 'Entry note.'; tr = 'Not.' } } }
+        $lines = @(Format-FpsSummary -Rows @(New-Row 'power:x' 'will-fix' $null $entry) -Language en)
+        $head = Find-Line $lines 'ADVANCED'
+        $head | Should -BeGreaterOrEqual 0
+        $lines[$head + 2] | Should -BeExactly ('  1. Entry title ' + $script:en.'summary.restartTag')
+        $lines[$head + 3] | Should -BeExactly '     ! Entry note.'
+    }
+    It 'has no will-fix or advanced block at 0' {
+        $text = Get-Text (Format-FpsSummary -Rows @(New-Row 'power:a' 'already-right' $null) -Language en)
+        $text | Should -Not -MatchExactly 'WILL FIX \('
+        $text | Should -Not -MatchExactly 'ADVANCED \('
     }
 }
 

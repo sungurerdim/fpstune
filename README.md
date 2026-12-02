@@ -2,6 +2,11 @@
 
 Windows 11 Gaming Performance Optimization Tool
 
+> **Rewrite in progress.** The released version is v0.2.2 and this page still
+> describes it. The next version replaces the app with one PowerShell line and
+> a catalogue of plain JSON tweaks you can read. Plan and progress: issue
+> [#125](https://github.com/sungurerdim/fpstune/issues/125).
+
 ## Philosophy
 
 | Criterion | Rule |

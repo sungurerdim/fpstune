@@ -190,7 +190,7 @@ Describe 'LN2 human-text properties are never compared or parsed' {
         @{ Field = 'apply'; Command = '$a = Get-NetAdapter | Where-Object { $_.InterfaceDescription -match ''Realtek'' }; Set-NetAdapterRss -Name $a.Name -Enabled $true' }
     ) {
         $root = New-GateRoot -Overlay 'ln2'
-        Edit-GateJson $root 'tweaks/test/text_compare.json' {
+        Edit-GateJson $root 'tweaks/windows/text_compare.json' {
             param($d)
             if ($Field -ne 'detect') { Set-Field $d 'detect' '[string](Get-ItemProperty -Path ''HKCU:\Software\FpsTuneFixture'' -Name Value -ErrorAction Stop).Value' }
             Set-Field $d $Field $Command
@@ -218,7 +218,7 @@ Describe 'LN3 every command parses' {
         @{ Field = 'detect (unclosed brace)' }
     ) {
         $root = New-GateRoot -Overlay 'ln3'
-        Edit-GateJson $root 'tweaks/test/broken.json' {
+        Edit-GateJson $root 'tweaks/windows/broken.json' {
             param($d)
             Set-Field $d 'detect' $script:valid
             switch ($Field) {
@@ -251,7 +251,7 @@ Describe 'LN4 no case-insensitive pattern with an ASCII letter range or an i' {
     }
 
     It 'reports the committed runtime fixture (-like ''id_*'')' {
-        $root = New-GateRoot -Overlay 'ln4' -Remove @('tweaks/test/case_fold.json')
+        $root = New-GateRoot -Overlay 'ln4' -Remove @('tweaks/windows/case_fold.json')
         Assert-Finding (Invoke-Gate -Root $root) 'LN4' 'Matcher.ps1'
     }
 
@@ -272,7 +272,7 @@ Describe 'LN4 no case-insensitive pattern with an ASCII letter range or an i' {
         @{ Field = 'revert'; Command = 'if ($Target -notlike ''*I*'') { Remove-ItemProperty -Path ''HKCU:\Software\FpsTuneFixture'' -Name Value -ErrorAction SilentlyContinue }' }
     ) {
         $root = New-GateRoot -Overlay 'ln4' -Remove @('runtime/Matcher.ps1')
-        Edit-GateJson $root 'tweaks/test/case_fold.json' {
+        Edit-GateJson $root 'tweaks/windows/case_fold.json' {
             param($d)
             Set-Field $d 'detect' $script:ln4Valid
             if ($Field -eq 'target.command') { Set-Field $d 'target' ([pscustomobject]@{ command = $Command }) }
@@ -314,7 +314,7 @@ Describe 'LN4 no case-insensitive pattern with an ASCII letter range or an i' {
         @{ Command = '((Get-ItemProperty -Path ''HKCU:\Software\FpsTuneFixture'' -Name Value -ErrorAction Stop).Value -split '','')[0]' }
     ) {
         $root = New-GateRoot -Overlay 'ln4' -Remove @('runtime/Matcher.ps1')
-        Edit-GateJson $root 'tweaks/test/case_fold.json' { param($d) Set-Field $d 'detect' $Command }
+        Edit-GateJson $root 'tweaks/windows/case_fold.json' { param($d) Set-Field $d 'detect' $Command }
         Assert-Clean (Invoke-Gate -Root $root)
     }
 
@@ -573,7 +573,7 @@ Describe 'AS1 every runtime .ps1 file is ASCII only' {
 
 Describe 'LD1 a catalogue that does not load, is missing or is empty' {
     It 'reports a tweak file that is not valid JSON' {
-        $root = New-GateRoot -Files @{ 'tweaks/test/broken.json' = "{`n  `"kind`": `"tweak`",`n  `"title`": {" }
+        $root = New-GateRoot -Files @{ 'tweaks/windows/broken.json' = "{`n  `"kind`": `"tweak`",`n  `"title`": {" }
         $result = Invoke-Gate -Root $root
         Assert-Finding $result 'LD1' 'tweaks'
         $result.Text | Should -Match 'broken\.json'
@@ -622,7 +622,7 @@ Describe 'LN5 a read field runs only commands named in its text' {
         @{ Field = 'target.command'; Command = '& "Get-$($env:FPSTUNE_FIXTURE)"' }
     ) {
         $root = New-GateRoot -Overlay 'ln5'
-        Edit-GateJson $root 'tweaks/test/dynamic.json' {
+        Edit-GateJson $root 'tweaks/windows/dynamic.json' {
             param($d)
             Set-Field $d 'detect' $script:ln5Valid
             if ($Field -eq 'target.command') { Set-Field $d 'target' ([pscustomobject]@{ command = $Command }) }
@@ -637,7 +637,7 @@ Describe 'LN5 a read field runs only commands named in its text' {
         @{ Field = 'apply'; Command = '$tool = Join-Path $env:SystemRoot ''System32\powercfg.exe''; & $tool /setactive $Target' }
     ) {
         $root = New-GateRoot -Overlay 'ln5'
-        Edit-GateJson $root 'tweaks/test/dynamic.json' {
+        Edit-GateJson $root 'tweaks/windows/dynamic.json' {
             param($d)
             Set-Field $d 'detect' $script:ln5Valid
             Set-Field $d $Field $Command
@@ -662,7 +662,7 @@ Describe 'LN2 a human-text property is never selected by name' {
         @{ Field = 'apply'; Command = '$n = Get-NetAdapter | Sort-Object InterfaceDescription | Select-Object -First 1; Set-NetAdapterRss -Name $n.Name -Enabled $true' }
     ) {
         $root = New-GateRoot -Overlay 'ln2'
-        Edit-GateJson $root 'tweaks/test/text_compare.json' {
+        Edit-GateJson $root 'tweaks/windows/text_compare.json' {
             param($d)
             Set-Field $d 'detect' '[string](Get-ItemProperty -Path ''HKCU:\Software\FpsTuneFixture'' -Name Value -ErrorAction Stop).Value'
             Set-Field $d $Field $Command
@@ -673,7 +673,7 @@ Describe 'LN2 a human-text property is never selected by name' {
     It 'allows instances to show a human-text property as a label' {
         # The clean catalogue does exactly this: label = $_.InterfaceDescription.
         $root = New-GateRoot -Overlay 'ln2'
-        Edit-GateJson $root 'tweaks/test/text_compare.json' {
+        Edit-GateJson $root 'tweaks/windows/text_compare.json' {
             param($d)
             Set-Field $d 'detect' '[string](Get-ItemProperty -Path ''HKCU:\Software\FpsTuneFixture'' -Name Value -ErrorAction Stop).Value'
             Set-Field $d 'instances' 'Get-NetAdapter -Physical | ForEach-Object { [pscustomobject]@{ id = $_.InterfaceGuid; label = $_.InterfaceDescription } }'
@@ -705,7 +705,7 @@ Describe 'RD1 a read field writes nothing' {
         @{ Field = 'target.command'; Command = 'Clear-ItemProperty -Path ''HKCU:\Software\FpsTuneFixture'' -Name Value; ''1''' }
     ) {
         $root = New-GateRoot -Overlay 'rd1'
-        Edit-GateJson $root 'tweaks/test/read_writes.json' {
+        Edit-GateJson $root 'tweaks/windows/read_writes.json' {
             param($d)
             Set-Field $d 'detect' $script:rd1Valid
             if ($Field -eq 'target.command') { Set-Field $d 'target' ([pscustomobject]@{ command = $Command }) }
@@ -716,7 +716,7 @@ Describe 'RD1 a read field writes nothing' {
 
     It 'allows a read that sends its noise to $null' {
         $root = New-GateRoot -Overlay 'rd1'
-        Edit-GateJson $root 'tweaks/test/read_writes.json' {
+        Edit-GateJson $root 'tweaks/windows/read_writes.json' {
             param($d)
             Set-Field $d 'detect' '[string](Get-ItemProperty -Path ''HKCU:\Software\FpsTuneFixture'' -Name Value -ErrorAction Stop 2> $null).Value'
         }
@@ -734,19 +734,19 @@ Describe 'GD1 a revert that repeats the apply marks a guard' {
 
     It 'reports a revert that differs from the apply by outer white space only' {
         $root = New-GateRoot -Overlay 'gd1'
-        Edit-GateJson $root 'tweaks/test/same_revert.json' { param($d) Set-Field $d 'revert' ("  $($d.apply) ") }
+        Edit-GateJson $root 'tweaks/windows/same_revert.json' { param($d) Set-Field $d 'revert' ("  $($d.apply) ") }
         Assert-Finding (Invoke-Gate -Root $root) 'GD1' 'same_revert.json'
     }
 
     It 'reports a guard that still carries the apply text as its revert' {
         $root = New-GateRoot -Overlay 'gd1'
-        Edit-GateJson $root 'tweaks/test/same_revert.json' { param($d) Set-Field $d 'guard' $true }
+        Edit-GateJson $root 'tweaks/windows/same_revert.json' { param($d) Set-Field $d 'guard' $true }
         Assert-Finding (Invoke-Gate -Root $root) 'GD1' 'same_revert.json'
     }
 
     It 'allows a guard with no revert' {
         $root = New-GateRoot -Overlay 'gd1'
-        Edit-GateJson $root 'tweaks/test/same_revert.json' {
+        Edit-GateJson $root 'tweaks/windows/same_revert.json' {
             param($d)
             Set-Field $d 'guard' $true
             $d.PSObject.Properties.Remove('revert')
@@ -767,14 +767,14 @@ Describe 'SR1 a game-file source belongs to a game folder and names no machine' 
         @{ GameFile = '..\other\options.txt' }
         @{ GameFile = 'players/../../options.txt' }
     ) {
-        $content = [IO.File]::ReadAllText((Join-Path $script:fixtures 'sr1/tweaks/test/game_source.json'), $script:utf8)
+        $content = [IO.File]::ReadAllText((Join-Path $script:fixtures 'sr1/tweaks/windows/game_source.json'), $script:utf8)
         $root = New-GateRoot -Files @{ 'tweaks/game_title/game_source.json' = $content }
         Edit-GateJson $root 'tweaks/game_title/game_source.json' { param($d) $d.sources[0].gameFile = $GameFile }
         Assert-Finding (Invoke-Gate -Root $root) 'SR1' 'game_source.json'
     }
 
     It 'allows a relative game-file source in tweaks/game_<title>' {
-        $content = [IO.File]::ReadAllText((Join-Path $script:fixtures 'sr1/tweaks/test/game_source.json'), $script:utf8)
+        $content = [IO.File]::ReadAllText((Join-Path $script:fixtures 'sr1/tweaks/windows/game_source.json'), $script:utf8)
         $root = New-GateRoot -Files @{ 'tweaks/game_title/game_source.json' = $content }
         Assert-Clean (Invoke-Gate -Root $root)
     }
@@ -792,13 +792,13 @@ Describe 'RK1 an advanced risk carries a risk note in en and tr' {
         @{ Case = 'a plain string'; Note = 'It can cost throughput.' }
     ) {
         $root = New-GateRoot -Overlay 'rk1'
-        Edit-GateJson $root 'tweaks/test/no_note.json' { param($d) Set-Field $d 'riskNote' $Note }
+        Edit-GateJson $root 'tweaks/windows/no_note.json' { param($d) Set-Field $d 'riskNote' $Note }
         Assert-Finding (Invoke-Gate -Root $root) 'RK1' 'no_note.json'
     }
 
     It 'allows an advanced risk with a note in both languages' {
         $root = New-GateRoot -Overlay 'rk1'
-        Edit-GateJson $root 'tweaks/test/no_note.json' {
+        Edit-GateJson $root 'tweaks/windows/no_note.json' {
             param($d)
             Set-Field $d 'riskNote' ([pscustomobject]@{ en = 'It can cost throughput.'; tr = 'Aktarim hizini dusurebilir.' })
         }
@@ -807,13 +807,13 @@ Describe 'RK1 an advanced risk carries a risk note in en and tr' {
 
     It 'asks no note of a <Risk> risk' -ForEach @(@{ Risk = 'safe' }, @{ Risk = 'low' }, @{ Risk = 'moderate' }) {
         $root = New-GateRoot -Overlay 'rk1'
-        Edit-GateJson $root 'tweaks/test/no_note.json' { param($d) $d.risk = $Risk }
+        Edit-GateJson $root 'tweaks/windows/no_note.json' { param($d) $d.risk = $Risk }
         Assert-Clean (Invoke-Gate -Root $root)
     }
 }
 
 Describe 'CP copy rules (AGENTS.md C3 for the new tree)' {
-    # One committed fixture, tweaks/test/copy.json, is clean under every copy
+    # One committed fixture, tweaks/windows/copy.json, is clean under every copy
     # rule; each case changes one or two of its strings so that one rule fires.
     # The steps cases edit the manual row of the clean catalogue.
     BeforeAll {
@@ -821,7 +821,7 @@ Describe 'CP copy rules (AGENTS.md C3 for the new tree)' {
             if ($null -ne $En) { Set-Field $Data.$Field 'en' $En }
             if ($null -ne $Tr) { Set-Field $Data.$Field 'tr' $Tr }
         }
-        $script:copyRow = 'tweaks/test/copy.json'
+        $script:copyRow = 'tweaks/windows/copy.json'
         $script:stepsRow = 'tweaks/bios/xmp_expo.json'
     }
 

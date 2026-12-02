@@ -1,0 +1,33 @@
+{
+  "kind": "manual",
+  "title": {
+    "en": "Set Texture Filtering Quality no higher than Standard",
+    "tr": "Texture Filtering Quality ayarını en fazla Standard yap"
+  },
+  "why": {
+    "en": "Texture Filtering Quality decides how much work the graphics card spends on smoothing textures in every frame. AMD names Standard as the best mix of picture and performance, and High spends more than that.",
+    "tr": "Texture Filtering Quality, ekran kartının her karede dokuları yumuşatmaya ne kadar iş harcayacağını belirler. AMD, görüntü ile performansın en iyi dengesi olarak Standard seçeneğini gösterir; High bundan fazlasını harcar."
+  },
+  "steps": {
+    "en": [
+      "Open AMD Software, type Graphics in its search box and select Graphics Settings.",
+      "On the Global Graphics page, select Advanced to show the full list.",
+      "If Texture Filtering Quality reads High, set it to Standard; leave Standard or Performance as it is.",
+      "If a game has its own profile under Gaming, make the same change there; a game profile overrides the global setting."
+    ],
+    "tr": [
+      "AMD Software uygulamasını açın, arama kutusuna Graphics yazın ve Graphics Settings sonucunu seçin.",
+      "Global Graphics sayfasında tam listeyi görmek için Advanced seçeneğine tıklayın.",
+      "Texture Filtering Quality ayarı High ise Standard yapın; Standard ya da Performance ise olduğu gibi bırakın.",
+      "Bir oyunun Gaming bölümünde kendi profili varsa aynı değişikliği orada da yapın; oyun profili genel ayarın önüne geçer."
+    ]
+  },
+  "risk": "low",
+  "sources": [
+    "https://www.amd.com/en/resources/support-articles/faqs/DH3-012.html"
+  ],
+  "gain": [
+    "fps"
+  ],
+  "applicable": "Test-FpsRenderingVendor -Vendor 'amd'"
+}

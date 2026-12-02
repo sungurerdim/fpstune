@@ -1,0 +1,31 @@
+{
+  "kind": "manual",
+  "title": {
+    "en": "Turn off background recording in AMD Software",
+    "tr": "AMD Software içindeki arka plan kaydını kapat"
+  },
+  "why": {
+    "en": "Instant Replay, Instant GIF and In-Game Replay keep recording the game in the background for the whole session so that the last moments can be saved. That work runs beside every match whether or not a clip is ever kept.",
+    "tr": "Instant Replay, Instant GIF ve In-Game Replay, son anlar kaydedilebilsin diye oyunu bütün oturum boyunca arka planda kaydeder. Bu iş, tek bir klip bile saklanmasa da her maçın yanında çalışır."
+  },
+  "steps": {
+    "en": [
+      "Open AMD Software, type Record in its search box and open the Record and Stream settings result.",
+      "Set Instant Replay to Disabled.",
+      "Set Instant GIF and In-Game Replay to Disabled as well."
+    ],
+    "tr": [
+      "AMD Software uygulamasını açın, arama kutusuna Record yazın ve Record and Stream ayarları sonucunu açın.",
+      "Instant Replay ayarını Disabled yapın.",
+      "Instant GIF ve In-Game Replay ayarlarını da Disabled yapın."
+    ]
+  },
+  "risk": "low",
+  "sources": [
+    "https://www.amd.com/en/resources/support-articles/faqs/DH3-023.html"
+  ],
+  "gain": [
+    "fps"
+  ],
+  "applicable": "Test-FpsRenderingVendor -Vendor 'amd'"
+}

@@ -6,18 +6,26 @@
 #   from it (no -Catalogue). A state without Entry fails closed: Status failed,
 #   Reason no-entry, nothing applied. Only rows classed will-fix are applied;
 #   already-right, manual, not-applicable and unreadable rows never are.
+#   Apply has no risk filter: the caller decides which rows to hand over.
 # - Before the first write: a restore point. If the newest restore point is
 #   less than 24 h old it is reused and its time is reported; otherwise
 #   Checkpoint-Computer runs and success is confirmed by a new sequence number.
-#   If creation fails or cannot be confirmed, no apply command runs at all and
-#   the result says why (Stopped, StopReason).
-# - Per row: apply runs with $Target and $Instance, then detect runs again
-#   (= verify). Equal -> Status fixed and the row's fixed sentence in the UI
-#   language ((Get-UICulture).TwoLetterISOLanguageName tr -> tr, else en).
-#   Not equal -> Status failed, Reason not-verified, Current = the read value.
-#   Apply throws -> failed, Reason apply-error; native exit code not 0 ->
-#   failed, Reason native-exit. A failure never stops the other rows.
+#   If creation fails or cannot be confirmed, RestorePointState is unavailable
+#   with a reason code; no apply command runs (Stopped, StopReason) unless the
+#   caller passed -AllowNoRestorePoint. Apply never enables System Protection.
+#   Get-FpsRestoreCapability says enabled / disabled / unknown before a prompt.
+# - Per row: apply runs with $Target (the raw TargetValue, type kept) and
+#   $Instance, then detect runs again (= verify). Equal -> Status fixed and
+#   the row's fixed sentence in -Language (en or tr; the UI culture is never
+#   read here). Not equal -> Status failed, Reason not-verified, Current = the
+#   read value. Apply throws -> failed, Reason apply-error; native exit code
+#   not 0 -> failed, Reason native-exit. A failure never stops the other rows.
 #   A fixed restart=reboot row sets RebootNeeded on the result.
+# - Every failed, skipped or stopped outcome has a reason code, and its
+#   Message is runtime/strings key apply.reason.<code> in -Language; raw error
+#   text is only in Detail.
+# - Invoke-FpsRevert runs a row's revert command and reads the row again;
+#   a row without a revert field is skipped with no-revert, not failed.
 # - "after" is respected: a row runs after the rows it names.
 # - Journal (result.Journal): memory only; each entry has Id, Phase, Outcome,
 #   DurationMs, Reason and no field holding a previous or current value.
@@ -38,6 +46,7 @@ BeforeDiscovery {
 BeforeAll {
     . (Join-Path $PSScriptRoot '../Catalogue.ps1')
     . (Join-Path $PSScriptRoot '../Detect.ps1')
+    . (Join-Path $PSScriptRoot '../Summary.ps1')
     . (Join-Path $PSScriptRoot '../Journal.ps1')
     . (Join-Path $PSScriptRoot '../Apply.ps1')
 
@@ -85,8 +94,8 @@ BeforeAll {
         }
         , @($states)
     }
-    function script:Invoke-TestApply([string[]]$Names) {
-        Invoke-FpsApply -Rows (Get-TestRows $Names)
+    function script:Invoke-TestApply([string[]]$Names, [string]$Language = 'en') {
+        Invoke-FpsApply -Rows (Get-TestRows $Names) -Language $Language
     }
     function script:Get-ResultRow($Result, [string]$RowId) {
         @($Result.Rows) | Where-Object { $_.RowId -eq $RowId }
@@ -124,7 +133,7 @@ Describe 'Invoke-FpsApply' -Tag 'NeedsWindows' -Skip:$script:noRegistry {
         $script:rpList = @(New-TestRestorePoint 41 $script:rpTime)
         Mock Get-ComputerRestorePoint { $script:rpList }
         Mock Checkpoint-Computer { throw 'Checkpoint-Computer must not run in this test.' }
-        Mock Get-UICulture { New-Object Globalization.CultureInfo 'en-US' }
+        Mock Get-FpsRegistryNumber { $null }    # capability: unknown, whatever this PC says
     }
 
     Context 'which rows are applied' {
@@ -269,21 +278,19 @@ Describe 'Invoke-FpsApply' -Tag 'NeedsWindows' -Skip:$script:noRegistry {
             Get-TestValue Level | Should -Be 1
         }
 
-        It 'reports the tr fixed sentence when the UI language is Turkish' {
-            Mock Get-UICulture { New-Object Globalization.CultureInfo 'tr-TR' }
+        It 'reports the tr fixed sentence when the language is tr' {
             $expected = 'Test d' + [char]0x00FC + 'zeyi art' + [char]0x0131 + 'k do' + [char]0x011F + 'ru.'
             (Get-FixedText ok 'tr') | Should -BeExactly $expected
-            $r = Invoke-TestApply ok
+            $r = Invoke-TestApply ok -Language tr
             (Get-ResultRow $r 'test:ok').Message | Should -BeExactly $expected
         }
 
-        It 'reports the en fixed sentence for UI language <Ui>' -ForEach @(
-            @{ Ui = 'en-US' }
+        It 'reports the en fixed sentence whatever the UI culture is (<Ui>)' -ForEach @(
+            @{ Ui = 'tr-TR' }
             @{ Ui = 'fr-FR' }
-            @{ Ui = 'de-DE' }
         ) {
             Mock Get-UICulture { New-Object Globalization.CultureInfo $Ui }
-            $r = Invoke-TestApply ok
+            $r = Invoke-TestApply ok -Language en
             (Get-ResultRow $r 'test:ok').Message | Should -BeExactly (Get-FixedText ok 'en')
         }
 
@@ -461,6 +468,482 @@ Describe 'Invoke-FpsApply' -Tag 'NeedsWindows' -Skip:$script:noRegistry {
                 $left = @(Get-ChildItem -LiteralPath $folders[$name] -Recurse -Force -ErrorAction Stop | ForEach-Object { $_.FullName })
                 $left | Should -BeNullOrEmpty -Because "`$env:$name pointed at $($folders[$name]) during the run"
             }
+        }
+    }
+}
+
+# Rows built in memory: their commands touch only $global:FpsMem, so these
+# tests need no registry and run on every PowerShell. The restore-point
+# cmdlets and the registry reader behind Get-FpsRestoreCapability are mocked.
+Describe 'Apply and revert of in-memory rows' {
+    BeforeAll {
+        # A row named N reads and writes $global:FpsMem[N]; target 1, revert 0.
+        function script:New-MemRow([string]$Name, [hashtable]$Data = @{}) {
+            $base = @{
+                kind   = 'tweak'
+                title  = @{ en = "Row $Name"; tr = "Row $Name tr" }
+                fixed  = @{ en = "Fixed $Name."; tr = "Tamam $Name." }
+                risk   = 'safe'
+                detect = "`$global:FpsMem['$Name']"
+                target = @{ value = 1 }
+                apply  = "`$global:FpsMem['$Name'] = `$Target"
+                revert = "`$global:FpsMem['$Name'] = 0"
+            }
+            foreach ($key in $Data.Keys) {
+                if ($null -eq $Data[$key]) { $base.Remove($key) } else { $base[$key] = $Data[$key] }
+            }
+            [pscustomobject]@{
+                Id = "mem:$Name"; Category = 'mem'; Name = $Name; Path = $null
+                Data = ($base | ConvertTo-Json -Depth 6 | ConvertFrom-Json)
+            }
+        }
+        function script:Get-MemStates([object[]]$Entries) {
+            , @(foreach ($e in $Entries) { Get-FpsRowState -Row $e })
+        }
+        function script:Get-MemResult($Result, [string]$Name) {
+            @($Result.Rows) | Where-Object { $_.RowId -ceq "mem:$Name" }
+        }
+        function script:Get-ReasonString([string]$Language, [string]$Code) {
+            $path = Join-Path $PSScriptRoot "../strings/$Language.json"
+            $json = [IO.File]::ReadAllText($path, (New-Object Text.UTF8Encoding($false))) | ConvertFrom-Json
+            $p = $json.PSObject.Properties["apply.reason.$Code"]
+            if ($p) { [string]$p.Value } else { $null }
+        }
+    }
+    BeforeEach {
+        $global:FpsMem = @{}
+        $script:probe = @{ Created = $false }
+        $script:rpList = @([pscustomobject]@{ SequenceNumber = [uint32]41; CreationTime = (Get-Date).AddHours(-2) })
+        Mock Get-ComputerRestorePoint { $script:rpList }
+        Mock Checkpoint-Computer { throw 'Checkpoint-Computer must not run in this test.' }
+        Mock Get-FpsRegistryNumber { $null }    # capability: unknown
+    }
+    AfterAll { Remove-Variable -Name FpsMem -Scope Global -ErrorAction SilentlyContinue }
+
+    Context 'reason codes and their text' {
+        It 'has an en and a tr sentence for the code <_>' -ForEach @(
+            'no-entry', 'apply-error', 'native-exit', 'not-verified', 'after-cycle', 'no-restore-point',
+            'restore-point-disabled', 'restore-point-failed', 'restore-point-unconfirmed',
+            'no-revert', 'revert-error', 'revert-unreadable', 'revert-no-change'
+        ) {
+            $script:FpsApplyReasonCodes | Should -Contain $_
+            $en = Get-ReasonString en $_
+            $tr = Get-ReasonString tr $_
+            $en | Should -Not -BeNullOrEmpty
+            $tr | Should -Not -BeNullOrEmpty
+            $tr | Should -Not -BeExactly $en
+            Get-FpsReasonText -Code $_ -Language en | Should -BeExactly $en
+            Get-FpsReasonText -Code $_ -Language tr | Should -BeExactly $tr
+        }
+
+        It 'declares exactly the codes the strings carry, in both languages' {
+            foreach ($language in 'en', 'tr') {
+                $path = Join-Path $PSScriptRoot "../strings/$language.json"
+                $json = [IO.File]::ReadAllText($path, (New-Object Text.UTF8Encoding($false))) | ConvertFrom-Json
+                $keys = @($json.PSObject.Properties | ForEach-Object { $_.Name } | Where-Object { $_.StartsWith('apply.reason.', [StringComparison]::Ordinal) })
+                $codes = @($keys | ForEach-Object { $_.Substring('apply.reason.'.Length) } | Sort-Object)
+                ($codes -join ',') | Should -BeExactly ((@($script:FpsApplyReasonCodes) | Sort-Object) -join ',')
+            }
+        }
+
+        It 'emits no reason code that is not declared' {
+            # Every -Reason '<code>' and Reason = '<code>' literal in Apply.ps1.
+            $text = [IO.File]::ReadAllText((Join-Path $PSScriptRoot '../Apply.ps1'))
+            $found = @([regex]::Matches($text, "(?:-Reason|Reason\s*=|-ErrorReason)\s+'([a-z-]+)'") | ForEach-Object { $_.Groups[1].Value } | Sort-Object -Unique)
+            $found.Count | Should -BeGreaterThan 8
+            foreach ($code in $found) { $script:FpsApplyReasonCodes | Should -Contain $code }
+        }
+    }
+
+    Context 'which rows run' {
+        # Contract: Apply does not choose by risk. It applies every will-fix row
+        # it is handed. The main flow decides what to hand over: safe, low and
+        # moderate rows first, advanced rows only after a second confirmation.
+        It 'applies a will-fix row of every risk level it is handed' {
+            $entries = foreach ($risk in 'safe', 'low', 'moderate', 'advanced') {
+                $global:FpsMem[$risk] = 0
+                $extra = @{ risk = $risk }
+                if ($risk -ceq 'advanced') { $extra['riskNote'] = @{ en = 'Note.'; tr = 'Not.' } }
+                New-MemRow $risk $extra
+            }
+            $r = Invoke-FpsApply -Rows (Get-MemStates $entries)
+            foreach ($risk in 'safe', 'low', 'moderate', 'advanced') {
+                (Get-MemResult $r $risk).Status | Should -BeExactly 'fixed'
+                $global:FpsMem[$risk] | Should -Be 1
+            }
+            @($r.Rows).Count | Should -Be 4
+        }
+
+        It 'applies only the rows it is handed' {
+            $global:FpsMem['a'] = 0
+            $global:FpsMem['b'] = 0
+            $states = Get-MemStates @((New-MemRow a), (New-MemRow b @{ risk = 'advanced'; riskNote = @{ en = 'N.'; tr = 'N tr.' } }))
+            $r = Invoke-FpsApply -Rows @($states | Where-Object { $_.Risk -cne 'advanced' })
+            @($r.Rows).Count | Should -Be 1
+            $global:FpsMem['a'] | Should -Be 1
+            $global:FpsMem['b'] | Should -Be 0
+        }
+
+        It 'leaves an already-right row alone' {
+            $global:FpsMem['a'] = 1
+            $r = Invoke-FpsApply -Rows (Get-MemStates @(New-MemRow a @{ apply = "`$global:FpsMem['touched'] = 1" }))
+            @($r.Rows).Count | Should -Be 0
+            $global:FpsMem.ContainsKey('touched') | Should -BeFalse
+            $r.RestorePointState | Should -BeExactly 'not-needed'
+            Should -Invoke Get-ComputerRestorePoint -Times 0 -Exactly
+        }
+
+        It 'fails closed for a will-fix state without <Property>' -ForEach @(
+            @{ Property = 'Entry' }, @{ Property = 'TargetValue' }
+        ) {
+            $global:FpsMem['a'] = 0
+            $bare = (Get-MemStates @(New-MemRow a))[0] | Select-Object -Property * -ExcludeProperty $Property
+            $r = Invoke-FpsApply -Rows @($bare)
+            (Get-MemResult $r a).Status | Should -BeExactly 'failed'
+            (Get-MemResult $r a).Reason | Should -BeExactly 'no-entry'
+            $global:FpsMem['a'] | Should -Be 0
+        }
+    }
+
+    Context 'the target reaches the commands with its type' {
+        It 'hands a false target to apply as a bool' {
+            $global:FpsMem['flag'] = $true
+            $s = Get-MemStates @(New-MemRow flag @{ target = @{ value = $false } })
+            $s[0].Class | Should -BeExactly 'will-fix'
+            $r = Invoke-FpsApply -Rows $s
+            (Get-MemResult $r flag).Status | Should -BeExactly 'fixed'
+            $global:FpsMem['flag'] | Should -BeOfType [bool]
+            $global:FpsMem['flag'] | Should -BeFalse
+        }
+
+        It 'hands a false target to revert as a bool' {
+            $global:FpsMem['flag'] = $false
+            $s = Get-MemStates @(New-MemRow flag @{ target = @{ value = $false }; revert = "`$global:FpsMem['seen'] = `$Target; `$global:FpsMem['flag'] = `$true" })
+            $null = Invoke-FpsRevert -Rows $s
+            $global:FpsMem['seen'] | Should -BeOfType [bool]
+            $global:FpsMem['seen'] | Should -BeFalse
+        }
+
+        It 'hands a numeric target to apply as a number' {
+            $global:FpsMem['n'] = 0
+            $null = Invoke-FpsApply -Rows (Get-MemStates @(New-MemRow n @{ target = @{ value = 7 } }))
+            $global:FpsMem['n'] | Should -Not -BeOfType [string]
+            $global:FpsMem['n'] | Should -Be 7
+        }
+    }
+
+    Context 'language comes in as -Language' {
+        It 'has no Get-FpsApplyLanguage and never asks for the UI culture' {
+            Get-Command Get-FpsApplyLanguage -ErrorAction SilentlyContinue | Should -BeNullOrEmpty
+            Mock Get-UICulture { throw 'Apply must not read the UI culture.' }
+            $global:FpsMem['a'] = 0
+            $r = Invoke-FpsApply -Rows (Get-MemStates @(New-MemRow a)) -Language tr
+            (Get-MemResult $r a).Status | Should -BeExactly 'fixed'
+        }
+
+        It 'reports the fixed sentence in <Language>' -ForEach @(
+            @{ Language = 'en'; Expected = 'Fixed a.' }
+            @{ Language = 'tr'; Expected = 'Tamam a.' }
+        ) {
+            $global:FpsMem['a'] = 0
+            $r = Invoke-FpsApply -Rows (Get-MemStates @(New-MemRow a)) -Language $Language
+            (Get-MemResult $r a).Message | Should -BeExactly $Expected
+            (Get-MemResult $r a).Reason | Should -BeNullOrEmpty
+        }
+
+        It 'defaults to English' {
+            $global:FpsMem['a'] = 0
+            (Get-MemResult (Invoke-FpsApply -Rows (Get-MemStates @(New-MemRow a))) a).Message | Should -BeExactly 'Fixed a.'
+        }
+    }
+
+    Context 'every failure carries a code and its sentence, never the error text' {
+        It 'is <Code> in <Language> when <Case>' -ForEach @(
+            @{ Case = 'apply throws'; Code = 'apply-error'; Language = 'en'; Data = @{ apply = 'throw "secret exception text"' } }
+            @{ Case = 'apply throws'; Code = 'apply-error'; Language = 'tr'; Data = @{ apply = 'throw "secret exception text"' } }
+            @{ Case = 'the row has no apply'; Code = 'apply-error'; Language = 'en'; Data = @{ apply = $null } }
+            @{ Case = 'detect still differs'; Code = 'not-verified'; Language = 'tr'; Data = @{ apply = '$unused = 1' } }
+            @{ Case = 'detect throws after apply'; Code = 'not-verified'; Language = 'en'; Data = @{ apply = "`$global:FpsMem['a'] = `$null; `$global:FpsMem['boom'] = 1"; detect = "if (`$global:FpsMem['boom']) { throw 'secret exception text' }; `$global:FpsMem['a']" } }
+        ) {
+            $global:FpsMem['a'] = 0
+            $r = Invoke-FpsApply -Rows (Get-MemStates @(New-MemRow a $Data)) -Language $Language
+            $row = Get-MemResult $r a
+            $row.Status | Should -BeExactly 'failed'
+            $row.Reason | Should -BeExactly $Code
+            $row.Message | Should -BeExactly (Get-ReasonString $Language $Code)
+            $row.Message | Should -Not -Match 'secret'
+        }
+
+        It 'is native-exit for the typed error of the invoker' {
+            $typed = New-Object Management.Automation.ErrorRecord (
+                (New-Object InvalidOperationException 'secret exception text'), 'FpsNativeExit', [Management.Automation.ErrorCategory]::NotSpecified, $null)
+            $global:FpsMem['a'] = 0
+            $s = Get-MemStates @(New-MemRow a @{ apply = 'NATIVE' })
+            Mock Invoke-FpsCommand { throw $typed } -ParameterFilter { $Command -ceq 'NATIVE' }
+            $row = Get-MemResult (Invoke-FpsApply -Rows $s -Language tr) a
+            $row.Reason | Should -BeExactly 'native-exit'
+            $row.Message | Should -BeExactly (Get-ReasonString tr 'native-exit')
+        }
+
+        It 'keeps the raw error apart, in Detail' {
+            $global:FpsMem['a'] = 0
+            $r = Invoke-FpsApply -Rows (Get-MemStates @(New-MemRow a @{ apply = 'throw "secret exception text"' }))
+            (Get-MemResult $r a).Detail | Should -Match 'secret exception text'
+        }
+
+        It 'is after-cycle for rows whose order can never be met, and still applies the rest' {
+            foreach ($n in 'a', 'b', 'c') { $global:FpsMem[$n] = 0 }
+            $s = Get-MemStates @((New-MemRow a @{ after = @('mem:b') }), (New-MemRow b @{ after = @('mem:a') }), (New-MemRow c))
+            $r = Invoke-FpsApply -Rows $s -Language tr
+            (Get-MemResult $r c).Status | Should -BeExactly 'fixed'
+            foreach ($n in 'a', 'b') {
+                (Get-MemResult $r $n).Reason | Should -BeExactly 'after-cycle'
+                (Get-MemResult $r $n).Message | Should -BeExactly (Get-ReasonString tr 'after-cycle')
+                $global:FpsMem[$n] | Should -Be 0
+            }
+        }
+
+        It 'keeps the journal free of error text and values' {
+            $global:FpsMem['a'] = 0
+            $r = Invoke-FpsApply -Rows (Get-MemStates @(New-MemRow a @{ apply = 'throw "secret exception text"' }))
+            foreach ($e in @($r.Journal)) {
+                foreach ($p in $e.PSObject.Properties) { "$($p.Value)" | Should -Not -Match 'secret' }
+            }
+            (@($r.Journal) | Where-Object { $_.Id -ceq 'mem:a' }).Reason | Should -BeExactly 'apply-error'
+        }
+    }
+
+    Context 'restore-point capability, known before any prompt' {
+        It 'is <Expected> when the policy value is <Policy> and the session interval is <Interval>' -ForEach @(
+            @{ Policy = $null; Interval = 1; Expected = 'enabled' }
+            @{ Policy = 0; Interval = 1; Expected = 'enabled' }
+            @{ Policy = $null; Interval = 0; Expected = 'disabled' }
+            @{ Policy = 1; Interval = 1; Expected = 'disabled' }
+            @{ Policy = 1; Interval = $null; Expected = 'disabled' }
+            @{ Policy = $null; Interval = $null; Expected = 'unknown' }
+        ) {
+            Mock Get-FpsRegistryNumber { $Policy } -ParameterFilter { $Name -ceq 'DisableSR' }
+            Mock Get-FpsRegistryNumber { $Interval } -ParameterFilter { $Name -ceq 'RPSessionInterval' }
+            Get-FpsRestoreCapability | Should -BeExactly $Expected
+        }
+
+        It 'creates nothing and enables nothing while it looks' {
+            Mock Get-FpsRegistryNumber { 0 }
+            $null = Get-FpsRestoreCapability
+            Should -Invoke Checkpoint-Computer -Times 0 -Exactly
+            Should -Invoke Get-ComputerRestorePoint -Times 0 -Exactly
+        }
+    }
+
+    Context 'restore point during apply' {
+        BeforeEach { $global:FpsMem['a'] = 0 }
+
+        It 'reuses a point under 24 h old' {
+            $r = Invoke-FpsApply -Rows (Get-MemStates @(New-MemRow a))
+            Should -Invoke Checkpoint-Computer -Times 0 -Exactly
+            $r.Stopped | Should -BeFalse
+            $r.RestorePointState | Should -BeExactly 'reused'
+            $r.RestorePointReason | Should -BeNullOrEmpty
+            $r.RestorePoint.Reused | Should -BeTrue
+            [int]$r.RestorePoint.SequenceNumber | Should -Be 41
+            $global:FpsMem['a'] | Should -Be 1
+        }
+
+        It 'creates one before the first write when the newest is 25 h old' {
+            $script:rpList = @([pscustomobject]@{ SequenceNumber = [uint32]41; CreationTime = (Get-Date).AddHours(-25) })
+            Mock Get-ComputerRestorePoint {
+                if ($script:probe.Created) { @($script:rpList) + @([pscustomobject]@{ SequenceNumber = [uint32]42; CreationTime = (Get-Date) }) } else { $script:rpList }
+            }
+            Mock Checkpoint-Computer { $script:probe.ValueAtCheckpoint = $global:FpsMem['a']; $script:probe.Created = $true }
+            $r = Invoke-FpsApply -Rows (Get-MemStates @(New-MemRow a))
+            Should -Invoke Checkpoint-Computer -Times 1 -Exactly
+            $script:probe.ValueAtCheckpoint | Should -Be 0
+            $r.RestorePointState | Should -BeExactly 'created'
+            [int]$r.RestorePoint.SequenceNumber | Should -Be 42
+            $global:FpsMem['a'] | Should -Be 1
+        }
+
+        It 'stops with <Reason> and applies nothing when no point can be made and the caller did not allow going on' -ForEach @(
+            @{ Reason = 'restore-point-failed'; Capability = 'unknown'; Creates = $false }
+            @{ Reason = 'restore-point-failed'; Capability = 'enabled'; Creates = $false }
+            @{ Reason = 'restore-point-unconfirmed'; Capability = 'unknown'; Creates = $true }
+            @{ Reason = 'restore-point-disabled'; Capability = 'disabled'; Creates = $false }
+            @{ Reason = 'restore-point-disabled'; Capability = 'disabled'; Creates = $true }
+        ) {
+            $script:rpList = @()
+            Mock Get-FpsRestoreCapability { $Capability }
+            if ($Creates) { Mock Checkpoint-Computer { } } else { Mock Checkpoint-Computer { throw 'secret exception text' } }
+            $r = Invoke-FpsApply -Rows (Get-MemStates @(New-MemRow a)) -Language tr
+            $r.Stopped | Should -BeTrue
+            $r.StopReason | Should -BeExactly $Reason
+            $r.StopMessage | Should -BeExactly (Get-ReasonString tr $Reason)
+            $r.RestorePointState | Should -BeExactly 'unavailable'
+            $r.RestorePointReason | Should -BeExactly $Reason
+            $r.RestorePoint | Should -BeNullOrEmpty
+            $row = Get-MemResult $r a
+            $row.Status | Should -BeExactly 'skipped'
+            $row.Reason | Should -BeExactly 'no-restore-point'
+            $row.Message | Should -BeExactly (Get-ReasonString tr 'no-restore-point')
+            $global:FpsMem['a'] | Should -Be 0
+        }
+
+        It 'stops when the restore points cannot even be listed' {
+            Mock Get-ComputerRestorePoint { throw 'secret exception text' }
+            $r = Invoke-FpsApply -Rows (Get-MemStates @(New-MemRow a))
+            $r.Stopped | Should -BeTrue
+            $r.StopReason | Should -BeExactly 'restore-point-failed'
+            $global:FpsMem['a'] | Should -Be 0
+        }
+
+        It 'goes on without a point, and says so, when the caller allowed it (<Capability>)' -ForEach @(
+            @{ Capability = 'disabled'; Reason = 'restore-point-disabled' }
+            @{ Capability = 'unknown'; Reason = 'restore-point-failed' }
+        ) {
+            $script:rpList = @()
+            Mock Get-FpsRestoreCapability { $Capability }
+            Mock Checkpoint-Computer { throw 'System Restore is off.' }
+            $r = Invoke-FpsApply -Rows (Get-MemStates @(New-MemRow a)) -AllowNoRestorePoint
+            $r.Stopped | Should -BeFalse
+            $r.StopReason | Should -BeNullOrEmpty
+            $r.RestorePointState | Should -BeExactly 'unavailable'
+            $r.RestorePointReason | Should -BeExactly $Reason
+            $r.RestorePoint | Should -BeNullOrEmpty
+            (Get-MemResult $r a).Status | Should -BeExactly 'fixed'
+            $global:FpsMem['a'] | Should -Be 1
+            $entry = @($r.Journal)[0]
+            $entry.Phase | Should -BeExactly 'restore-point'
+            $entry.Outcome | Should -BeExactly 'failed'
+            $entry.Reason | Should -BeExactly $Reason
+        }
+
+        It 'still takes the point when it can, even if the caller allowed going on without one' {
+            $script:rpList = @()
+            Mock Get-ComputerRestorePoint { if ($script:probe.Created) { [pscustomobject]@{ SequenceNumber = [uint32]1; CreationTime = (Get-Date) } } }
+            Mock Checkpoint-Computer { $script:probe.Created = $true }
+            $r = Invoke-FpsApply -Rows (Get-MemStates @(New-MemRow a)) -AllowNoRestorePoint
+            Should -Invoke Checkpoint-Computer -Times 1 -Exactly
+            $r.RestorePointState | Should -BeExactly 'created'
+            [int]$r.RestorePoint.SequenceNumber | Should -Be 1
+        }
+
+        It 'tries to take the point even when the capability reads disabled' {
+            Mock Get-FpsRestoreCapability { 'disabled' }
+            $r = Invoke-FpsApply -Rows (Get-MemStates @(New-MemRow a))
+            $r.RestorePointState | Should -BeExactly 'reused'
+        }
+
+        It 'never turns System Protection on itself' {
+            $text = [IO.File]::ReadAllText((Join-Path $PSScriptRoot '../Apply.ps1'))
+            $tokens = $null
+            $null = [Management.Automation.Language.Parser]::ParseInput($text, [ref]$tokens, [ref]$null)
+            $words = @($tokens | ForEach-Object { $_.Text })
+            $words | Should -Contain 'Checkpoint-Computer'
+            foreach ($banned in 'Enable-ComputerRestore', 'Disable-ComputerRestore', 'vssadmin', 'vssadmin.exe', 'Set-ItemProperty', 'New-ItemProperty') {
+                $words | Should -Not -Contain $banned
+            }
+        }
+    }
+
+    Context 'revert' {
+        It 'round-trips: detect, apply, verify, revert, re-detect' {
+            $global:FpsMem['a'] = 0
+            $entry = New-MemRow a
+            $s = Get-MemStates @($entry)
+            $s[0].Class | Should -BeExactly 'will-fix'
+            (Get-MemResult (Invoke-FpsApply -Rows $s) a).Status | Should -BeExactly 'fixed'
+            (Get-MemStates @($entry))[0].Class | Should -BeExactly 'already-right'
+
+            $r = Invoke-FpsRevert -Rows $s -Language tr
+            $row = Get-MemResult $r a
+            $row.Status | Should -BeExactly 'reverted'
+            $row.Reason | Should -BeNullOrEmpty
+            $row.Current | Should -BeExactly '0'
+            $global:FpsMem['a'] | Should -Be 0
+            (Get-MemStates @($entry))[0].Class | Should -BeExactly 'will-fix'
+        }
+
+        It 'runs revert with $Instance and $Target, then reads the row again (mocked invoker)' {
+            $script:calls = New-Object System.Collections.Generic.List[object]
+            $script:value = 1
+            Mock Invoke-FpsCommand {
+                $script:calls.Add([pscustomobject]@{ Command = $Command; Instance = $Instance; Target = $Target })
+                if ($Command -ceq 'INSTANCES') { return [pscustomobject]@{ id = 'nic0'; label = 'Ethernet' } }
+                if ($Command -ceq 'DETECT') { return $script:value }
+                if ($Command -ceq 'REVERT') { $script:value = 0 }
+            }
+            $s = Get-MemStates @(New-MemRow m @{ instances = 'INSTANCES'; detect = 'DETECT'; apply = 'APPLY'; revert = 'REVERT' })
+            $s[0].Class | Should -BeExactly 'already-right'
+            $script:calls.Clear()
+
+            $r = Invoke-FpsRevert -Rows $s
+            @($r.Rows)[0].RowId | Should -BeExactly 'mem:m@nic0'
+            @($r.Rows)[0].Status | Should -BeExactly 'reverted'
+            ($script:calls | ForEach-Object { $_.Command }) -join ',' | Should -BeExactly 'REVERT,DETECT'
+            $script:calls[0].Instance | Should -BeExactly 'nic0'
+            $script:calls[0].Target | Should -Be 1
+            $script:calls[1].Instance | Should -BeExactly 'nic0'
+        }
+
+        It 'reports a guard row (no revert field) as skipped with no-revert, not as failed' {
+            $global:FpsMem['g'] = 1
+            $r = Invoke-FpsRevert -Rows (Get-MemStates @(New-MemRow g @{ revert = $null })) -Language tr
+            $row = Get-MemResult $r g
+            $row.Status | Should -BeExactly 'skipped'
+            $row.Reason | Should -BeExactly 'no-revert'
+            $row.Message | Should -BeExactly (Get-ReasonString tr 'no-revert')
+            $global:FpsMem['g'] | Should -Be 1
+            @(@($r.Rows) | Where-Object { $_.Status -ceq 'failed' }).Count | Should -Be 0
+        }
+
+        It 'is <Status> with <Code> when <Case>' -ForEach @(
+            @{ Case = 'revert throws'; Status = 'failed'; Code = 'revert-error'; Revert = 'throw "secret exception text"' }
+            @{ Case = 'the row cannot be read afterwards'; Status = 'failed'; Code = 'revert-unreadable'; Revert = "`$global:FpsMem.Remove('a')" }
+            @{ Case = 'the row still reads the target'; Status = 'unchanged'; Code = 'revert-no-change'; Revert = '$unused = 1' }
+        ) {
+            $global:FpsMem['a'] = 1
+            $r = Invoke-FpsRevert -Rows (Get-MemStates @(New-MemRow a @{ revert = $Revert })) -Language tr
+            $row = Get-MemResult $r a
+            $row.Status | Should -BeExactly $Status
+            $row.Reason | Should -BeExactly $Code
+            $row.Message | Should -BeExactly (Get-ReasonString tr $Code)
+            $row.Message | Should -Not -Match 'secret'
+        }
+
+        It 'leaves manual, not-applicable and unreadable rows alone' {
+            $s = Get-MemStates @(
+                (New-MemRow man @{ kind = 'manual' }),
+                (New-MemRow gone @{ applicable = '$false' }),
+                (New-MemRow dark @{ detect = 'throw "x"' })
+            )
+            $r = Invoke-FpsRevert -Rows $s
+            @($r.Rows).Count | Should -Be 0
+        }
+
+        It 'undoes in the reverse of the apply order' {
+            foreach ($n in 'a', 'b') { $global:FpsMem[$n] = 1 }
+            $global:FpsMem['log'] = ''
+            $s = Get-MemStates @(
+                (New-MemRow a @{ after = @('mem:b'); revert = "`$global:FpsMem['a'] = 0; `$global:FpsMem['log'] += 'a'" }),
+                (New-MemRow b @{ revert = "`$global:FpsMem['b'] = 0; `$global:FpsMem['log'] += 'b'" })
+            )
+            $null = Invoke-FpsRevert -Rows $s
+            $global:FpsMem['log'] | Should -BeExactly 'ab'
+        }
+
+        It 'takes no restore point and journals revert then verify' {
+            $global:FpsMem['a'] = 1
+            $r = Invoke-FpsRevert -Rows (Get-MemStates @(New-MemRow a))
+            Should -Invoke Get-ComputerRestorePoint -Times 0 -Exactly
+            Should -Invoke Checkpoint-Computer -Times 0 -Exactly
+            (@($r.Journal) | ForEach-Object { $_.Phase }) -join ',' | Should -BeExactly 'revert,verify'
+            foreach ($e in @($r.Journal)) { $e.Outcome | Should -BeExactly 'ok' }
+        }
+
+        It 'sets RebootNeeded when a restart=reboot row is reverted' {
+            $global:FpsMem['a'] = 1
+            (Invoke-FpsRevert -Rows (Get-MemStates @(New-MemRow a @{ restart = 'reboot' }))).RebootNeeded | Should -BeTrue
+            $global:FpsMem['a'] = 1
+            (Invoke-FpsRevert -Rows (Get-MemStates @(New-MemRow a))).RebootNeeded | Should -BeFalse
         }
     }
 }

@@ -59,7 +59,8 @@ Affected: ...`), Scope, To do (`task — verify: check → signal`), Verificatio
   identifier list in `runtime/GateRules.ps1` or is cast to a number. LN7: an adapter's
   `.Name` reaches `-Name` only through `[WildcardPattern]::Escape()`. LN8: no `-f`, no
   `.ToString()` without an argument, no `Get-Date -Format`, no `[datetime]` cast of text,
-  no `.ToLower()`/`.ToUpper()`, no `Parse`/`TryParse` without a culture. ED1: a row that
+  no `.ToLower()`/`.ToUpper()`, no `Parse`/`TryParse` and no one-argument
+  `[Convert]::To*` of a fraction, date or string without a culture. ED1: a row that
   writes under `HKLM:\SOFTWARE\Policies\` reads `EditionID` in `applicable`. A row that
   cannot satisfy LN6 or ED1 says why in its `gateNote` field (schema); the gate fails a
   note with nothing to excuse.
@@ -105,9 +106,9 @@ Tune every point of a Windows 11 machine to the ceiling of *that* hardware and
    earns more.** This holds for every setting, not only game config files. The default
    for anything that costs frames is its lowest tier; raising it is the exception and
    must be argued in the row's own copy, which the player reads.
-   - **Spend only headroom you have measured.** Nothing measures frame rate until the
-     doctor exists (#131, D-6), so today a row that costs frames is never applied by the
-     first Enter: it is `advanced`, with the cost in its `riskNote` (D-27).
+   - **Spend only headroom you have measured.** The doctor (#131, D-6) measures
+     frame times, but no row reads its result, so a row that costs frames is never applied
+     by the first Enter: it is `advanced`, with the cost in its `riskNote` (D-27).
    - **An information channel has its own minimum, and that minimum is the answer.** Ask
      *what is the lowest tier at which this still says what it says*, and stop there: a
      shadow at `Low` still gives a corner away.

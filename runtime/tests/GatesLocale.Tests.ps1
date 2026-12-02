@@ -309,6 +309,10 @@ Describe 'LN8 no command formats or parses by the thread culture' {
         @{ Field = 'detect'; Command = '[string][decimal]::Parse(''1.5'')' }
         @{ Field = 'detect'; Command = '[string][datetime]::Parse(''2026-01-02'').Year' }
         @{ Field = 'detect'; Command = '[string][DateTime]::ParseExact(''2026'', ''yyyy'', $null).Year' }
+        @{ Field = 'detect'; Command = '[string][Convert]::ToDouble(''1.5'')' }
+        @{ Field = 'detect'; Command = '[string][System.Convert]::ToDecimal(''1.5'')' }
+        @{ Field = 'detect'; Command = '[string][Convert]::ToDateTime(''2026-01-02'').Year' }
+        @{ Field = 'detect'; Command = '[Convert]::ToString(1.5)' }
         @{ Field = 'applicable'; Command = '[bool](''{0:N1}'' -f 1.5)' }
         @{ Field = 'instances'; Command = '1, 2 | ForEach-Object { [pscustomobject]@{ id = $_.ToString(); label = ''x'' } }' }
         @{ Field = 'target.command'; Command = '(1.5).ToString()' }
@@ -335,6 +339,9 @@ Describe 'LN8 no command formats or parses by the thread culture' {
         @{ Command = '[string][int]::Parse(''1'', [Globalization.CultureInfo]::InvariantCulture)' }
         @{ Command = '$n = 0; [string][int]::TryParse(''1'', [Globalization.NumberStyles]::Integer, [Globalization.CultureInfo]::InvariantCulture, [ref]$n)' }
         @{ Command = '[string][double]::Parse(''1.5'', [cultureinfo]::InvariantCulture)' }
+        @{ Command = '[string][Convert]::ToDouble(''1.5'', [Globalization.CultureInfo]::InvariantCulture)' }
+        @{ Command = '[Convert]::ToString(255, 16)' }
+        @{ Command = '[string][Convert]::ToInt32(''ff'', 16)' }
         @{ Command = '[string](Get-Date).Year' }
         @{ Command = '[string](New-Object -TypeName datetime -ArgumentList @(2026, 1, 2)).Year' }
         @{ Command = '[string]([datetime]638000000000000000).Year' }

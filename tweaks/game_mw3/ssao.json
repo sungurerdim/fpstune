@@ -1,0 +1,41 @@
+{
+  "kind": "tweak",
+  "title": {
+    "en": "Turn off ambient occlusion in MW3",
+    "tr": "MW3'te ortam perdelemesini kapat"
+  },
+  "why": {
+    "en": "Ambient occlusion adds soft shading where surfaces meet, which darkens the corners enemies hide in. It costs the graphics card a pass over the whole picture and carries no information.",
+    "tr": "Ortam perdelemesi yüzeylerin birleştiği yerlere yumuşak gölge ekler; bu da düşmanların saklandığı köşeleri karartır. Ekran kartına bütün görüntünün üzerinden bir geçişe mal olur ve hiçbir bilgi taşımaz."
+  },
+  "fixed": {
+    "en": "Corners are no longer darkened by extra soft shading.",
+    "tr": "Köşeler artık ek yumuşak gölgeyle karartılmıyor."
+  },
+  "risk": "advanced",
+  "riskNote": {
+    "en": "Scenes look flatter, because the soft shading where surfaces meet is gone.",
+    "tr": "Yüzeylerin birleştiği yerlerdeki yumuşak gölge kalktığı için sahneler daha düz görünür."
+  },
+  "sources": [
+    {
+      "gameFile": "players/options.4.cod23.cst",
+      "quote": "SSAOTechnique"
+    },
+    "https://www.charlieintel.com/call-of-duty/best-modern-warfare-3-pc-settings-279371/",
+    "https://www.dexerto.com/call-of-duty/modern-warfare-3-best-settings-on-pc-for-fps-graphics-visibility-more-2336306/",
+    "https://www.digitaltrends.com/computing/call-of-duty-modern-warfare-3-best-settings-pc-benchmarks-performance/"
+  ],
+  "gain": [
+    "fps"
+  ],
+  "perUser": true,
+  "restart": "none",
+  "applicable": "$f = Get-FpsMw3OptionsFile; if (-not $f) { $false } else { try { $null = Get-FpsGameValue -Path $f -Format cst -Key 'SSAOTechnique'; $true } catch { if ($_.FullyQualifiedErrorId -cnotlike 'key-missing*' -and $_.FullyQualifiedErrorId -cnotlike 'file-missing*') { throw }; $false } }",
+  "detect": "Get-FpsGameValue -Path (Get-FpsMw3OptionsFile) -Format cst -Key 'SSAOTechnique'",
+  "target": {
+    "value": "Off"
+  },
+  "apply": "$null = Set-FpsGameValue -Path (Get-FpsMw3OptionsFile) -Format cst -Key 'SSAOTechnique' -Value ([string]$Target) -Game 'mw3'",
+  "revert": "$null = Set-FpsGameValue -Path (Get-FpsMw3OptionsFile) -Format cst -Key 'SSAOTechnique' -Value 'GTAO' -Game 'mw3'"
+}

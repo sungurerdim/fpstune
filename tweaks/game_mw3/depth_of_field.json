@@ -1,0 +1,41 @@
+{
+  "kind": "tweak",
+  "title": {
+    "en": "Turn off depth of field in MW3",
+    "tr": "MW3'te alan derinliğini kapat"
+  },
+  "why": {
+    "en": "Depth of field blurs whatever is out of focus, strongest while you aim down sights, and what it blurs is the distance where enemies stand. It also costs the graphics card a pass over the picture.",
+    "tr": "Alan derinliği odak dışında kalan her şeyi bulanıklaştırır, en çok da nişan alırken; bulanıklaşan yer düşmanların durduğu uzaklıktır. Ayrıca ekran kartına görüntünün üzerinden bir geçişe mal olur."
+  },
+  "fixed": {
+    "en": "Distant targets stay sharp while you aim down sights.",
+    "tr": "Nişan alırken uzaktaki hedefler net kalıyor."
+  },
+  "risk": "advanced",
+  "riskNote": {
+    "en": "The background is no longer blurred while you aim, so the picture looks flatter and less like a camera.",
+    "tr": "Nişan alırken arka plan artık bulanıklaşmaz; görüntü daha düz ve daha az kamera benzeri görünür."
+  },
+  "sources": [
+    {
+      "gameFile": "players/options.4.cod23.cst",
+      "quote": "DepthOfField"
+    },
+    "https://www.charlieintel.com/call-of-duty/best-modern-warfare-3-pc-settings-279371/",
+    "https://www.dexerto.com/call-of-duty/modern-warfare-3-best-settings-on-pc-for-fps-graphics-visibility-more-2336306/",
+    "https://www.digitaltrends.com/computing/call-of-duty-modern-warfare-3-best-settings-pc-benchmarks-performance/"
+  ],
+  "gain": [
+    "fps"
+  ],
+  "perUser": true,
+  "restart": "none",
+  "applicable": "$f = Get-FpsMw3OptionsFile; if (-not $f) { $false } else { try { $null = Get-FpsGameValue -Path $f -Format cst -Key 'DepthOfField'; $true } catch { if ($_.FullyQualifiedErrorId -cnotlike 'key-missing*' -and $_.FullyQualifiedErrorId -cnotlike 'file-missing*') { throw }; $false } }",
+  "detect": "Get-FpsGameValue -Path (Get-FpsMw3OptionsFile) -Format cst -Key 'DepthOfField'",
+  "target": {
+    "value": "false"
+  },
+  "apply": "$null = Set-FpsGameValue -Path (Get-FpsMw3OptionsFile) -Format cst -Key 'DepthOfField' -Value ([string]$Target) -Game 'mw3'",
+  "revert": "$null = Set-FpsGameValue -Path (Get-FpsMw3OptionsFile) -Format cst -Key 'DepthOfField' -Value 'true' -Game 'mw3'"
+}

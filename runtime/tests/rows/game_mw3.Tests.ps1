@@ -152,6 +152,35 @@ Describe 'game_mw3 gamerprofile rows' {
 }
 
 Describe 'game_mw3 options rows' {
+    It '<Row>: writes <To> and takes it back' -ForEach @(
+        @{ Row = 'depth_of_field'; Key = 'DepthOfField'; Stock = 'true'; To = 'false' }
+        @{ Row = 'weapon_motion_blur'; Key = 'WeaponMotionBlur'; Stock = 'true'; To = 'false' }
+        @{ Row = 'shadow_quality'; Key = 'ShadowQuality'; Stock = 'High'; To = 'Low' }
+        @{ Row = 'volumetric_quality'; Key = 'VolumetricQuality'; Stock = 'QUALITY_HIGH'; To = 'QUALITY_LOW' }
+        @{ Row = 'particle_quality'; Key = 'ParticleQuality'; Stock = 'medium'; To = 'low' }
+        @{ Row = 'ssao'; Key = 'SSAOTechnique'; Stock = 'GTAO'; To = 'Off' }
+        @{ Row = 'ssr'; Key = 'SSRMode'; Stock = 'Deferred LQ'; To = 'Off' }
+        @{ Row = 'deferred_physics'; Key = 'DeferredPhysics'; Stock = 'Medium Quality'; To = 'Low Quality' }
+    ) {
+        $text = New-OptionsText $Key $Stock
+        $pc = New-Mw3Pc -Options $text
+        $call = "call Set-FpsGameValue -Path $($pc.State.Options) -Format cst -Key $Key -Value {0} -Game mw3"
+        $r = Test-FpsRow "game_mw3:$Row" $pc
+        $r.Before | Should -Be 'will-fix'
+        $r.Writes | Should -Be @($call -f $To)
+        $r.After | Should -Be 'already-right'
+        $r.Reverted | Should -Be 'reverted'
+        $r.RevertWrites | Should -Be @($call -f $Stock)
+        $r.Final | Should -Be 'will-fix'
+        # Back at the game default, every other byte as it was.
+        Read-Text $pc.State.Options | Should -BeExactly $text
+
+        $right = New-Mw3Pc -Options (New-OptionsText $Key $To)
+        $r = Test-FpsRow "game_mw3:$Row" $right
+        $r.Before | Should -Be 'already-right'
+        $r.Writes.Count | Should -Be 0
+    }
+
     It '<Row>: is a guard that puts <Stock> back' -ForEach @(
         @{ Row = 'dlss_frame_generation'; Key = 'DLSSFrameGeneration'; Drift = 'true'; Stock = 'false' }
         @{ Row = 'fsr_frame_interpolation'; Key = 'FSRFrameInterpolation'; Drift = 'true'; Stock = 'false' }

@@ -275,6 +275,46 @@ Describe 'cleanup:app_crash_dumps' {
     }
 }
 
+Describe 'cleanup:dism_cleanup' {
+    BeforeAll {
+        $script:volume = @{ 'Get-Volume' = { [pscustomobject]@{ Size = [long]$FpsPc.State.Size; SizeRemaining = [long]$FpsPc.State.Free } } }
+    }
+
+    It 'runs when <Case>' -ForEach @(
+        @{ Case = 'less than 20 GB is free on a small disk'; SizeGb = 100; FreeGb = 19 }
+        @{ Case = 'less than a tenth is free on a large disk'; SizeGb = 1000; FreeGb = 99 }
+    ) {
+        $pc = New-FpsTestPc -Env @{ SystemDrive = 'C:' } -Commands $script:volume -State @{ Size = $SizeGb * $script:gb; Free = $FreeGb * $script:gb } -FreeBytes 1000 -Tools @{ 'Dism.exe' = { $FpsPc.FreeBytes += 3221225472 } }
+        $r = Test-FpsRow 'cleanup:dism_cleanup' $pc
+        $r.Before | Should -Be 'cleanup'
+        $r.Current | Should -Be '-1'
+        $r.Applied | Should -Be 'fixed'
+        $r.Writes | Should -Be @('tool Dism.exe /Online /Cleanup-Image /StartComponentCleanup /NoRestart')
+        $r.Message | Should -BeLike '*3*GB*'
+    }
+
+    It 'is not applicable when <Case>' -ForEach @(
+        @{ Case = 'exactly 20 GB and exactly a tenth are free'; SizeGb = 200; FreeGb = 20 }
+        @{ Case = 'a large disk has room'; SizeGb = 1000; FreeGb = 100 }
+        @{ Case = 'a small disk has room'; SizeGb = 100; FreeGb = 25 }
+    ) {
+        $pc = New-FpsTestPc -Env @{ SystemDrive = 'C:' } -Commands $script:volume -State @{ Size = $SizeGb * $script:gb; Free = $FreeGb * $script:gb }
+        $r = Test-FpsRow 'cleanup:dism_cleanup' $pc
+        $r.Before | Should -Be 'not-applicable'
+        $pc.Log.Count | Should -Be 0
+    }
+
+    It 'takes "restart needed" as success and any other exit code as a failure' {
+        $state = @{ Size = 100 * $script:gb; Free = $script:gb }
+        $r = Test-FpsRow 'cleanup:dism_cleanup' (New-FpsTestPc -Env @{ SystemDrive = 'C:' } -Commands $script:volume -State $state -Tools @{ 'Dism.exe' = { $global:LASTEXITCODE = 3010 } })
+        $r.Applied | Should -Be 'fixed'
+        $r.Message | Should -Not -BeLike '*GB*'
+        $r = Test-FpsRow 'cleanup:dism_cleanup' (New-FpsTestPc -Env @{ SystemDrive = 'C:' } -Commands $script:volume -State $state -Tools @{ 'Dism.exe' = { $global:LASTEXITCODE = 5 } })
+        $r.Applied | Should -Be 'failed'
+        $r.ApplyReason | Should -Be 'native-exit'
+    }
+}
+
 Describe 'cleanup: the catalogue as a whole' {
     BeforeAll {
         $script:cleanupRows = @(Get-ChildItem -LiteralPath (Join-Path (Join-Path $script:FpsRowRepo 'tweaks') 'cleanup') -Filter '*.json' -File | ForEach-Object {
@@ -284,6 +324,6 @@ Describe 'cleanup: the catalogue as a whole' {
 
     It 'keeps the default set to the files Windows regenerates (decision D-10)' {
         $default = @($script:cleanupRows | Where-Object { $_.Data.default -eq $true } | ForEach-Object { $_.Name } | Sort-Object)
-        $default | Should -Be @('app_crash_dumps', 'delivery_optimization', 'memory_dumps', 'temp_files', 'windows_temp_files', 'windows_update_cache')
+        $default | Should -Be @('app_crash_dumps', 'delivery_optimization', 'dism_cleanup', 'memory_dumps', 'temp_files', 'windows_temp_files', 'windows_update_cache')
     }
 }

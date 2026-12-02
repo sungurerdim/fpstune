@@ -5,7 +5,7 @@
     {"id": "cleanup:cargo_cache", "state": "pending", "unit": "#133 R3"},
     {"id": "cleanup:defender_cache", "state": "pending", "unit": "#133 R1"},
     {"id": "cleanup:delivery_optimization", "state": "ported", "row": "cleanup:delivery_optimization", "unit": "S9a"},
-    {"id": "cleanup:dism_cleanup", "state": "pending", "unit": "S9b"},
+    {"id": "cleanup:dism_cleanup", "state": "ported", "row": "cleanup:dism_cleanup", "unit": "S9b"},
     {"id": "cleanup:docker_prune", "state": "pending", "unit": "#133 R3"},
     {"id": "cleanup:docker_prune_all", "state": "pending", "unit": "#133 R3"},
     {"id": "cleanup:event_logs", "state": "pending", "unit": "#133 R1"},

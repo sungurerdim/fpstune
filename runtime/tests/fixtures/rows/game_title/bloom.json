@@ -1,0 +1,33 @@
+{
+  "kind": "tweak",
+  "title": {
+    "en": "Turn off bloom",
+    "tr": "Parlamayi kapat"
+  },
+  "why": {
+    "en": "Fixture for the game config fake.",
+    "tr": "Oyun yapilandirma sahtesi icin fikstur."
+  },
+  "fixed": {
+    "en": "Bloom is now off.",
+    "tr": "Parlama artik kapali."
+  },
+  "risk": "safe",
+  "perUser": true,
+  "sources": [
+    {
+      "gameFile": "players/options.txt",
+      "quote": "Bloom = 1 // 0 or 1"
+    }
+  ],
+  "gain": [
+    "fps"
+  ],
+  "applicable": "[bool](Get-FpsTitleFile)",
+  "detect": "Get-FpsGameValue -Path (Get-FpsTitleFile) -Format line -Key Bloom",
+  "target": {
+    "value": "0"
+  },
+  "apply": "$null = Set-FpsGameValue -Path (Get-FpsTitleFile) -Format line -Key Bloom -Value $Target -Game title",
+  "revert": "$null = Set-FpsGameValue -Path (Get-FpsTitleFile) -Format line -Key Bloom -Value '1' -Game title"
+}

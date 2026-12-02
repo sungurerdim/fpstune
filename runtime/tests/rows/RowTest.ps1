@@ -35,6 +35,18 @@
 #   -Env       @{ TEMP = $folder }   environment variables for the run
 #   -Folders   real folders (use Pester's $TestDrive) the row may read and delete in
 #   -FreeBytes free space of the system volume; a tool block may raise $FpsPc.FreeBytes
+#   -GameFiles @{ '<file>' = @{ '<key>' = '<value>' } }   a game's config file as a table. <file> is
+#              the text the row's locator returns; give the locator in -Commands
+#              ('Get-FpsMw4File' = { 'mw4-global' }). Get-FpsGameValue and Set-FpsGameValue are
+#              faked over the table (a key path is joined with '.'); like the real ones they throw
+#              file-missing, key-missing, and game-running when -Game is in -RunningGames, and a
+#              write is logged as "game-set <file> <key>=<value>". The fake checks no range and
+#              keeps no file format: the writer itself is proven in GameConfig.Tests.ps1.
+#   -RunningGames  the games and launchers that run (the -Game name of the row's write)
+#   -Com       @{ 'Shell.Application' = <object> }   what New-Object -ComObject <ProgId> returns:
+#              any object, e.g. a pscustomobject with Add-Member ScriptMethod; its methods read
+#              $FpsPc like every block. A ProgId that is not given throws; each call is logged as
+#              "com <ProgId>". Every other New-Object call is the real one.
 # Set-FpsTestValue $FpsPc <key> <name> <value> and Get-FpsTestValue $FpsPc <key> <name>
 #   change and read the table from a block, without a log line.
 #
@@ -49,6 +61,7 @@
 #   new-key <key>   remove-key <key>     delete <full path>
 #   call <Cmdlet> -Param value ...       (every faked cmdlet but Get-/Test-)
 #   tool <name.exe> <arguments>
+#   game-set <file> <key>=<value>        com <ProgId>
 #
 # Rules. Name every parameter in a row command (-Path, -Name, -Value, -Type).
 # A cmdlet that is neither faked here nor given in -Commands stops the test
@@ -61,7 +74,7 @@ foreach ($part in 'Catalogue', 'Detect', 'Summary', 'Journal', 'Apply') { . (Joi
 $script:FpsRowHives = @(@('HKEY_LOCAL_MACHINE', 'HKLM:'), @('HKEY_CURRENT_USER', 'HKCU:'), @('HKEY_CLASSES_ROOT', 'HKCR:'), @('HKEY_USERS', 'HKU:'))
 $script:FpsRowSwitches = @('Force', 'Recurse', 'File', 'Directory', 'Physical', 'PassThru', 'Wait', 'NoNewWindow', 'IncludeHidden', 'Confirm')
 $script:FpsRowPure = @('Where-Object', 'ForEach-Object', 'Sort-Object', 'Select-Object', 'Measure-Object', 'Group-Object', 'Out-Null', 'New-Object', 'Join-Path', 'Split-Path', 'Get-Date')
-$script:FpsRowShadows = @('Get-ItemProperty', 'Get-ItemPropertyValue', 'Set-ItemProperty', 'New-ItemProperty', 'Remove-ItemProperty', 'Test-Path', 'New-Item', 'Remove-Item', 'Get-ChildItem', 'Get-Command', 'Start-Process')
+$script:FpsRowShadows = @('Get-ItemProperty', 'Get-ItemPropertyValue', 'Set-ItemProperty', 'New-ItemProperty', 'Remove-ItemProperty', 'Test-Path', 'New-Item', 'Remove-Item', 'Get-ChildItem', 'Get-Command', 'Start-Process', 'Get-FpsGameValue', 'Set-FpsGameValue')
 $script:FpsRowFields = @('applicable', 'instances', 'detect', 'apply', 'revert')
 
 # The table form of a registry path (HKLM:\a\b), or $null when it is not one.
@@ -106,8 +119,10 @@ function Get-FpsTestValue($Pc, [string]$Key, [string]$Name) {
 }
 
 function New-FpsTestPc {
-    param([hashtable]$Registry = @{}, [hashtable]$Commands = @{}, [hashtable]$Tools = @{}, [hashtable]$Env = @{}, [string[]]$Folders = @(), [long]$FreeBytes = 0, [hashtable]$State = @{})
+    param([hashtable]$Registry = @{}, [hashtable]$Commands = @{}, [hashtable]$Tools = @{}, [hashtable]$Env = @{}, [string[]]$Folders = @(), [long]$FreeBytes = 0, [hashtable]$State = @{},
+        [hashtable]$GameFiles = @{}, [string[]]$RunningGames = @(), [hashtable]$Com = @{})
     $pc = [pscustomobject]@{
+        GameFiles = $GameFiles; RunningGames = $RunningGames; Com = $Com
         Registry = New-Object 'Collections.Generic.Dictionary[string,object]' ([StringComparer]::OrdinalIgnoreCase)
         Commands = $Commands; Tools = $Tools; Env = $Env; Folders = $Folders; FreeBytes = $FreeBytes; State = $State
         Log      = New-Object 'Collections.Generic.List[string]'
@@ -311,6 +326,33 @@ $script:FpsRowFakes = {
         Invoke-FpsTestTool $file.Substring(12) @($call.Named['ArgumentList'])
     }
     function Get-FpsFreeBytes { $FpsPc.FreeBytes }
+    function Get-FpsGameValue {
+        param([string]$Path, [string]$Format, [string[]]$Key, [switch]$ScopeOptional)
+        if (-not $Path -or -not $FpsPc.GameFiles.ContainsKey($Path)) { throw 'file-missing: the config file is not there.' }
+        $name = $Key -join '.'
+        if (-not $FpsPc.GameFiles[$Path].ContainsKey($name)) { throw "key-missing: '$name' is not in the file." }
+        [string]$FpsPc.GameFiles[$Path][$name]
+    }
+    function Set-FpsGameValue {
+        param([string]$Path, [string]$Format, [string[]]$Key, [string]$Value, [string]$Game, [string[]]$InstallDir, [string[]]$Executable, [switch]$ScopeOptional)
+        $null = Get-FpsGameValue -Path $Path -Format $Format -Key $Key
+        if (-not $Game) { throw 'Set-FpsGameValue needs -Game.' }
+        if ($FpsPc.RunningGames -contains $Game) { throw "game-running: $Game is running and would write its own values back when it closes." }
+        $name = $Key -join '.'
+        if ([string]$FpsPc.GameFiles[$Path][$name] -cne $Value) {
+            $FpsPc.GameFiles[$Path][$name] = $Value
+            $FpsPc.Log.Add("game-set $Path $name=$Value")
+        }
+        $Value
+    }
+    function New-Object {
+        $at = [array]::IndexOf(@($args | ForEach-Object { [string]$_ }), '-ComObject')
+        if ($at -lt 0) { return Microsoft.PowerShell.Utility\New-Object @args }
+        $progId = [string]$args[$at + 1]
+        if (-not $FpsPc.Com.ContainsKey($progId)) { throw "New-Object -ComObject '$progId': not a COM object of this test (-Com)." }
+        $FpsPc.Log.Add("com $progId")
+        $FpsPc.Com[$progId]
+    }
 }
 
 # Loads tweaks/<category>/<name>.json, points its System32 tools at the fakes

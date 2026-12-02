@@ -1,0 +1,22 @@
+{
+  "kind": "cleanup",
+  "title": {
+    "en": "Remove what the fixture bin holds",
+    "tr": "Fikstur kutusundakileri kaldir"
+  },
+  "why": {
+    "en": "Fixture for the COM fake.",
+    "tr": "COM sahtesi icin fikstur."
+  },
+  "risk": "safe",
+  "sources": [
+    "https://learn.microsoft.com/windows/win32/shell/shell-namespace"
+  ],
+  "gain": [
+    "disk"
+  ],
+  "default": false,
+  "group": "system",
+  "detect": "$bin = (New-Object -ComObject Shell.Application).Namespace(10); [long]$bin.Size()",
+  "apply": "$bin = (New-Object -ComObject Shell.Application).Namespace(10); $bin.Empty()"
+}

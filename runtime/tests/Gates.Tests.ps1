@@ -861,6 +861,20 @@ Describe 'VN1 a vendor row names its sibling or a gap for each other vendor (C10
         Assert-Clean (Invoke-Gate -Root $root)
     }
 
+    It 'reports a row gated on a vendor''s GPU that names <Case>' -ForEach @(
+        @{ Case = 'no vendor'; Vendor = $null }
+        @{ Case = 'another vendor'; Vendor = 'intel' }
+    ) {
+        $root = New-GateRoot -Overlay 'vn1'
+        Edit-GateJson $root $script:vn1Row {
+            param($d)
+            Set-Field $d 'applicable' 'Test-FpsRenderingVendor -Vendor ''nvidia'''
+            $d.PSObject.Properties.Remove('siblings'); $d.PSObject.Properties.Remove('vendor')
+            if ($Vendor) { Set-Field $d 'vendor' $Vendor; Set-Field $d 'siblings' ([pscustomobject]@{ nvidia = $script:vn1Gap; amd = $script:vn1Gap }) }
+        }
+        Assert-Finding (Invoke-Gate -Root $root) 'VN1' 'nvidia_only.json'
+    }
+
     It 'reports siblings on a row that names no vendor' {
         $root = New-GateRoot -Overlay 'vn1'
         Edit-GateJson $root $script:vn1Row { param($d) $d.PSObject.Properties.Remove('vendor') }

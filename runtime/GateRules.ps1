@@ -56,7 +56,8 @@
 #       again, and a game-file source backs it; a row that restores the
 #       default is a guard with no revert
 #   VN1 a row that names a vendor names, for each other vendor, its sibling
-#       row (which exists and is that vendor's) or a gap with a reason (C10)
+#       row (which exists and is that vendor's) or a gap with a reason (C10);
+#       a row whose applicable asks Test-FpsRenderingVendor names that vendor
 #   PU1 a row whose detect, target, instances, apply or revert names the
 #       user's own state (HKCU, the profile folders) says perUser: true
 #   IN1 an instance id is not an order-dependent number or a name, and an
@@ -1092,6 +1093,9 @@ function Invoke-GateRules {
                     if ($siblings -and $siblings.Value -is [pscustomobject] -and $siblings.Value.PSObject.Properties[$vendor.Value]) { Add-Finding 'VN1' $file "siblings names the row's own vendor $($vendor.Value)" }
                 }
                 elseif ($data.PSObject.Properties['siblings']) { Add-Finding 'VN1' $file 'siblings is set on a row that names no vendor' }
+                if ($applicableText -cmatch 'Test-FpsRenderingVendor\s+-Vendor\s+''([a-z]+)''' -and -not ($vendor -and [string]$vendor.Value -ceq $Matches[1])) {
+                    Add-Finding 'VN1' $file "applicable asks for the GPU vendor $($Matches[1]), so the row says vendor: $($Matches[1]) and names its siblings"
+                }
 
                 # EX1
                 if ($data.PSObject.Properties['okExit'] -and -not $startsTool) {

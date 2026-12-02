@@ -1,6 +1,6 @@
 {
   "kind": "tweak",
-  "title": { "en": "A command that does not parse", "tr": "Ayristirilamayan bir komut" },
+  "title": { "en": "Check a command that does not parse", "tr": "Ayristirilamayan bir komut" },
   "why": { "en": "LN3 fixture: detect has one closing parenthesis too many.", "tr": "LN3 fiksturu: detect bir fazla kapanan parantez icerir." },
   "fixed": { "en": "Fixture fixed.", "tr": "Fikstur duzeldi." },
   "risk": "safe",

@@ -1,6 +1,6 @@
 {
   "kind": "tweak",
-  "title": { "en": "Human text compared in detect", "tr": "Detect icinde karsilastirilan insan metni" },
+  "title": { "en": "Check human text compared in detect", "tr": "Detect icinde karsilastirilan insan metni" },
   "why": { "en": "LN2 fixture: detect matches a description Windows writes in its own language.", "tr": "LN2 fiksturu: detect Windows'un kendi dilinde yazdigi bir aciklamayi eslestirir." },
   "fixed": { "en": "Fixture fixed.", "tr": "Fikstur duzeldi." },
   "risk": "safe",

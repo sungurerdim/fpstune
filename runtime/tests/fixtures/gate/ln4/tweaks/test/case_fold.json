@@ -1,6 +1,6 @@
 {
   "kind": "tweak",
-  "title": { "en": "A command that folds case by the machine culture", "tr": "Makine kulturune gore harf buyuklugunu katlayan bir komut" },
+  "title": { "en": "Check a command that folds case by the machine culture", "tr": "Makine kulturune gore harf buyuklugunu katlayan bir komut" },
   "why": { "en": "LN4 fixture: detect matches an ASCII letter range with the case-insensitive -match.", "tr": "LN4 fiksturu: detect bir ASCII harf araligini buyuk-kucuk harf duyarsiz -match ile eslestirir." },
   "fixed": { "en": "Fixture fixed.", "tr": "Fikstur duzeldi." },
   "risk": "safe",

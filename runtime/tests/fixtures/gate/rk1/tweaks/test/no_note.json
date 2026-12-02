@@ -1,6 +1,6 @@
 {
   "kind": "tweak",
-  "title": { "en": "An advanced tweak with no risk note", "tr": "Risk notu olmayan ileri duzey bir ayar" },
+  "title": { "en": "Check an advanced tweak with no risk note", "tr": "Risk notu olmayan ileri duzey bir ayar" },
   "why": { "en": "RK1 fixture: the risk is advanced and nothing tells the user what it costs.", "tr": "RK1 fiksturu: risk ileri duzeydir ve kullaniciya bedelini soyleyen bir sey yoktur." },
   "fixed": { "en": "Fixture fixed.", "tr": "Fikstur duzeldi." },
   "risk": "advanced",

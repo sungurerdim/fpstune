@@ -1,6 +1,6 @@
 {
   "kind": "tweak",
-  "title": { "en": "A read that writes", "tr": "Yazan bir okuma" },
+  "title": { "en": "Check a read that writes", "tr": "Yazan bir okuma" },
   "why": { "en": "RD1 fixture: detect sets the value it is meant to read.", "tr": "RD1 fiksturu: detect okumasi gereken degeri yazar." },
   "fixed": { "en": "Fixture fixed.", "tr": "Fikstur duzeldi." },
   "risk": "safe",

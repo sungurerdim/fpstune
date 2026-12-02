@@ -76,6 +76,49 @@ Describe 'Catalogue loader' {
     It 'fails when the root folder is missing' {
         { Get-FpsCatalogue -Root (Join-Path $TestDrive 'nope') } | Should -Throw
     }
+
+    # A hidden file is a row like any other: skipping it would drop a row silently.
+    It 'lists a hidden file, so a broken hidden row is named and not dropped' {
+        $dir = Join-Path $TestDrive 'hidden/power'
+        New-Item -ItemType Directory -Path $dir -Force | Out-Null
+        $file = Join-Path $dir '.hidden_one.json'    # a dot name is hidden on Linux
+        Set-Content -LiteralPath $file -Value '{ "kind": ' -Encoding UTF8
+        if ($env:OS -ceq 'Windows_NT') { [IO.File]::SetAttributes($file, [IO.FileAttributes]::Hidden) }
+        { Get-FpsCatalogue -Root (Join-Path $TestDrive 'hidden') } | Should -Throw -ExpectedMessage '*hidden_one.json*'
+    }
+
+    Context 'embedded catalogue (bundle)' {
+        BeforeEach {
+            $script:FpsEmbeddedCatalogue = @([pscustomobject]@{ Id = 'mem:one'; Category = 'mem'; Name = 'one'; Data = [pscustomobject]@{ kind = 'manual' } })
+        }
+        AfterEach {
+            $script:FpsEmbeddedCatalogue = $null
+            $script:FpsEmbeddedSchemaVersion = $null
+        }
+
+        It 'returns the embedded rows when the bundle carries the schema version this runtime reads' {
+            $script:FpsSchemaVersion | Should -BeOfType [int]
+            $script:FpsEmbeddedSchemaVersion = $script:FpsSchemaVersion
+            $rows = @(Get-FpsCatalogue)
+            $rows.Count | Should -Be 1
+            $rows[0].Id | Should -BeExactly 'mem:one'
+        }
+
+        It 'refuses an embedded catalogue of another schema version' {
+            $script:FpsEmbeddedSchemaVersion = $script:FpsSchemaVersion + 1
+            { Get-FpsCatalogue } | Should -Throw -ExpectedMessage '*schema version*'
+        }
+
+        It 'refuses an embedded catalogue that carries no schema version' {
+            $script:FpsEmbeddedSchemaVersion = $null
+            { Get-FpsCatalogue } | Should -Throw -ExpectedMessage '*schema version*'
+        }
+
+        It 'refuses a schema version that is the right number as text' {
+            $script:FpsEmbeddedSchemaVersion = [string]$script:FpsSchemaVersion
+            { Get-FpsCatalogue } | Should -Throw -ExpectedMessage '*schema version*'
+        }
+    }
 }
 
 Describe 'Command invoker' {

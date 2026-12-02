@@ -4,6 +4,7 @@
   "why": { "en": "RK1 fixture: the risk is advanced and nothing tells the user what it costs.", "tr": "RK1 fiksturu: risk ileri duzeydir ve kullaniciya bedelini soyleyen bir sey yoktur." },
   "fixed": { "en": "Fixture fixed.", "tr": "Fikstur duzeldi." },
   "risk": "advanced",
+  "perUser": true,
   "sources": [
     "https://learn.microsoft.com/powershell/module/microsoft.powershell.management/set-itemproperty",
     "https://learn.microsoft.com/powershell/module/microsoft.powershell.management/get-itemproperty"

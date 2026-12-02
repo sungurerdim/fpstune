@@ -4,6 +4,7 @@
   "why": { "en": "LN3 fixture: detect has one closing parenthesis too many.", "tr": "LN3 fiksturu: detect bir fazla kapanan parantez icerir." },
   "fixed": { "en": "Fixture fixed.", "tr": "Fikstur duzeldi." },
   "risk": "safe",
+  "perUser": true,
   "sources": ["https://learn.microsoft.com/powershell/module/microsoft.powershell.management/get-itemproperty"],
   "gain": ["experience"],
   "applicable": "$true",

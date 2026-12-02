@@ -4,6 +4,7 @@
   "why": { "en": "LN1 fixture: target computes from what an exe printed.", "tr": "LN1 fiksturu: target bir exe ciktisindan hesaplanir." },
   "fixed": { "en": "Fixture fixed.", "tr": "Fikstur duzeldi." },
   "risk": "safe",
+  "perUser": true,
   "sources": ["https://learn.microsoft.com/windows-hardware/design/device-experiences/powercfg-command-line-options"],
   "gain": ["fps"],
   "detect": "[string](Get-ItemProperty -Path 'HKCU:\\Software\\FpsTuneFixture' -Name Value -ErrorAction Stop).Value",

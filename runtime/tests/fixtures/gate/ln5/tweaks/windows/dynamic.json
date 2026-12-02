@@ -4,6 +4,7 @@
   "why": { "en": "LN5 fixture: detect runs a string, so no rule can see what it reads.", "tr": "LN5 fiksturu: detect bir metni calistirir, bu yuzden hicbir kural ne okudugunu goremez." },
   "fixed": { "en": "Fixture fixed.", "tr": "Fikstur duzeldi." },
   "risk": "safe",
+  "perUser": true,
   "sources": ["https://learn.microsoft.com/powershell/module/microsoft.powershell.utility/invoke-expression"],
   "gain": ["experience"],
   "detect": "Invoke-Expression ('[string](Get-ItemProperty -Path ''HKCU:\\Software\\FpsTuneFixture'' -Name Value).Value')",

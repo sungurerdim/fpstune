@@ -4,6 +4,7 @@
   "why": { "en": "LN2 fixture: detect matches a description Windows writes in its own language.", "tr": "LN2 fiksturu: detect Windows'un kendi dilinde yazdigi bir aciklamayi eslestirir." },
   "fixed": { "en": "Fixture fixed.", "tr": "Fikstur duzeldi." },
   "risk": "safe",
+  "perUser": true,
   "sources": ["https://learn.microsoft.com/powershell/module/netadapter/get-netadapter"],
   "gain": ["network"],
   "detect": "[string]@(Get-NetAdapter | Where-Object { $_.InterfaceDescription -clike '*Intel*' }).Count",

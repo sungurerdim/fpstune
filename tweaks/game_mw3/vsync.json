@@ -1,0 +1,44 @@
+{
+  "kind": "tweak",
+  "guard": true,
+  "title": {
+    "en": "Turn off the game's own V-Sync in MW3",
+    "tr": "MW3'te oyunun kendi V-Sync'ini kapat"
+  },
+  "why": {
+    "en": "On a variable refresh rate display, V-Sync in the graphics driver and a frame rate limit already stop tearing. The game's own V-Sync on top only holds frames back and delays what you do.",
+    "tr": "Değişken yenileme hızlı ekranda, ekran kartı sürücüsündeki V-Sync ve kare hızı sınırı yırtılmayı zaten önler. Bunun üstüne oyunun kendi V-Sync'i yalnızca kareleri bekletir ve yaptığınız şeyi geciktirir."
+  },
+  "fixed": {
+    "en": "The game's own V-Sync is off in matches.",
+    "tr": "Oyunun kendi V-Sync'i maçlarda kapalı."
+  },
+  "risk": "advanced",
+  "riskNote": {
+    "en": "If V-Sync is off in the graphics driver too, tearing can show when the frame rate passes the refresh rate.",
+    "tr": "V-Sync ekran kartı sürücüsünde de kapalıysa, kare hızı yenileme hızını geçtiğinde yırtılma görülebilir."
+  },
+  "sources": [
+    {
+      "gameFile": "players/options.4.cod23.cst",
+      "quote": "VSync"
+    },
+    "https://www.nvidia.com/en-us/geforce/guides/system-latency-optimization-guide",
+    "https://www.charlieintel.com/call-of-duty/best-modern-warfare-3-pc-settings-279371/",
+    "https://www.dexerto.com/call-of-duty/modern-warfare-3-best-settings-on-pc-for-fps-graphics-visibility-more-2336306/"
+  ],
+  "gain": [
+    "latency"
+  ],
+  "perUser": true,
+  "restart": "none",
+  "gateNote": {
+    "LN6": "VSync is the layer name in the runtime's own frame pacing table (driver or game), not text that Windows or a driver prints."
+  },
+  "applicable": "$vrr = $false; foreach ($v in @('nvidia', 'amd', 'intel')) { if ((Test-FpsRenderingVendor -Vendor $v) -and (Test-FpsVrrPanel -Vendor $v) -and ((Get-FpsFramePacing -Vendor $v -Panels @()).VSync -ceq 'driver')) { $vrr = $true } }; if (-not $vrr) { $false } else { $f = Get-FpsMw3OptionsFile; if (-not $f) { $false } else { try { $null = Get-FpsGameValue -Path $f -Format cst -Key 'VSync'; $true } catch { if ($_.FullyQualifiedErrorId -cnotlike 'key-missing*' -and $_.FullyQualifiedErrorId -cnotlike 'file-missing*') { throw }; $false } } }",
+  "detect": "Get-FpsGameValue -Path (Get-FpsMw3OptionsFile) -Format cst -Key 'VSync'",
+  "target": {
+    "value": "disabled"
+  },
+  "apply": "$null = Set-FpsGameValue -Path (Get-FpsMw3OptionsFile) -Format cst -Key 'VSync' -Value ([string]$Target) -Game 'mw3'"
+}

@@ -1,0 +1,50 @@
+{
+  "kind": "tweak",
+  "guard": true,
+  "title": {
+    "en": "Turn off DLSS ray reconstruction in MW3",
+    "tr": "MW3'te DLSS ışın yeniden yapılandırmayı kapat"
+  },
+  "why": {
+    "en": "Ray reconstruction cleans up the path traced picture of the lobby and the weapon screens, never a match. It works the graphics card there for nothing you play; the game ships it off.",
+    "tr": "Işın yeniden yapılandırma, lobinin ve silah ekranlarının ışın yolu izlemeli görüntüsünü temizler, maçı asla. Orada ekran kartını oynamadığınız bir şey için çalıştırır; oyun bunu kapalı sunar."
+  },
+  "fixed": {
+    "en": "DLSS ray reconstruction is off.",
+    "tr": "DLSS ışın yeniden yapılandırma kapalı."
+  },
+  "risk": "advanced",
+  "riskNote": {
+    "en": "If you had turned it on, path traced lighting in the lobby and the weapon screens looks noisier.",
+    "tr": "Bunu açtıysanız lobi ve silah ekranlarındaki ışın yolu izlemeli aydınlatma daha parazitli görünür."
+  },
+  "sources": [
+    {
+      "gameFile": "players/options.4.cod23.cst",
+      "quote": "DlssRR"
+    },
+    "https://www.nvidia.com/en-us/geforce/technologies/dlss/",
+    "https://www.charlieintel.com/call-of-duty/best-modern-warfare-3-pc-settings-279371/",
+    "https://www.dexerto.com/call-of-duty/modern-warfare-3-best-settings-on-pc-for-fps-graphics-visibility-more-2336306/"
+  ],
+  "gain": [
+    "thermal"
+  ],
+  "vendor": "nvidia",
+  "siblings": {
+    "amd": {
+      "gap": "No FSR ray regeneration key is on record in this game's options file."
+    },
+    "intel": {
+      "gap": "XeSS has no ray reconstruction path, so there is nothing to turn off."
+    }
+  },
+  "perUser": true,
+  "restart": "none",
+  "applicable": "if (-not (Test-FpsRenderingVendor -Vendor 'nvidia')) { $false } else { $f = Get-FpsMw3OptionsFile; if (-not $f) { $false } else { try { $null = Get-FpsGameValue -Path $f -Format cst -Key 'DlssRR'; $true } catch { if ($_.FullyQualifiedErrorId -cnotlike 'key-missing*' -and $_.FullyQualifiedErrorId -cnotlike 'file-missing*') { throw }; $false } } }",
+  "detect": "Get-FpsGameValue -Path (Get-FpsMw3OptionsFile) -Format cst -Key 'DlssRR'",
+  "target": {
+    "value": "false"
+  },
+  "apply": "$null = Set-FpsGameValue -Path (Get-FpsMw3OptionsFile) -Format cst -Key 'DlssRR' -Value ([string]$Target) -Game 'mw3'"
+}

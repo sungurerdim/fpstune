@@ -144,7 +144,7 @@ Describe 'gate.ps1 on the clean catalogue' {
 
     It 'C8: allows several registry writes when the tweak names a compound' {
         $root = New-GateRoot -Overlay 'c8'
-        Edit-GateJson $root 'tweaks/test/two_writes.json' { param($d) Set-Field $d 'compound' 'mouse_acceleration' }
+        Edit-GateJson $root 'tweaks/windows/two_writes.json' { param($d) Set-Field $d 'compound' 'mouse_acceleration' }
         Assert-Clean (Invoke-Gate -Root $root)
     }
 }
@@ -158,7 +158,7 @@ Describe 'LN1 native exe output never feeds detect/applicable/target/instances' 
     ) {
         $root = New-GateRoot -Overlay 'ln1' -Remove @(
             @('assigned.json', 'piped.json', 'expression.json', 'instances.json') |
-                Where-Object { $_ -ne $File } | ForEach-Object { "tweaks/test/$_" })
+                Where-Object { $_ -ne $File } | ForEach-Object { "tweaks/windows/$_" })
         Assert-Finding (Invoke-Gate -Root $root) 'LN1' $File
     }
 
@@ -166,8 +166,8 @@ Describe 'LN1 native exe output never feeds detect/applicable/target/instances' 
         @{ Command = '$s = & netsh.exe interface teredo show state; [string]$s.Count' }
         @{ Command = '"$(powercfg /getactivescheme)".Length.ToString()' }
     ) {
-        $root = New-GateRoot -Overlay 'ln1' -Remove @('tweaks/test/piped.json', 'tweaks/test/expression.json', 'tweaks/test/instances.json')
-        Edit-GateJson $root 'tweaks/test/assigned.json' { param($d) Set-Field $d 'detect' $Command }
+        $root = New-GateRoot -Overlay 'ln1' -Remove @('tweaks/windows/piped.json', 'tweaks/windows/expression.json', 'tweaks/windows/instances.json')
+        Edit-GateJson $root 'tweaks/windows/assigned.json' { param($d) Set-Field $d 'detect' $Command }
         Assert-Finding (Invoke-Gate -Root $root) 'LN1' 'assigned.json'
     }
 }
@@ -382,7 +382,7 @@ Describe 'C8 one registry write per tweak unless it names a compound' {
         @{ Apply = 'Set-ItemProperty -Path ''HKCU:\Software\FpsTuneFixture'' -Name A -Value $Target; reg add HKCU\Software\FpsTuneFixture /v B /t REG_DWORD /d 1 /f' }
     ) {
         $root = New-GateRoot -Overlay 'c8'
-        Edit-GateJson $root 'tweaks/test/two_writes.json' { param($d) Set-Field $d 'apply' $Apply }
+        Edit-GateJson $root 'tweaks/windows/two_writes.json' { param($d) Set-Field $d 'apply' $Apply }
         Assert-Finding (Invoke-Gate -Root $root) 'C8' 'two_writes.json'
     }
 }
@@ -424,7 +424,7 @@ Describe 'C11 no number with %, ms or fps in title, why, fixed or riskNote' {
         @{ Field = 'riskNote'; Lang = 'tr'; Text = 'Pil omru %10 kisalir.' }
     ) {
         $root = New-GateRoot -Overlay 'c11'
-        Edit-GateJson $root 'tweaks/test/claim.json' {
+        Edit-GateJson $root 'tweaks/windows/claim.json' {
             param($d)
             $d.why.en = 'C11 fixture: the copy claims no number.'
             if ($Field -eq 'riskNote') { Set-Field $d 'riskNote' ([pscustomobject]@{ en = 'Fixture note.'; tr = 'Fikstur notu.' }) }

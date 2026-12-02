@@ -73,6 +73,22 @@
       "type": "string",
       "pattern": "^[a-z0-9]+$"
     },
+    "vendor": {
+      "description": "The GPU vendor a vendor-specific row is for. Such a row names its siblings (C10).",
+      "enum": ["nvidia", "amd", "intel"]
+    },
+    "siblings": {
+      "description": "C10: for each other GPU vendor, the row that does the same thing there (its id), or a gap with the reason no such row ships. The gate checks that both other vendors are answered.",
+      "type": "object",
+      "additionalProperties": false,
+      "minProperties": 2,
+      "maxProperties": 2,
+      "properties": {
+        "nvidia": { "$ref": "#/$defs/sibling" },
+        "amd": { "$ref": "#/$defs/sibling" },
+        "intel": { "$ref": "#/$defs/sibling" }
+      }
+    },
     "applicable": { "$ref": "#/$defs/command" },
     "instances": { "$ref": "#/$defs/command" },
     "detect": { "$ref": "#/$defs/command" },
@@ -108,6 +124,7 @@
       "enum": ["mouse_acceleration", "dns_servers", "telemetry", "dscp_qos", "browser_cache_cleanup"]
     }
   },
+  "dependentRequired": { "vendor": ["siblings"], "siblings": ["vendor"] },
   "allOf": [
     {
       "if": { "properties": { "kind": { "const": "tweak" } }, "required": ["kind"] },
@@ -208,6 +225,17 @@
         "gameFile": { "type": "string", "minLength": 1 },
         "quote": { "type": "string", "minLength": 1 }
       }
+    },
+    "sibling": {
+      "oneOf": [
+        { "$ref": "#/$defs/rowId" },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["gap"],
+          "properties": { "gap": { "type": "string", "minLength": 10 } }
+        }
+      ]
     },
     "rowId": { "type": "string", "pattern": "^[a-z0-9_]+:[a-z0-9_]+$" }
   }

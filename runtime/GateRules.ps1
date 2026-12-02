@@ -50,6 +50,13 @@
 #   EX1 a tool's "done" exit code is declared in okExit, never mapped to 0
 #       inside a command; okExit sits only on a row whose apply or revert
 #       starts a native tool
+#   GR1 a game row that writes with Set-FpsGameValue reverts with it too: the
+#       revert's -Value is the game's own default (a recorded literal or a
+#       value read from the file), never $Target and never the target value
+#       again, and a game-file source backs it; a row that restores the
+#       default is a guard with no revert
+#   VN1 a row that names a vendor names, for each other vendor, its sibling
+#       row (which exists and is that vendor's) or a gap with a reason (C10)
 #   PU1 a row whose detect, target, instances, apply or revert names the
 #       user's own state (HKCU, the profile folders) says perUser: true
 #   IN1 an instance id is not an order-dependent number or a name, and an
@@ -530,6 +537,37 @@ function Test-ExitCodeMapped($Ast) {
         }
     }
     $false
+}
+
+# GR1: the reasons the revert of a game row does not put the game's own
+# default back. $Data is the row; both scripts parse.
+function Get-GameRevertFindings($Revert, $Data) {
+    $reasons = New-Object Collections.Generic.List[string]
+    $writes = @(Find-Ast $Revert ([Management.Automation.Language.CommandAst]) | Where-Object { (Get-LowerName $_) -ceq 'set-fpsgamevalue' })
+    if ($writes.Count -eq 0) { $reasons.Add('apply writes the game file with Set-FpsGameValue, but revert does not'); return $reasons.ToArray() }
+    $target = $null
+    if ($Data.PSObject.Properties['target'] -and $Data.target.PSObject.Properties['value'] -and $Data.target.value -isnot [bool]) {
+        $target = [string]::Format([Globalization.CultureInfo]::InvariantCulture, '{0}', $Data.target.value).Trim()
+    }
+    foreach ($write in $writes) {
+        $value = $null
+        $elements = @($write.CommandElements)
+        for ($i = 1; $i -lt $elements.Count; $i++) {
+            if ($elements[$i] -is [Management.Automation.Language.CommandParameterAst] -and $elements[$i].ParameterName -ceq 'Value') {
+                if ($elements[$i].Argument) { $value = $elements[$i].Argument } elseif ($i + 1 -lt $elements.Count) { $value = $elements[$i + 1] }
+            }
+        }
+        if ($null -eq $value -or $value.Extent.Text -cmatch '\$Target\b') {
+            $reasons.Add('revert writes $Target; it writes the game''s own default: a recorded literal, or the value the file''s own comment states')
+        }
+        elseif ($value -is [Management.Automation.Language.ConstantExpressionAst] -and $null -ne $target -and [string]::Equals([string]::Format([Globalization.CultureInfo]::InvariantCulture, '{0}', $value.Value).Trim(), $target, [StringComparison]::Ordinal)) {
+            $reasons.Add("revert writes the target '$target' again; a row that restores the game's default is a guard (guard: true) with no revert")
+        }
+    }
+    $fromFile = $false
+    foreach ($source in @($Data.sources)) { if ($source -is [pscustomobject]) { $fromFile = $true } }
+    if (-not $fromFile) { $reasons.Add('no game-file source records the default that revert writes') }
+    @($reasons | Select-Object -Unique)
 }
 
 # CL1: the reasons a cleanup row could delete or report something it did not
@@ -1024,6 +1062,36 @@ function Invoke-GateRules {
                         foreach ($reason in @(Get-CleanupFindings $detectScript $applyScript)) { Add-Finding 'CL1' $file $reason }
                     }
                 }
+
+                # GR1
+                if ($row.Category -cmatch $gameCategoryRe -and [string]$data.kind -ceq 'tweak' -and $data.PSObject.Properties['revert'] -and $data.revert -is [string] -and $data.apply -is [string]) {
+                    $applyScript = Read-Script $data.apply
+                    $revertScript = Read-Script $data.revert
+                    if ($applyScript.Errors.Count -eq 0 -and $revertScript.Errors.Count -eq 0 -and
+                        @(Find-Ast $applyScript.Ast ([Management.Automation.Language.CommandAst]) | Where-Object { (Get-LowerName $_) -ceq 'set-fpsgamevalue' }).Count -gt 0) {
+                        foreach ($reason in @(Get-GameRevertFindings $revertScript.Ast $data)) { Add-Finding 'GR1' $file $reason }
+                    }
+                }
+
+                # VN1
+                $vendor = $data.PSObject.Properties['vendor']
+                if ($vendor -and $vendor.Value -is [string]) {
+                    $siblings = $data.PSObject.Properties['siblings']
+                    foreach ($other in @('nvidia', 'amd', 'intel' | Where-Object { $_ -cne $vendor.Value })) {
+                        $entry = $null
+                        if ($siblings -and $siblings.Value -is [pscustomobject] -and $siblings.Value.PSObject.Properties[$other]) { $entry = $siblings.Value.PSObject.Properties[$other].Value }
+                        if ($entry -is [string]) {
+                            $sibling = @($rows | Where-Object { $_.Id -ceq $entry })
+                            if ($sibling.Count -eq 0) { Add-Finding 'VN1' $file "siblings.$other names $entry, which is not a row" }
+                            elseif (-not $sibling[0].Data.PSObject.Properties['vendor'] -or [string]$sibling[0].Data.vendor -cne $other) { Add-Finding 'VN1' $file "siblings.$other names $entry, which is not a row of the vendor $other" }
+                        }
+                        elseif ($entry -isnot [pscustomobject] -or -not $entry.PSObject.Properties['gap'] -or $entry.gap -isnot [string] -or $entry.gap.Trim().Length -lt 10) {
+                            Add-Finding 'VN1' $file "the row is for $($vendor.Value) and names no sibling row and no gap with a reason for $other (C10)"
+                        }
+                    }
+                    if ($siblings -and $siblings.Value -is [pscustomobject] -and $siblings.Value.PSObject.Properties[$vendor.Value]) { Add-Finding 'VN1' $file "siblings names the row's own vendor $($vendor.Value)" }
+                }
+                elseif ($data.PSObject.Properties['siblings']) { Add-Finding 'VN1' $file 'siblings is set on a row that names no vendor' }
 
                 # EX1
                 if ($data.PSObject.Properties['okExit'] -and -not $startsTool) {

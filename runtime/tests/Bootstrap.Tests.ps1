@@ -10,6 +10,8 @@
 #   - Deterministic: two builds of the same tree have the same SHA-256.
 #   - Prints the bundle SHA-256 as 64 upper-case hex characters.
 #   - With -RunOut it writes run.ps1 with the three placeholders filled.
+#   - With -Tag and -BundleUrl it refuses a URL that does not hold the tag
+#     as one of its path segments (R2r): run.ps1 never pins another release.
 # Bundle
 #   - param([switch]$NoMain): with -NoMain it only defines its functions and
 #     loads the embedded data; the main flow does not start.
@@ -42,7 +44,7 @@ BeforeAll {
     $script:tweaksRoot = Join-Path $PSScriptRoot 'fixtures/bootstrap/tweaks'
     $script:utf8 = New-Object System.Text.UTF8Encoding($false)
     $script:utf8Strict = New-Object System.Text.UTF8Encoding($false, $true)
-    $script:testUrl = 'https://example.invalid/fpstune-bundle.ps1'
+    $script:testUrl = 'https://example.invalid/download/v0.0.0-test/fpstune-bundle.ps1'
     $script:testTag = 'v0.0.0-test'
 
     # Mock bodies run in the caller's scope (run.ps1 has its own script scope),
@@ -545,14 +547,48 @@ Describe 'tools/build.ps1 security (U7b)' {
     }
 
     It 'N3: -Tag and -BundleUrl with a trailing newline are refused' -ForEach @(
-        @{ Tag = "v1.0`n"; Url = 'https://example.invalid/b.ps1' },
-        @{ Tag = 'v1.0'; Url = "https://example.invalid/b.ps1`n" }
+        @{ Tag = "v1.0`n"; Url = 'https://example.invalid/v1.0/b.ps1' },
+        @{ Tag = 'v1.0'; Url = "https://example.invalid/v1.0/b.ps1`n" }
     ) {
         $dir = Join-Path $TestDrive ('n3-' + [guid]::NewGuid().ToString('N'))
         New-Item -ItemType Directory -Path $dir | Out-Null
         $r = Invoke-FpsBuild -Out (Join-Path $dir 'b.ps1') -Extra @('-RunOut', (Join-Path $dir 'run.ps1'), '-Tag', $Tag, '-BundleUrl', $Url)
         $r.ExitCode | Should -Not -Be 0 -Because ($r.Output -join "`n")
         Test-Path -LiteralPath (Join-Path $dir 'run.ps1') | Should -BeFalse
+    }
+
+    It 'R2r: refuses a -BundleUrl that <Why>, writing nothing' -ForEach @(
+        @{ Why = 'names no tag'; Url = 'https://example.invalid/releases/download/fpstune.ps1' }
+        @{ Why = 'names another tag'; Url = 'https://example.invalid/releases/download/v1.0.1/fpstune.ps1' }
+        @{ Why = 'holds the tag only inside a longer segment'; Url = 'https://example.invalid/releases/download/v1.0.0-rc1/fpstune.ps1' }
+        @{ Why = 'holds the tag only inside the file name'; Url = 'https://example.invalid/releases/download/fpstune-v1.0.0.ps1' }
+        @{ Why = 'holds the tag in another letter case'; Url = 'https://example.invalid/releases/download/V1.0.0/fpstune.ps1' }
+        @{ Why = 'holds the tag only in its query'; Url = 'https://example.invalid/releases/download/fpstune.ps1?tag=/v1.0.0/' }
+    ) {
+        $dir = Join-Path $TestDrive ('r2r-' + [guid]::NewGuid().ToString('N'))
+        New-Item -ItemType Directory -Path $dir | Out-Null
+        $r = Invoke-FpsBuild -Out (Join-Path $dir 'b.ps1') -Extra @('-RunOut', (Join-Path $dir 'run.ps1'), '-Tag', 'v1.0.0', '-BundleUrl', $Url)
+        $r.ExitCode | Should -Not -Be 0 -Because ($r.Output -join "`n")
+        ($r.Output -join "`n") | Should -Match 'v1\.0\.0'
+        ($r.Output -join "`n") | Should -Match '-BundleUrl'
+        @(Get-ChildItem -LiteralPath $dir -Force).Count | Should -Be 0 -Because 'neither the bundle nor run.ps1 is written'
+    }
+
+    It 'R2r: the same check holds without -RunOut' {
+        $dir = Join-Path $TestDrive ('r2r-' + [guid]::NewGuid().ToString('N'))
+        New-Item -ItemType Directory -Path $dir | Out-Null
+        $r = Invoke-FpsBuild -Out (Join-Path $dir 'b.ps1') -Extra @('-Tag', 'v1.0.0', '-BundleUrl', 'https://example.invalid/releases/download/v1.0.1/fpstune.ps1')
+        $r.ExitCode | Should -Not -Be 0 -Because ($r.Output -join "`n")
+        @(Get-ChildItem -LiteralPath $dir -Force).Count | Should -Be 0
+    }
+
+    It 'R2r: builds when the tag is a path segment of -BundleUrl' {
+        $dir = Join-Path $TestDrive ('r2r-' + [guid]::NewGuid().ToString('N'))
+        New-Item -ItemType Directory -Path $dir | Out-Null
+        $url = 'https://example.invalid/releases/download/v1.0.0/fpstune.ps1'
+        $r = Invoke-FpsBuild -Out (Join-Path $dir 'b.ps1') -Extra @('-RunOut', (Join-Path $dir 'run.ps1'), '-Tag', 'v1.0.0', '-BundleUrl', $url)
+        $r.ExitCode | Should -Be 0 -Because ($r.Output -join "`n")
+        [IO.File]::ReadAllText((Join-Path $dir 'run.ps1')).Contains("'$url'") | Should -BeTrue
     }
 
     It 'N4: builds a committed clean tweak tree' {

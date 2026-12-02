@@ -995,8 +995,7 @@ $state = @($global:FpsE2E.Keys | Sort-Object | ForEach-Object { "$_=$($global:Fp
             "*$($row.advanced.title.$lang)"
             "*! $($row.advanced.riskNote.$lang.Substring(0, 40))*"
             (Format-E2E $s.'summary.manualHeading' 1)
-            " - $($row.manual.title.$lang)"
-            "    3. $($row.manual.steps.$lang[2])"
+            "   - $($row.manual.title.$lang)"
             "$((Format-E2E $s.applyPrompt 4).Substring(0, 40))*"
             $s.'progress.restoreTaking'
             $s.'progress.restoreDone'
@@ -1012,6 +1011,9 @@ $state = @($global:FpsE2E.Keys | Sort-Object | ForEach-Object { "$_=$($global:Fp
             "$((Format-E2E $s.'closing.failedName' $row.fix_c.title.$lang).Substring(0, 40))*"
             $s.applyReboot
             $s.'closing.undoNoSite'
+            (Format-E2E $s.'summary.manualHeading' 1)
+            " - $($row.manual.title.$lang)"
+            "    3. $($row.manual.steps.$lang[2])"
         )
         $at = -1
         foreach ($like in $expected) {
@@ -1020,13 +1022,14 @@ $state = @($global:FpsE2E.Keys | Sort-Object | ForEach-Object { "$_=$($global:Fp
             $next | Should -BeGreaterThan $at -Because "'$like' comes after line $at of:`n$($lines -join "`n")"
             $at = $next
         }
-        $at | Should -Be ($lines.Count - 1) -Because 'the undo line is the last one'
+        $at | Should -Be ($lines.Count - 1) -Because 'the steps of the manual setting come last'
     }
 
     It 'typing anything at the first question changes nothing' {
         $s = Read-E2EJson (Join-Path $script:runtimeRoot 'strings/en.json')
         $r = Invoke-E2E 'en' @('n')
         $r.State | Should -BeExactly ''
-        @($r.Lines)[-1] | Should -BeExactly $s.applyCancelled
+        @($r.Lines) | Should -Contain $s.applyCancelled
+        @($r.Lines)[-1] | Should -BeLikeExactly '    3. *' -Because 'the steps of the manual setting are still shown'
     }
 }

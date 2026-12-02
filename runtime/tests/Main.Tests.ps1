@@ -154,7 +154,7 @@ Describe 'Invoke-FpsMain' {
             Should -Invoke Read-Host -Times 0 -Exactly
             Should -Invoke Invoke-FpsApply -Times 0 -Exactly
             Should -Invoke Get-FpsRestoreCapability -Times 0 -Exactly
-            $script:events[-1] | Should -BeExactly ('LINE ' + $script:s.'closing.nothing')
+            $script:events | Should -Contain ('LINE ' + $script:s.'closing.nothing')
         }
     }
 
@@ -415,6 +415,23 @@ Describe 'Invoke-FpsMain' {
                 if ($event -clike 'LINE *') { $event.Length - 5 | Should -BeLessOrEqual 80 -Because $event }
                 if ($event -clike 'PROMPT *') { $event.Length - 7 + 2 | Should -BeLessOrEqual 80 -Because "$event (Read-Host adds a colon and a space)" }
             }
+        }
+
+        It 'prints the steps of the manual settings last, however the run ends (<Name>)' -ForEach @(
+            @{ Name = 'applied'; Fix = $true; Answer = ''; Before = 'closing.done' }
+            @{ Name = 'cancelled'; Fix = $true; Answer = 'n'; Before = 'applyCancelled' }
+            @{ Name = 'nothing to fix'; Fix = $false; Answer = $null; Before = 'closing.nothing' }
+        ) {
+            $script:states = @(New-State 'a:manual' 'manual')
+            if ($Fix) { $script:states += New-State 'a:one' }
+            if ($null -ne $Answer) { $script:answers.Enqueue($Answer) }
+            Invoke-FpsMain
+            $steps = Find-Event ('LINE ' + $script:s.'manual.stepsNote')
+            $steps | Should -BeGreaterThan (Find-Event ('LINE ' + (Format-One $Before 1, 0)))
+            $script:events[$steps - 1] | Should -BeExactly ('LINE ' + (Format-One 'summary.manualHeading' 1))
+            $script:events[$steps + 1] | Should -BeExactly 'LINE  - Title of a:manual'
+            $script:events[-1] | Should -BeExactly ('LINE     ' + $script:s.manualNoSteps)
+            @($script:events | Where-Object { $_ -ceq ('LINE     ' + $script:s.manualNoSteps) }).Count | Should -Be 1 -Because 'the summary lists a manual setting by title only'
         }
 
         It 'hands Detect whether another account approved, so per-user settings are left alone (<Other>)' -ForEach @(@{ Other = $true }, @{ Other = $false }) {

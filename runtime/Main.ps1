@@ -182,9 +182,12 @@ function Invoke-FpsMain {
       settings part ended, and only by a bundle that carries it. Its word
       starts Invoke-FpsDoctor; any other answer ends the run.
     #>
-    Invoke-FpsMainSettings
-    if (-not (Test-FpsDoctorOffered)) { return }
     $language = Get-FpsLanguage
+    $settings = Invoke-FpsMainSettings
+    # Last, so the list of what was changed is not pushed off the screen by them.
+    $steps = @(Format-FpsManualSteps -Rows @($settings.States) -Language $language)
+    if ($steps.Count -gt 0) { Write-FpsLine $steps }
+    if (-not (Test-FpsDoctorOffered)) { return }
     $answer = Read-FpsAnswer -Lines (Format-FpsDoctorOffer -Language $language)
     $word = [string](Get-FpsStrings -Language $language).'doctor.word'
     if ([string]::Equals($answer.Trim(), $word, [StringComparison]::OrdinalIgnoreCase)) { Invoke-FpsDoctor }
@@ -200,6 +203,9 @@ function Invoke-FpsMainSettings {
       types the confirmation word at a second prompt. When no restore point
       can be made the screen says so before any prompt. No phase is silent:
       header before detect, a line per applied row, closing lines.
+    .OUTPUTS
+      States (every detect state) and Run (what the Apply calls did),
+      however the run ended.
     #>
     $language = Get-FpsLanguage
     $s = Get-FpsStrings -Language $language
@@ -216,6 +222,7 @@ function Invoke-FpsMainSettings {
     $otherUser = [bool](Test-FpsOtherUser)
     if ($otherUser) { Write-FpsLine (Format-FpsWrapped -Text $s.'main.otherUser') }
     $states = @(Get-FpsState -Language $language -OtherUser:$otherUser)
+    $done = [pscustomobject]@{ States = $states; Run = $run }
     Write-FpsLine ''
     # Preflight: a running game or launcher gets one line, and Apply skips its settings.
     Write-FpsLine (Format-FpsSummary -Rows $states -Language $language -RunningGames @(Get-FpsRunningGames -Rows $states))
@@ -224,7 +231,7 @@ function Invoke-FpsMainSettings {
     $split = Split-FpsByRisk -Rows @($states | Where-Object { $_.Class -ceq 'will-fix' -or $_.Class -ceq 'cleanup' })
     if (($split.Default.Count + $split.Advanced.Count) -eq 0) {
         Write-FpsLine (Format-FpsClosing -SiteUrl $script:FpsSiteUrl -Language $language)
-        return
+        return $done
     }
 
     # Said before any prompt, so the answer that follows is an informed one.
@@ -235,7 +242,7 @@ function Invoke-FpsMainSettings {
 
     if ($split.Default.Count -gt 0) {
         $answer = Read-FpsAnswer -Lines (Format-FpsPrompt -Count $split.Default.Count -Language $language -NoRestorePoint:($restore -ceq 'disabled'))
-        if ($answer -cne '') { Write-FpsLine $s.applyCancelled; return }
+        if ($answer -cne '') { Write-FpsLine $s.applyCancelled; return $done }
         $run.NoPointOk = $restore -ceq 'disabled'
         Invoke-FpsMainApply -Rows $split.Default -Run $run -Strings $s -Language $language
     }
@@ -250,8 +257,9 @@ function Invoke-FpsMainSettings {
         }
     }
 
-    if (-not $run.Applied) { Write-FpsLine ''; Write-FpsLine $s.applyCancelled; return }
+    if (-not $run.Applied) { Write-FpsLine ''; Write-FpsLine $s.applyCancelled; return $done }
     Write-FpsLine (Format-FpsClosing -Fixed $run.Counts.fixed -Failed $run.Counts.failed -Skipped $run.Counts.skipped -FailedNames $run.FailedNames -FixedRows $run.FixedRows -RebootNeeded:$run.RebootNeeded -NoRestorePoint:$run.NoPoint -SiteUrl $script:FpsSiteUrl -Language $language)
+    $done
 }
 
 # ---- The doctor (#131, units F1 and E1) ----

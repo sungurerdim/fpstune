@@ -201,24 +201,83 @@ function Get-FpsGainCounts {
     }
 }
 
+function Get-FpsCategoryGroups {
+    <#
+    .SYNOPSIS
+      The states under the display name of their category: Name and Rows, in
+      the order each category first appears, the states in their own order.
+    .DESCRIPTION
+      The category is the folder part of the catalogue id; its display name
+      is the string category.<folder>, else the folder name itself.
+    #>
+    param([AllowEmptyCollection()][object[]]$Rows = @(), $Strings)
+    $groups = [ordered]@{}
+    foreach ($row in $Rows) {
+        $folder = ([string]$row.Id).Split(':')[0]
+        if (-not $groups.Contains($folder)) { $groups[$folder] = New-Object System.Collections.Generic.List[object] }
+        $groups[$folder].Add($row)
+    }
+    foreach ($folder in $groups.Keys) {
+        $name = $Strings.PSObject.Properties["category.$folder"]
+        $name = if ($name -and $name.Value) { [string]$name.Value } else { $folder }
+        [pscustomobject]@{ Name = $name; Rows = $groups[$folder].ToArray() }
+    }
+}
+
 function Format-FpsFixList {
-    # The numbered list of settings to fix: title, a restart tag, and the risk note under it.
+    # The settings to fix, under the name of their category: a number that
+    # runs on through the categories, the title, a restart tag, and the risk
+    # note under it.
     param([object[]]$Rows, $Strings, [string]$Language)
     $inv = [Globalization.CultureInfo]::InvariantCulture
-    $width = $Rows.Count.ToString($inv).Length + 2
-    for ($n = 0; $n -lt $Rows.Count; $n++) {
-        $row = $Rows[$n]
-        $name = Get-FpsRowName -Row $row -Language $Language
-        if ([string](Get-FpsEntryField -State $row -Name 'restart') -ceq 'reboot') { $name = "$name $($Strings.'summary.restartTag')" }
-        # A cleanup shows the size its detect measured; none when it is not known.
-        $bytes = [long]0
-        if ($row.Class -ceq 'cleanup' -and [long]::TryParse([string]$row.Current, [ref]$bytes) -and $bytes -gt 0) {
-            $name = "$name ($(Format-FpsSize -Bytes $bytes -Language $Language))"
+    $width = $Rows.Count.ToString($inv).Length + 3
+    $n = 0
+    foreach ($group in @(Get-FpsCategoryGroups -Rows $Rows -Strings $Strings)) {
+        Format-FpsWrapped -Text $group.Name -Prefix ' '
+        foreach ($row in $group.Rows) {
+            $n++
+            $name = Get-FpsRowName -Row $row -Language $Language
+            if ([string](Get-FpsEntryField -State $row -Name 'restart') -ceq 'reboot') { $name = "$name $($Strings.'summary.restartTag')" }
+            # A cleanup shows the size its detect measured; none when it is not known.
+            $bytes = [long]0
+            if ($row.Class -ceq 'cleanup' -and [long]::TryParse([string]$row.Current, [Globalization.NumberStyles]::AllowLeadingSign, $inv, [ref]$bytes) -and $bytes -gt 0) {
+                $name = "$name ($(Format-FpsSize -Bytes $bytes -Language $Language))"
+            }
+            $prefix = $n.ToString($inv).PadLeft($width) + '. '
+            Format-FpsWrapped -Text $name -Prefix $prefix
+            $note = Get-FpsLocalText -Pair (Get-FpsEntryField -State $row -Name 'riskNote') -Language $Language
+            if ($note) { Format-FpsWrapped -Text $note -Prefix ((' ' * $prefix.Length) + '! ') }
         }
-        $prefix = ($n + 1).ToString($inv).PadLeft($width) + '. '
-        Format-FpsWrapped -Text $name -Prefix $prefix
-        $note = Get-FpsLocalText -Pair (Get-FpsEntryField -State $row -Name 'riskNote') -Language $Language
-        if ($note) { Format-FpsWrapped -Text $note -Prefix ((' ' * $prefix.Length) + '! ') }
+    }
+}
+
+function Format-FpsManualSteps {
+    <#
+    .SYNOPSIS
+      The steps of every manual state, numbered, for the end of a run. Pure:
+      returns lines; none when no state is manual.
+    .DESCRIPTION
+      The summary lists these by title only, so the list of what Enter fixes
+      stays on one screen. The steps come last, when the user has the time.
+    #>
+    param(
+        [AllowEmptyCollection()][object[]]$Rows = @(),
+        [ValidateSet('en', 'tr')][string]$Language = 'en'
+    )
+    $s = Get-FpsStrings -Language $Language
+    $inv = [Globalization.CultureInfo]::InvariantCulture
+    $manual = @($Rows | Where-Object { $null -ne $_ -and $_.Class -ceq 'manual' })
+    if ($manual.Count -eq 0) { return }
+    ''
+    [string]::Format($inv, $s.'summary.manualHeading', $manual.Count)
+    Format-FpsWrapped -Text $s.'manual.stepsNote'
+    foreach ($row in $manual) {
+        $steps = @(Get-FpsLocalList -Pair (Get-FpsEntryField -State $row -Name 'steps') -Language $Language)
+        Format-FpsWrapped -Text (Get-FpsRowName -Row $row -Language $Language) -Prefix ' - '
+        if ($steps.Count -eq 0) { Format-FpsWrapped -Text $s.manualNoSteps -Prefix '    ' }
+        for ($n = 0; $n -lt $steps.Count; $n++) {
+            Format-FpsWrapped -Text $steps[$n] -Prefix "    $(($n + 1).ToString($inv)). "
+        }
     }
 }
 
@@ -228,8 +287,10 @@ function Format-FpsSummary {
       Returns the summary lines for a set of detect results.
     .PARAMETER Rows
       States from Get-FpsRowState / Get-FpsState (Class, RowId, Id, Entry).
-      Titles and steps come from state.Entry (the catalogue entry), or from
-      Title / Steps properties on the state itself.
+      Titles come from state.Entry (the catalogue entry), or from a Title
+      property on the state itself. States that are already right, not on
+      this PC or unreadable are counts only; the others are listed by title
+      under the display name of their category.
     .PARAMETER Language
       en or tr.
     .PARAMETER RunningGames
@@ -310,29 +371,16 @@ function Format-FpsSummary {
         foreach ($line in @(Format-FpsWrapped -Text ([string]::Format($inv, $s.'summary.gameRunning', $name, $held)))) { $lines.Add($line) }
     }
 
+    # By title only: the steps are printed at the end (Format-FpsManualSteps).
     if ($manual.Count -gt 0) {
         $lines.Add('')
         $lines.Add([string]::Format($inv, $s.'summary.manualHeading', $manual.Count))
         foreach ($line in @(Format-FpsWrapped -Text $s.'summary.manualNote')) { $lines.Add($line) }
-        foreach ($row in $manual) {
-            $steps = @(Get-FpsLocalList -Pair (Get-FpsEntryField -State $row -Name 'steps') -Language $Language)
-            foreach ($line in @(Format-FpsWrapped -Text (Get-FpsRowName -Row $row -Language $Language) -Prefix ' - ')) { $lines.Add($line) }
-            if ($steps.Count -eq 0) {
-                foreach ($line in @(Format-FpsWrapped -Text $s.manualNoSteps -Prefix '    ')) { $lines.Add($line) }
+        foreach ($group in @(Get-FpsCategoryGroups -Rows $manual -Strings $s)) {
+            foreach ($line in @(Format-FpsWrapped -Text $group.Name -Prefix ' ')) { $lines.Add($line) }
+            foreach ($row in $group.Rows) {
+                foreach ($line in @(Format-FpsWrapped -Text (Get-FpsRowName -Row $row -Language $Language) -Prefix '   - ')) { $lines.Add($line) }
             }
-            for ($n = 0; $n -lt $steps.Count; $n++) {
-                $number = ($n + 1).ToString($inv)
-                foreach ($line in @(Format-FpsWrapped -Text $steps[$n] -Prefix "    $number. ")) { $lines.Add($line) }
-            }
-        }
-    }
-
-    if ($unreadable.Count -gt 0) {
-        $lines.Add('')
-        $lines.Add([string]::Format($inv, $s.'summary.unreadableHeading', $unreadable.Count))
-        foreach ($line in @(Format-FpsWrapped -Text $s.'summary.unreadableNote')) { $lines.Add($line) }
-        foreach ($row in $unreadable) {
-            foreach ($line in @(Format-FpsWrapped -Text (Get-FpsRowName -Row $row -Language $Language) -Prefix ' - ')) { $lines.Add($line) }
         }
     }
 

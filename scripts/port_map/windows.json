@@ -33,10 +33,10 @@
     {"id": "system:vm_platform", "state": "pending", "unit": "S5e"},
     {"id": "system:widgets", "state": "ported", "row": "windows:widgets", "unit": "S5b"},
     {"id": "system:windows_update_mode", "state": "pending-owner", "note": "Notify-only delays security updates; whether Home honours the policy key is unverified. Default: drop."},
-    {"id": "timer:boot_dynamic_tick", "state": "pending", "unit": "S5d"},
-    {"id": "timer:boot_platform_clock", "state": "pending", "unit": "S5d"},
-    {"id": "timer:boot_tsc_sync_policy", "state": "pending", "unit": "S5d"},
-    {"id": "timer:global_timer_resolution", "state": "pending", "unit": "S5d"},
+    {"id": "timer:boot_dynamic_tick", "state": "ported", "row": "windows:boot_dynamic_tick", "unit": "S5d"},
+    {"id": "timer:boot_platform_clock", "state": "ported", "row": "windows:boot_platform_clock", "unit": "S5d"},
+    {"id": "timer:boot_tsc_sync_policy", "state": "ported", "row": "windows:boot_tsc_sync_policy", "unit": "S5d"},
+    {"id": "timer:global_timer_resolution", "state": "dropped", "unit": "S5d", "reason": "The unit ports it only with a Microsoft source: no Microsoft page names GlobalTimerResolutionRequests (a site search returns the timer API pages only; the old source was a forum thread) (web check 2026-12-02), and it costs power all session."},
     {"id": "visual:animations", "state": "dropped", "unit": "S5c", "reason": "The live state is a SystemParametersInfo call (the registry value alone waits for the next sign-in), which needs the native invoker of #129. It changes how Windows looks or behaves and buys no frame rate (the old tree itself claimed none), so it is dropped rather than offered as an advanced row."},
     {"id": "visual:transparency", "state": "ported", "row": "windows:transparency", "unit": "S5c"}
   ]

@@ -248,3 +248,89 @@ Describe 'windows:transparency (advanced)' {
         $pc.Log.Count | Should -Be 0
     }
 }
+
+Describe 'windows:<Name> (boot guard, BCD read as registry data)' -ForEach @(
+    @{ Name = 'boot_platform_clock'; Element = '260000a2'; Option = 'useplatformclock'; Set = [byte[]]@(1); Clear = [byte[]]@(0) }
+    @{ Name = 'boot_dynamic_tick'; Element = '260000a5'; Option = 'disabledynamictick'; Set = [byte[]]@(1); Clear = [byte[]]@(0) }
+    @{ Name = 'boot_tsc_sync_policy'; Element = '250000a6'; Option = 'tscsyncpolicy'; Set = [byte[]]@(2, 0, 0, 0, 0, 0, 0, 0); Clear = [byte[]]@(0, 0, 0, 0, 0, 0, 0, 0) }
+) {
+    BeforeAll {
+        $script:bcd = 'HKLM:\BCD00000000\Objects'
+        $script:loader = '{11111111-2222-3333-4444-555555555555}'
+        $script:group = '{6efb52bf-1766-41db-a6b3-0ee5eff72bd7}'
+        $script:firmware = '{9dea862c-5cdd-4e70-acc1-f32b344d4795}'
+
+        # A boot store: a loader entry (0x10200003), the group it inherits
+        # (0x20200003) and the boot manager (0x10100002), each with $Elements.
+        # bcdedit /deletevalue <id> <option> removes the element key it names.
+        function script:New-BcdPc([hashtable]$Loader = @{}, [hashtable]$Group = @{}, [hashtable]$Manager = @{}) {
+            $registry = @{
+                "$($script:bcd)\$($script:loader)\Description"   = @{ Type = 0x10200003 }
+                "$($script:bcd)\$($script:group)\Description"    = @{ Type = 0x20200003 }
+                "$($script:bcd)\$($script:firmware)\Description" = @{ Type = 0x10100002 }
+                "$($script:bcd)\$($script:loader)\Elements\12000004" = @{ Element = 'Windows' }
+            }
+            foreach ($pair in @(@($script:loader, $Loader), @($script:group, $Group), @($script:firmware, $Manager))) {
+                foreach ($element in $pair[1].Keys) { $registry["$($script:bcd)\$($pair[0])\Elements\$element"] = @{ Element = $pair[1][$element] } }
+            }
+            New-FpsTestPc -Registry $registry -State @{ Elements = @{ useplatformclock = '260000a2'; disabledynamictick = '260000a5'; tscsyncpolicy = '250000a6'; numproc = '25000061'; truncatememory = '15000007'; x2apicpolicy = '25000055'; nx = '25000020' } } -Tools @{ 'bcdedit.exe' = {
+                    $key = "HKLM:\BCD00000000\Objects\$($args[1])\Elements\$($FpsPc.State.Elements[[string]$args[2]])"
+                    if ($args[0] -ceq '/deletevalue') { [void]$FpsPc.Registry.Remove($key) }
+                    elseif ($args[0] -ceq '/set' -and $args[2] -ceq 'nx' -and $args[3] -ceq 'OptIn') { Set-FpsTestValue $FpsPc $key 'Element' ([byte[]]@(0, 0, 0, 0, 0, 0, 0, 0)) }
+                    else { $global:LASTEXITCODE = 1 }
+                }
+            }
+        }
+    }
+
+    It 'removes the option from the loader entry that carries it' {
+        $pc = New-BcdPc -Loader @{ $Element = $Set }
+        $r = Test-FpsRow "windows:$Name" $pc
+        $r.Before | Should -Be 'will-fix'
+        $r.Current | Should -Be '1'
+        $r.Applied | Should -Be 'fixed'
+        $r.Writes | Should -Be @("tool bcdedit.exe /deletevalue $($script:loader) $Option")
+        $r.After | Should -Be 'already-right'
+        $r.Reverted | Should -Be 'skipped'
+    }
+
+    It 'removes it from the loader and from the group the loader inherits' {
+        $pc = New-BcdPc -Loader @{ $Element = $Set } -Group @{ $Element = $Set }
+        $r = Test-FpsRow "windows:$Name" $pc
+        $r.Current | Should -Be '2'
+        $r.Writes | Should -Be @(
+            "tool bcdedit.exe /deletevalue $($script:loader) $Option",
+            "tool bcdedit.exe /deletevalue $($script:group) $Option")
+        $r.After | Should -Be 'already-right'
+    }
+
+    It 'leaves <Case> alone' -ForEach @(
+        @{ Case = 'a store without the option'; Where = 'None' }
+        @{ Case = 'the option set to its off value'; Where = 'LoaderClear' }
+        @{ Case = 'an entry that is not a Windows loader'; Where = 'Manager' }
+    ) {
+        $pc = switch ($Where) {
+            'None' { New-BcdPc }
+            'LoaderClear' { New-BcdPc -Loader @{ $Element = $Clear } }
+            'Manager' { New-BcdPc -Manager @{ $Element = $Set } }
+        }
+        $r = Test-FpsRow "windows:$Name" $pc
+        $r.Before | Should -Be 'already-right'
+        $pc.Log.Count | Should -Be 0
+    }
+
+    It 'cannot be read when the boot store is not there, and changes nothing' {
+        $pc = New-FpsTestPc -Registry @{ 'HKLM:\SOFTWARE' = @{} }
+        $r = Test-FpsRow "windows:$Name" $pc
+        $r.Before | Should -Be 'unreadable'
+        $pc.Log.Count | Should -Be 0
+    }
+
+    It 'fails the row when bcdedit exits with an error' {
+        $pc = New-BcdPc -Loader @{ $Element = $Set }
+        $pc.Tools['bcdedit.exe'] = { $global:LASTEXITCODE = 1 }
+        $r = Test-FpsRow "windows:$Name" $pc
+        $r.Applied | Should -Be 'failed'
+        $r.After | Should -Be 'will-fix'
+    }
+}

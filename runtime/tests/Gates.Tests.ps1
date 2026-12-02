@@ -761,6 +761,30 @@ Describe 'GD1 a revert that repeats the apply marks a guard' {
     }
 }
 
+Describe 'EX1 a tool exit code that means success is declared, not mapped' {
+    BeforeAll { $script:ex1Row = 'tweaks/windows/mapped_exit.json' }
+
+    It 'reports the committed fixture (an if that sets LASTEXITCODE to 0)' {
+        Assert-Finding (Invoke-Gate -Root (New-GateRoot -Overlay 'ex1')) 'EX1' 'mapped_exit.json'
+    }
+
+    It 'reports okExit on a row that starts no native tool' {
+        $root = New-GateRoot -Overlay 'ex1'
+        Edit-GateJson $root $script:ex1Row { param($d) Set-Field $d 'apply' 'Set-ItemProperty -Path ''HKLM:\SOFTWARE\FpsTuneFixture'' -Name Value -Value 1'; Set-Field $d 'okExit' @(2) }
+        Assert-Finding (Invoke-Gate -Root $root) 'EX1' 'mapped_exit.json'
+    }
+
+    It 'allows apply = <Command>' -ForEach @(
+        @{ Command = '& "$env:SystemRoot\System32\verifier.exe" /reset | Out-Null' }
+        @{ Command = '& "$env:SystemRoot\System32\verifier.exe" /reset | Out-Null; if ($LASTEXITCODE -ne 0) { throw ''failed'' }' }
+        @{ Command = '$bad = 0; & "$env:SystemRoot\System32\wevtutil.exe" cl x | Out-Null; if ($LASTEXITCODE -ne 0) { $bad++ }; $global:LASTEXITCODE = 0' }
+    ) {
+        $root = New-GateRoot -Overlay 'ex1'
+        Edit-GateJson $root $script:ex1Row { param($d) Set-Field $d 'apply' $Command; Set-Field $d 'okExit' @(2) }
+        Assert-Clean (Invoke-Gate -Root $root)
+    }
+}
+
 Describe 'SR1 a game-file source belongs to a game folder and names no machine' {
     It 'reports the committed fixture (game-file source outside game_<title>)' {
         Assert-Finding (Invoke-Gate -Root (New-GateRoot -Overlay 'sr1')) 'SR1' 'game_source.json'

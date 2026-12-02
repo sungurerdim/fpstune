@@ -47,6 +47,9 @@
 #   NX1 apply and revert call a native tool only by its full
 #       "$env:SystemRoot\System32\<name>.exe" path; a cleanup row may also call
 #       a tool it found with Get-Command when its applicable looks it up too
+#   EX1 a tool's "done" exit code is declared in okExit, never mapped to 0
+#       inside a command; okExit sits only on a row whose apply or revert
+#       starts a native tool
 #   PU1 a row whose detect, target, instances, apply or revert names the
 #       user's own state (HKCU, the profile folders) says perUser: true
 #   IN1 an instance id is not an order-dependent number or a name, and an
@@ -515,6 +518,20 @@ function Get-NativeCallFindings($Ast, [bool]$ToolLookup) {
     @($reasons | Select-Object -Unique)
 }
 
+# EX1: true when the script turns one exit code into success by hand:
+# if ($LASTEXITCODE -eq <n>) { $global:LASTEXITCODE = 0 }.
+function Test-ExitCodeMapped($Ast) {
+    foreach ($if in (Find-Ast $Ast ([Management.Automation.Language.IfStatementAst]))) {
+        foreach ($clause in @($if.Clauses)) {
+            if ($clause.Item1.Extent.Text -cnotmatch 'LASTEXITCODE\s+-(eq|in)\b') { continue }
+            foreach ($assign in (Find-Ast $clause.Item2 ([Management.Automation.Language.AssignmentStatementAst]))) {
+                if ($assign.Left.Extent.Text -cmatch 'LASTEXITCODE') { return $true }
+            }
+        }
+    }
+    $false
+}
+
 # CL1: the reasons a cleanup row could delete or report something it did not
 # measure. $Detect and $Apply are parsed scripts (Ast, Errors).
 function Get-CleanupFindings($Detect, $Apply) {
@@ -935,6 +952,7 @@ function Invoke-GateRules {
                 $applicableText = if ($data.PSObject.Properties['applicable']) { [string]$data.applicable } else { '' }
                 $toolLookup = $isCleanup -and $applicableText -cmatch '\bGet-Command\b'
                 $userFields = @()
+                $startsTool = $false
                 foreach ($item in @(Get-CommandFields $data)) {
                     $field = $item.Field
                     $text = $item.Text
@@ -957,6 +975,8 @@ function Invoke-GateRules {
                     foreach ($reason in @(Get-NativeCodeFindings $text $ast $false)) { Add-Finding 'AT1' $file "$field $reason" }
                     if ($field -ceq 'apply' -or $field -ceq 'revert') {
                         foreach ($reason in @(Get-NativeCallFindings $ast $toolLookup)) { Add-Finding 'NX1' $file "$field $reason" }
+                        if (Test-ExitCodeMapped $ast) { Add-Finding 'EX1' $file "$field turns an exit code into success by hand; name the code in okExit" }
+                        if ($text -cmatch '\\System32\\[A-Za-z0-9_-]+\.exe' -or $text -cmatch '\bGet-Command\b') { $startsTool = $true }
                     }
                     if ($field -ceq 'instances') {
                         foreach ($reason in @(Get-InstanceIdFindings $ast ($row.Category -ceq 'adapters'))) { Add-Finding 'IN1' $file "instances $reason" }
@@ -1003,6 +1023,11 @@ function Invoke-GateRules {
                     if ($detectText -and $applyText -and $detectScript.Errors.Count -eq 0 -and $applyScript.Errors.Count -eq 0) {
                         foreach ($reason in @(Get-CleanupFindings $detectScript $applyScript)) { Add-Finding 'CL1' $file $reason }
                     }
+                }
+
+                # EX1
+                if ($data.PSObject.Properties['okExit'] -and -not $startsTool) {
+                    Add-Finding 'EX1' $file 'okExit is set, but neither apply nor revert starts a native tool'
                 }
 
                 # PU1

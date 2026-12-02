@@ -1,0 +1,35 @@
+{
+  "kind": "tweak",
+  "title": {
+    "en": "Stop Windows from asking for feedback",
+    "tr": "Windows'un geri bildirim istemesini durdur"
+  },
+  "why": {
+    "en": "Windows can pop up a question asking you to rate it or answer a survey, and that can land in the middle of a game. This turns those questions off.",
+    "tr": "Windows, sizden onu puanlamanızı ya da bir anketi yanıtlamanızı isteyen bir soru açabilir ve bu, oyunun ortasına denk gelebilir. Bu ayar o soruları kapatır."
+  },
+  "fixed": {
+    "en": "Windows no longer shows feedback questions on this PC.",
+    "tr": "Windows artık bu bilgisayarda geri bildirim soruları göstermiyor."
+  },
+  "risk": "low",
+  "riskNote": {
+    "en": "Windows Settings then shows this option as managed by your organization.",
+    "tr": "Windows Ayarları bundan sonra bu seçeneği kuruluşunuz tarafından yönetiliyor olarak gösterir."
+  },
+  "sources": [
+    "https://learn.microsoft.com/en-us/windows/client-management/mdm/policy-csp-experience#donotshowfeedbacknotifications"
+  ],
+  "gain": [
+    "experience",
+    "privacy"
+  ],
+  "restart": "none",
+  "applicable": "[string](Get-ItemProperty -Path 'HKLM:\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion' -ErrorAction Stop).EditionID -cnotmatch '^Core'",
+  "detect": "$p = Get-ItemProperty -Path 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\DataCollection' -ErrorAction SilentlyContinue; if ($null -eq $p -or $null -eq $p.DoNotShowFeedbackNotifications) { 0 } else { [int]$p.DoNotShowFeedbackNotifications }",
+  "target": {
+    "value": 1
+  },
+  "apply": "$k = 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\DataCollection'; if (-not (Test-Path -LiteralPath $k)) { New-Item -Path $k -Force | Out-Null }; Set-ItemProperty -LiteralPath $k -Name DoNotShowFeedbackNotifications -Value ([int]$Target) -Type DWord -ErrorAction Stop",
+  "revert": "Remove-ItemProperty -Path 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\DataCollection' -Name DoNotShowFeedbackNotifications -ErrorAction SilentlyContinue"
+}

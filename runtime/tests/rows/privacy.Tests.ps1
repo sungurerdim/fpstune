@@ -21,6 +21,9 @@ Describe 'privacy: one policy value each' {
         @{ Id = 'privacy:consumer_features'; Key = 'Windows\CloudContent'; Name = 'DisableWindowsConsumerFeatures'; Value = 1; Wrong = 0; Edition = 'Enterprise'; Other = 'Professional' }
         @{ Id = 'privacy:allow_telemetry'; Key = 'Windows\DataCollection'; Name = 'AllowTelemetry'; Value = 1; Wrong = 3; Edition = 'Professional'; Other = 'Core' }
         @{ Id = 'privacy:web_search_policy'; Key = 'Windows\Windows Search'; Name = 'ConnectedSearchUseWeb'; Value = 0; Wrong = 1; Edition = 'Education'; Other = 'Professional' }
+        @{ Id = 'privacy:feedback_reminders'; Key = 'Windows\DataCollection'; Name = 'DoNotShowFeedbackNotifications'; Value = 1; Wrong = 0; Edition = 'Professional'; Other = 'Core' }
+        @{ Id = 'privacy:app_telemetry'; Key = 'Windows\AppCompat'; Name = 'AITEnable'; Value = 0; Wrong = 1; Edition = 'Professional'; Other = 'CoreN' }
+        @{ Id = 'privacy:location_tracking'; Key = 'Windows\LocationAndSensors'; Name = 'DisableLocation'; Value = 1; Wrong = 0; Edition = 'Enterprise'; Other = 'Core' }
     )
 
     It '<Id>: writes the policy value where none is set, and removes it again' -ForEach $rows {
@@ -134,5 +137,56 @@ Describe 'privacy:recall' {
 
     It 'does not read an unreadable feature list as no Recall' {
         (Test-FpsRow 'privacy:recall' (New-RecallPc 'Professional' 'broken')).Before | Should -Be 'unreadable'
+    }
+}
+
+Describe 'privacy:app_launch_tracking (per user)' {
+    BeforeAll { $script:advanced = 'HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\Advanced' }
+
+    It 'turns the tracking off and puts the Windows default back' {
+        $r = Test-FpsRow 'privacy:app_launch_tracking' (New-FpsTestPc -Registry @{ $script:advanced = @{ Hidden = 1 } })
+        $r.Before | Should -Be 'will-fix'
+        $r.Writes | Should -Be @("set $($script:advanced) Start_TrackProgs=0 (DWord)")
+        $r.After | Should -Be 'already-right'
+        $r.RevertWrites | Should -Be @("remove $($script:advanced) Start_TrackProgs")
+        $r.Final | Should -Be 'will-fix'
+    }
+
+    It 'leaves a user who turned it off alone' {
+        $r = Test-FpsRow 'privacy:app_launch_tracking' (New-FpsTestPc -Registry @{ $script:advanced = @{ Start_TrackProgs = 0 } })
+        $r.Before | Should -Be 'already-right'
+        $r.Writes.Count | Should -Be 0
+    }
+
+    It 'is left to its user when another account approved the elevation' {
+        $pc = New-FpsTestPc -Registry @{ $script:advanced = @{ Start_TrackProgs = 1 } }
+        $r = Test-FpsRow 'privacy:app_launch_tracking' $pc -OtherUser
+        $r.Before | Should -Be 'not-applicable'
+        $r.Reason | Should -Be 'other-user'
+        $pc.Log.Count | Should -Be 0
+    }
+}
+
+Describe 'privacy:online_speech (guard, per user)' {
+    BeforeAll { $script:speech = 'HKCU:\SOFTWARE\Microsoft\Speech_OneCore\Settings\OnlineSpeechPrivacy' }
+
+    It 'takes an accepted online speech recognition back to off' {
+        $r = Test-FpsRow 'privacy:online_speech' (New-FpsTestPc -Registry @{ $script:speech = @{ HasAccepted = 1 } })
+        $r.Before | Should -Be 'will-fix'
+        $r.Writes | Should -Be @("set $($script:speech) HasAccepted=0 (DWord)")
+        $r.After | Should -Be 'already-right'
+        $r.Reverted | Should -Be 'skipped'
+    }
+
+    It 'reads a PC that never accepted it as already right' -ForEach @(@{ Values = @{} }, @{ Values = @{ HasAccepted = 0 } }) {
+        $r = Test-FpsRow 'privacy:online_speech' (New-FpsTestPc -Registry @{ $script:speech = $Values })
+        $r.Before | Should -Be 'already-right'
+        $r.Writes.Count | Should -Be 0
+    }
+
+    It 'is left to its user when another account approved the elevation' {
+        $r = Test-FpsRow 'privacy:online_speech' (New-FpsTestPc -Registry @{ $script:speech = @{ HasAccepted = 1 } }) -OtherUser
+        $r.Before | Should -Be 'not-applicable'
+        $r.Reason | Should -Be 'other-user'
     }
 }

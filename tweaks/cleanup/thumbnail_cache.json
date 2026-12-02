@@ -1,0 +1,27 @@
+{
+  "kind": "cleanup",
+  "title": {
+    "en": "Remove the thumbnail and icon cache",
+    "tr": "Küçük resim ve simge önbelleğini kaldır"
+  },
+  "why": {
+    "en": "File Explorer stores a small picture of every image, video and icon it has shown. A damaged cache shows wrong or blank thumbnails.",
+    "tr": "Dosya Gezgini gösterdiği her resmin, videonun ve simgenin küçük bir görüntüsünü saklar. Bozuk bir önbellek yanlış ya da boş küçük resimler gösterir."
+  },
+  "risk": "low",
+  "riskNote": {
+    "en": "Folders with many pictures or videos open slower the first time, until Windows has drawn the thumbnails again.",
+    "tr": "Çok sayıda resim ya da video içeren klasörler, Windows küçük resimleri yeniden çizene kadar ilk açılışta daha yavaş açılır."
+  },
+  "sources": [
+    "https://learn.microsoft.com/en-us/troubleshoot/windows-client/shell-experience/thumbnail-cache"
+  ],
+  "gain": [
+    "disk"
+  ],
+  "default": false,
+  "group": "system",
+  "perUser": true,
+  "detect": "$files = @(foreach ($f in 'thumbcache_*.db', 'iconcache_*.db') { Get-ChildItem -LiteralPath (Join-Path $env:LOCALAPPDATA 'Microsoft\\Windows\\Explorer') -Filter $f -File -Force -ErrorAction SilentlyContinue }); [long]($files | Measure-Object -Property Length -Sum).Sum",
+  "apply": "$files = @(foreach ($f in 'thumbcache_*.db', 'iconcache_*.db') { Get-ChildItem -LiteralPath (Join-Path $env:LOCALAPPDATA 'Microsoft\\Windows\\Explorer') -Filter $f -File -Force -ErrorAction SilentlyContinue }); $files | Remove-Item -Force -ErrorAction SilentlyContinue"
+}

@@ -315,6 +315,102 @@ Describe 'cleanup:dism_cleanup' {
     }
 }
 
+Describe 'cleanup:event_logs' {
+    BeforeAll {
+        $script:logCommands = @{ 'Get-WinEvent' = { $FpsPc.State.Logs } }
+        function script:New-Logs {
+            @(
+                [pscustomobject]@{ LogName = 'Application'; RecordCount = 5 },
+                [pscustomobject]@{ LogName = 'System'; RecordCount = 0 },
+                [pscustomobject]@{ LogName = 'Microsoft-Windows-Kernel-Power/Thermal-Operational'; RecordCount = 3 }
+            )
+        }
+    }
+
+    It 'clears every log that holds records, one tool call each' {
+        $tools = @{ 'wevtutil.exe' = { foreach ($log in $FpsPc.State.Logs) { if ($log.LogName -ceq $args[1]) { $log.RecordCount = 0 } } } }
+        $r = Test-FpsRow 'cleanup:event_logs' (New-FpsTestPc -Commands $script:logCommands -Tools $tools -State @{ Logs = (New-Logs) })
+        $r.Before | Should -Be 'cleanup'
+        $r.Current | Should -Be '-1'
+        $r.Applied | Should -Be 'fixed'
+        $r.Writes | Should -Be @('tool wevtutil.exe cl Application', 'tool wevtutil.exe cl Microsoft-Windows-Kernel-Power/Thermal-Operational')
+        $r.After | Should -Be 'already-right'
+    }
+
+    It 'goes on past a log that cannot be cleared, and fails when none can' {
+        $some = @{ 'wevtutil.exe' = { if ($args[1] -ceq 'Application') { $global:LASTEXITCODE = 5 } } }
+        (Test-FpsRow 'cleanup:event_logs' (New-FpsTestPc -Commands $script:logCommands -Tools $some -State @{ Logs = (New-Logs) })).Applied | Should -Be 'fixed'
+        $none = @{ 'wevtutil.exe' = { $global:LASTEXITCODE = 5 } }
+        $r = Test-FpsRow 'cleanup:event_logs' (New-FpsTestPc -Commands $script:logCommands -Tools $none -State @{ Logs = (New-Logs) })
+        $r.Applied | Should -Be 'failed'
+        $r.ApplyReason | Should -Be 'apply-error'
+    }
+
+    It 'has nothing to do when every log is empty' {
+        $logs = @([pscustomobject]@{ LogName = 'System'; RecordCount = 0 })
+        (Test-FpsRow 'cleanup:event_logs' (New-FpsTestPc -Commands $script:logCommands -State @{ Logs = $logs })).Before | Should -Be 'already-right'
+    }
+}
+
+Describe 'cleanup: cache folders' {
+    # Delete: files the row must measure and delete. Keep: files beside them it
+    # must leave. Both are paths below the box, first part = the variable.
+    BeforeDiscovery {
+        $script:folderRows = @(
+            @{ Id = 'cleanup:wer_reports'
+                Delete = @('ProgramData/Microsoft/Windows/WER/ReportArchive/AppCrash_a/Report.wer', 'ProgramData/Microsoft/Windows/WER/ReportQueue/q/memory.hdmp', 'LOCALAPPDATA/Microsoft/Windows/WER/ReportArchive/b/Report.wer')
+                Keep = @('ProgramData/Microsoft/Windows/WER/Temp/keep.tmp', 'LOCALAPPDATA/Microsoft/Windows/Explorer/thumbcache_32.db')
+            }
+            @{ Id = 'cleanup:thumbnail_cache'
+                Delete = @('LOCALAPPDATA/Microsoft/Windows/Explorer/thumbcache_256.db', 'LOCALAPPDATA/Microsoft/Windows/Explorer/iconcache_idx.db')
+                Keep = @('LOCALAPPDATA/Microsoft/Windows/Explorer/ExplorerStartupLog.etl', 'LOCALAPPDATA/Microsoft/Windows/Explorer/sub/thumbcache_1.db')
+            }
+        )
+    }
+
+    BeforeAll {
+        function script:Resolve-BoxPath($Box, [string]$Relative) {
+            $parts = $Relative.Split('/')
+            $path = $Box.($parts[0])
+            for ($i = 1; $i -lt $parts.Count; $i++) { $path = Join-Path $path $parts[$i] }
+            $path
+        }
+    }
+
+    It '<Id>: deletes exactly the files it measured' -ForEach $script:folderRows {
+        $box = New-CleanupBox
+        $size = 1
+        $gone = @(foreach ($relative in $Delete) { New-TestFile (Resolve-BoxPath $box $relative) $size 2; $size *= 4 })
+        $kept = @(foreach ($relative in $Keep) { New-TestFile (Resolve-BoxPath $box $relative) 50 2 })
+        $total = 0
+        $size = 1
+        foreach ($relative in $Delete) { $total += $size; $size *= 4 }
+        $outside = New-TestFile (Join-Parts $box.USERPROFILE 'Pictures' 'holiday.jpg') 77 2
+        New-TestLink (Join-Path (Split-Path -Parent $gone[0]) 'link') (Join-Parts $box.USERPROFILE 'Pictures')
+
+        $r = Test-FpsRow $Id (New-BoxPc $box -Commands $script:noProcess)
+        $r.Before | Should -Be 'cleanup'
+        $r.Current | Should -Be ([string]$total)
+        $r.Applied | Should -Be 'fixed'
+        @($r.Writes | Sort-Object) | Should -Be (Get-DeleteLines $gone)
+        $r.After | Should -Be 'already-right'
+        foreach ($path in @($kept) + $outside) { Test-Path -LiteralPath $path | Should -BeTrue }
+    }
+
+    It '<Id>: is skipped when another account approved the elevation' -ForEach $script:folderRows {
+        $box = New-CleanupBox
+        $file = New-TestFile (Resolve-BoxPath $box $Delete[0]) 10 2
+        (Test-FpsRow $Id (New-BoxPc $box -Commands $script:noProcess) -OtherUser).Before | Should -Be 'not-applicable'
+        Test-Path -LiteralPath $file | Should -BeTrue
+    }
+
+    It '<Id>: has nothing to do with empty folders' -ForEach @($script:folderRows | Where-Object { @('cleanup:wer_reports', 'cleanup:thumbnail_cache') -ccontains $_.Id }) {
+        $r = Test-FpsRow $Id (New-BoxPc (New-CleanupBox))
+        $r.Before | Should -Be 'already-right'
+        $r.Writes.Count | Should -Be 0
+    }
+}
+
 Describe 'cleanup: the catalogue as a whole' {
     BeforeAll {
         $script:cleanupRows = @(Get-ChildItem -LiteralPath (Join-Path (Join-Path $script:FpsRowRepo 'tweaks') 'cleanup') -Filter '*.json' -File | ForEach-Object {
@@ -325,5 +421,16 @@ Describe 'cleanup: the catalogue as a whole' {
     It 'keeps the default set to the files Windows regenerates (decision D-10)' {
         $default = @($script:cleanupRows | Where-Object { $_.Data.default -eq $true } | ForEach-Object { $_.Name } | Sort-Object)
         $default | Should -Be @('app_crash_dumps', 'delivery_optimization', 'dism_cleanup', 'memory_dumps', 'temp_files', 'windows_temp_files', 'windows_update_cache')
+    }
+
+    It 'says what is lost on every row that costs the user something' {
+        $costly = @('event_logs', 'thumbnail_cache', 'wer_reports')
+        foreach ($row in $script:cleanupRows) {
+            if ($costly -ccontains $row.Name -or $row.Data.PSObject.Properties['caution']) {
+                $row.Data.PSObject.Properties['riskNote'] | Should -Not -BeNullOrEmpty -Because "$($row.Name) costs the user something"
+            }
+        }
+        @($script:cleanupRows | Where-Object { $_.Data.PSObject.Properties['caution'] } | ForEach-Object { $_.Name } | Sort-Object) |
+            Should -Be @('event_logs', 'wer_reports')
     }
 }

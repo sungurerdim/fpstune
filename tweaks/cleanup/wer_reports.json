@@ -1,0 +1,29 @@
+{
+  "kind": "cleanup",
+  "title": {
+    "en": "Remove Windows error reports",
+    "tr": "Windows hata raporlarını kaldır"
+  },
+  "why": {
+    "en": "Windows keeps a report for every app crash and hang, sent or not. They pile up silently over time.",
+    "tr": "Windows, gönderilmiş olsun olmasın her uygulama çökmesi ve takılması için bir rapor saklar. Bunlar zamanla sessizce birikir."
+  },
+  "risk": "low",
+  "riskNote": {
+    "en": "The saved reports of past app and game crashes are erased. A crash that happened before this step can no longer be investigated from them.",
+    "tr": "Geçmiş uygulama ve oyun çökmelerinin kayıtlı raporları silinir. Bu adımdan önce yaşanan bir çökme artık bu raporlardan incelenemez."
+  },
+  "sources": [
+    "https://learn.microsoft.com/en-us/windows/win32/wer/windows-error-reporting",
+    "https://learn.microsoft.com/en-us/windows/win32/wer/wer-settings"
+  ],
+  "gain": [
+    "disk"
+  ],
+  "default": false,
+  "group": "logs",
+  "caution": "evidence-erasing",
+  "perUser": true,
+  "detect": "$files = @(& { param($roots) $todo = [Collections.ArrayList]@($roots | Where-Object { $_ }); for ($n = 0; $n -lt $todo.Count; $n++) { foreach ($i in @(Get-ChildItem -LiteralPath $todo[$n] -Force -ErrorAction SilentlyContinue)) { if ($i.Attributes -band [IO.FileAttributes]::ReparsePoint) { continue }; if ($i.PSIsContainer) { [void]$todo.Add($i.FullName) } else { $i } } } } @($env:ProgramData, $env:LOCALAPPDATA | Where-Object { $_ } | ForEach-Object { Join-Path $_ 'Microsoft\\Windows\\WER\\ReportArchive'; Join-Path $_ 'Microsoft\\Windows\\WER\\ReportQueue' })); [long]($files | Measure-Object -Property Length -Sum).Sum",
+  "apply": "$files = @(& { param($roots) $todo = [Collections.ArrayList]@($roots | Where-Object { $_ }); for ($n = 0; $n -lt $todo.Count; $n++) { foreach ($i in @(Get-ChildItem -LiteralPath $todo[$n] -Force -ErrorAction SilentlyContinue)) { if ($i.Attributes -band [IO.FileAttributes]::ReparsePoint) { continue }; if ($i.PSIsContainer) { [void]$todo.Add($i.FullName) } else { $i } } } } @($env:ProgramData, $env:LOCALAPPDATA | Where-Object { $_ } | ForEach-Object { Join-Path $_ 'Microsoft\\Windows\\WER\\ReportArchive'; Join-Path $_ 'Microsoft\\Windows\\WER\\ReportQueue' })); $files | Remove-Item -Force -ErrorAction SilentlyContinue"
+}

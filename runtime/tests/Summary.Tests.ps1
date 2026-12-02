@@ -147,6 +147,19 @@ Describe 'Line width with the real catalogue' {
         $script:real.Count | Should -BeGreaterThan 5
         @($script:realStates | Where-Object { $_.Class -ceq 'manual' }).Count | Should -BeGreaterThan 0
     }
+    It 'keeps every progress line of a shipped fixed sentence within 80 columns (<_>)' -ForEach 'en', 'tr' {
+        $seen = 0
+        foreach ($entry in $script:real) {
+            if (-not $entry.Data.PSObject.Properties['fixed']) { continue }
+            $seen++
+            foreach ($status in 'fixed', 'failed', 'skipped') {
+                foreach ($line in @(Format-FpsProgressLine -Index 340 -Total 340 -Status $status -Text $entry.Data.fixed.$_ -Language $_)) {
+                    $line.Length | Should -BeLessOrEqual 80 -Because $line
+                }
+            }
+        }
+        $seen | Should -BeGreaterThan 5
+    }
     It 'keeps every summary line within 80 columns (<_>)' -ForEach 'en', 'tr' {
         $lines = @(Format-FpsSummary -Rows $script:realStates -Language $_)
         $lines.Count | Should -BeGreaterThan 10
@@ -253,6 +266,118 @@ Describe 'Format-FpsPrompt' {
     It 'prints nothing' {
         $out = @(Format-FpsPrompt -Count 2 -Language tr 6>&1)
         @($out | Where-Object { $_ -isnot [string] }).Count | Should -Be 0
+    }
+}
+
+Describe 'Format-FpsHeader' {
+    It 'names the tool, the version and the site, then says nothing changes yet (en)' {
+        $lines = @(Format-FpsHeader -Version 'v1.0.0' -SiteUrl 'https://example.invalid/fpstune/' -Language en)
+        $lines[0] | Should -BeExactly 'fpstune v1.0.0   Windows 11 tuning   https://example.invalid/fpstune/'
+        $lines[1] | Should -BeExactly 'Nothing is changed until you press Enter.'
+        $lines[2] | Should -BeExactly ''
+        $lines[3] | Should -BeExactly 'Checking this PC ...'
+    }
+    It 'works with no version and no site' {
+        @(Format-FpsHeader -Language en)[0] | Should -BeExactly 'fpstune   Windows 11 tuning'
+    }
+    It 'moves a long address to its own line' {
+        $url = 'https://example.invalid/' + ('a' * 50)
+        $lines = @(Format-FpsHeader -Version 'v1.0.0' -SiteUrl $url -Language tr)
+        $lines[1] | Should -BeExactly $url
+        $lines[0] | Should -Not -MatchExactly 'https'
+    }
+}
+
+Describe 'Format-FpsRestorePoint' {
+    It 'has a line for before and a line for after (<_>)' -ForEach 'en', 'tr' {
+        $before = @(Format-FpsRestorePoint -Stage taking -Language $_)
+        $after = @(Format-FpsRestorePoint -Stage done -Language $_)
+        $before.Count | Should -Be 1
+        $after.Count | Should -Be 1
+        $before[0] | Should -Not -BeExactly $after[0]
+    }
+    It 'says a restore point is being made (en)' {
+        @(Format-FpsRestorePoint -Stage taking -Language en)[0] | Should -BeExactly 'Making a restore point ...'
+    }
+}
+
+Describe 'Format-FpsProgressLine' {
+    It 'prints the position, the status word and the text (en)' {
+        $lines = @(Format-FpsProgressLine -Index 1 -Total 14 -Status fixed -Text 'Power throttling is now off.' -Language en)
+        $lines | Should -Be @(' [ 1/14] ok         Power throttling is now off.')
+    }
+    It 'starts the text in the same column for every status (<_>)' -ForEach 'en', 'tr' {
+        $columns = @(@(foreach ($status in 'fixed', 'failed', 'skipped') {
+                @(Format-FpsProgressLine -Index 3 -Total 9 -Status $status -Text 'XYZ' -Language $_)[0].IndexOf('XYZ')
+            }) | Sort-Object -Unique)
+        $columns.Count | Should -Be 1
+    }
+    It 'tells the three states apart by a word, with no colour' {
+        $words = @(foreach ($status in 'fixed', 'failed', 'skipped') {
+                @(Format-FpsProgressLine -Index 1 -Total 1 -Status $status -Text 'XYZ' -Language en)[0].Replace('XYZ', '').Trim()
+            })
+        @($words | Sort-Object -Unique).Count | Should -Be 3
+        $words[1] | Should -BeExactly '[1/1] NOT FIXED'
+    }
+    It 'wraps the text and the detail under the text column' {
+        $lines = @(Format-FpsProgressLine -Index 3 -Total 14 -Status failed -Text ('word ' * 20).Trim() -Detail 'The value read back did not match.' -Language en)
+        $lines.Count | Should -Be 3
+        $column = $lines[0].IndexOf('word')
+        $lines[1].IndexOf('word') | Should -Be $column
+        $lines[2] | Should -BeExactly ((' ' * $column) + 'The value read back did not match.')
+        foreach ($line in $lines) { $line.Length | Should -BeLessOrEqual 80 }
+    }
+}
+
+Describe 'Format-FpsClosing' {
+    It 'prints the totals, the ones not fixed, the restart line, the undo line and the site (en)' {
+        $en = Read-Strings 'en'
+        $lines = @(Format-FpsClosing -Fixed 13 -Failed 1 -FailedNames @('Limit receive queues - Ethernet (network:rss_queues)') -RebootNeeded -SiteUrl 'https://example.invalid/fpstune/' -Language en)
+        $lines[0] | Should -BeExactly ''
+        $lines[1] | Should -BeExactly 'Done: 13 fixed, 1 not fixed.'
+        $lines[2] | Should -BeExactly 'Not fixed: Limit receive queues - Ethernet (network:rss_queues)'
+        $lines[3] | Should -BeExactly $en.applyReboot
+        $lines[4] | Should -MatchExactly '^To undo: Windows System Restore'
+        $lines[-1] | Should -MatchExactly 'https://example\.invalid/fpstune/$'
+    }
+    It 'adds the skipped count only above 0' {
+        @(Format-FpsClosing -Fixed 2 -Failed 0 -Skipped 3 -Language en)[1] | Should -BeExactly 'Done: 2 fixed, 0 not fixed, 3 skipped.'
+        @(Format-FpsClosing -Fixed 2 -Failed 0 -Language en)[1] | Should -BeExactly 'Done: 2 fixed, 0 not fixed.'
+    }
+    It 'has no restart line unless one is needed, and no undo line when nothing was fixed' {
+        $en = Read-Strings 'en'
+        $text = Get-Text (Format-FpsClosing -Fixed 0 -Failed 2 -Language en)
+        $text | Should -Not -MatchExactly ([regex]::Escape($en.applyReboot))
+        $text | Should -Not -MatchExactly 'To undo'
+    }
+    It 'prints no address when no site is given' {
+        (Get-Text (Format-FpsClosing -Fixed 1 -Failed 0 -Language en)) | Should -Not -MatchExactly 'http|\{0\}'
+    }
+    It 'says so when there was nothing to fix (<_>)' -ForEach 'en', 'tr' {
+        $s = Read-Strings $_
+        $lines = @(Format-FpsClosing -Fixed 0 -Failed 0 -Language $_)
+        ($lines -join ' ').Trim() | Should -BeExactly $s.'closing.nothing'
+    }
+    It 'is Turkish under tr' {
+        $text = Get-Text (Format-FpsClosing -Fixed 13 -Failed 1 -Language tr)
+        $text | Should -MatchExactly ('Bitti: 13 d' + [char]0x00FC + 'zeltildi')
+        $text | Should -Not -MatchExactly 'Done'
+    }
+}
+
+Describe 'Phase lines' {
+    It 'never pass 80 columns and never print (<_>)' -ForEach 'en', 'tr' {
+        $long = ('word ' * 30).Trim()
+        $out = @(
+            Format-FpsHeader -Version 'v10.20.30' -SiteUrl 'https://sungurerdim.github.io/fpstune/' -Language $_
+            Format-FpsRestorePoint -Stage taking -Language $_
+            Format-FpsRestorePoint -Stage done -Language $_
+            Format-FpsProgressLine -Index 7 -Total 340 -Status failed -Text $long -Detail $long -Language $_
+            Format-FpsClosing -Fixed 300 -Failed 20 -Skipped 20 -FailedNames @($long, 'x') -RebootNeeded -SiteUrl 'https://sungurerdim.github.io/fpstune/' -Language $_
+            Format-FpsClosing -Fixed 0 -Failed 0 -Language $_
+        ) 6>&1
+        @($out | Where-Object { $_ -isnot [string] }).Count | Should -Be 0
+        foreach ($line in $out) { $line.Length | Should -BeLessOrEqual 80 -Because $line }
     }
 }
 

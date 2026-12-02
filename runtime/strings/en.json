@@ -1,4 +1,7 @@
 {
+  "header.tagline": "Windows 11 tuning",
+  "header.nothingYet": "Nothing is changed until you press Enter.",
+  "header.checking": "Checking this PC ...",
   "summary.checkedOne": "Checked {0} setting.",
   "summary.checkedMany": "Checked {0} settings.",
   "summary.right": "Already right",
@@ -21,9 +24,18 @@
   "applyPromptOne": "Press Enter to fix {0} setting. To change nothing, type n and press Enter",
   "applyPrompt": "Press Enter to fix {0} settings. To change nothing, type n and press Enter",
   "applyCancelled": "Nothing was changed.",
-  "statusFixed": "fixed",
-  "statusFailed": "failed",
+  "progress.restoreTaking": "Making a restore point ...",
+  "progress.restoreDone": "Restore point: ok.",
+  "statusFixed": "ok",
+  "statusFailed": "NOT FIXED",
   "statusSkipped": "skipped",
+  "closing.done": "Done: {0} fixed, {1} not fixed.",
+  "closing.doneSkipped": "Done: {0} fixed, {1} not fixed, {2} skipped.",
+  "closing.failedName": "Not fixed: {0}",
+  "closing.undo": "To undo: Windows System Restore, or the revert command of each setting on the site.",
+  "closing.undoNoSite": "To undo: Windows System Restore.",
+  "closing.site": "Every setting and its commands: {0}",
+  "closing.nothing": "Everything fpstune can fix is already right. Nothing was changed.",
   "applyStopped": "Stopped: {0}",
   "applyReboot": "Restart the PC to finish."
 }

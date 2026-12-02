@@ -271,6 +271,123 @@ function Format-FpsPrompt {
     Format-FpsWrapped -Text ([string]::Format($inv, $question, $Count)) -Width 78
 }
 
+function Format-FpsHeader {
+    <#
+    .SYNOPSIS
+      The first lines of a run, printed before any work. Pure: returns lines.
+    .PARAMETER Version
+      The release tag, e.g. v1.0.0. Left out when empty.
+    .PARAMETER SiteUrl
+      The catalogue site. Left out when empty; on its own line when the
+      first line would pass 80 columns.
+    #>
+    param(
+        [AllowEmptyString()][string]$Version = '',
+        [AllowEmptyString()][string]$SiteUrl = '',
+        [ValidateSet('en', 'tr')][string]$Language = 'en'
+    )
+    $s = Get-FpsStrings -Language $Language
+    $first = 'fpstune'
+    if ($Version) { $first = "$first $Version" }
+    $first = "$first   $($s.'header.tagline')"
+    if ($SiteUrl -and ($first.Length + 3 + $SiteUrl.Length) -le 80) { $first = "$first   $SiteUrl"; $SiteUrl = '' }
+    $first
+    if ($SiteUrl) { Format-FpsWrapped -Text $SiteUrl }
+    Format-FpsWrapped -Text $s.'header.nothingYet'
+    ''
+    Format-FpsWrapped -Text $s.'header.checking'
+}
+
+function Format-FpsRestorePoint {
+    <#
+    .SYNOPSIS
+      One line for the restore point: 'taking' before it is made (it can take
+      a while, so the screen must not be silent), 'done' after. Pure.
+    #>
+    param(
+        [Parameter(Mandatory)][ValidateSet('taking', 'done')][string]$Stage,
+        [ValidateSet('en', 'tr')][string]$Language = 'en'
+    )
+    $s = Get-FpsStrings -Language $Language
+    $text = if ($Stage -ceq 'taking') { $s.'progress.restoreTaking' } else { $s.'progress.restoreDone' }
+    Format-FpsWrapped -Text $text
+}
+
+function Format-FpsProgressLine {
+    <#
+    .SYNOPSIS
+      The line(s) for one setting as it finishes: ' [ 3/14] ok   <text>'. Pure.
+    .DESCRIPTION
+      The status is a word, so it reads the same with no colour. Text and
+      Detail wrap under the text column.
+    .PARAMETER Text
+      The setting's own 'fixed' sentence when it was fixed, else its name
+      (Get-FpsRowName).
+    .PARAMETER Detail
+      An optional second sentence, e.g. the reason it was not fixed.
+    #>
+    param(
+        [Parameter(Mandatory)][int]$Index,
+        [Parameter(Mandatory)][int]$Total,
+        [Parameter(Mandatory)][ValidateSet('fixed', 'failed', 'skipped')][string]$Status,
+        [AllowEmptyString()][string]$Text = '',
+        [AllowEmptyString()][string]$Detail = '',
+        [ValidateSet('en', 'tr')][string]$Language = 'en'
+    )
+    $s = Get-FpsStrings -Language $Language
+    $inv = [Globalization.CultureInfo]::InvariantCulture
+    $words = @{ fixed = [string]$s.statusFixed; failed = [string]$s.statusFailed; skipped = [string]$s.statusSkipped }
+    $wordWidth = 0
+    foreach ($word in $words.Values) { $wordWidth = [Math]::Max($wordWidth, $word.Length) }
+    $of = $Total.ToString($inv)
+    $prefix = ' [' + $Index.ToString($inv).PadLeft($of.Length) + '/' + $of + '] ' + $words[$Status].PadRight($wordWidth + 2)
+    Format-FpsWrapped -Text $Text -Prefix $prefix
+    if ($Detail) { Format-FpsWrapped -Text $Detail -Prefix (' ' * $prefix.Length) }
+}
+
+function Format-FpsClosing {
+    <#
+    .SYNOPSIS
+      The last lines of a run: totals, what was not fixed, the restart line,
+      how to undo, the site. Pure: returns lines.
+    .DESCRIPTION
+      With nothing fixed, failed or skipped it returns the one line that says
+      there was nothing to fix, so a run never ends in silence.
+    .PARAMETER FailedNames
+      One entry per setting that was not fixed, already as text, e.g.
+      '<Get-FpsRowName> (<id>)': the id belongs here, for a bug report.
+    .PARAMETER SiteUrl
+      The catalogue site, where each setting has its revert command. Left out when empty.
+    #>
+    param(
+        [int]$Fixed = 0,
+        [int]$Failed = 0,
+        [int]$Skipped = 0,
+        [AllowEmptyCollection()][string[]]$FailedNames = @(),
+        [switch]$RebootNeeded,
+        [AllowEmptyString()][string]$SiteUrl = '',
+        [ValidateSet('en', 'tr')][string]$Language = 'en'
+    )
+    $s = Get-FpsStrings -Language $Language
+    $inv = [Globalization.CultureInfo]::InvariantCulture
+    ''
+    if (($Fixed + $Failed + $Skipped) -eq 0) {
+        Format-FpsWrapped -Text $s.'closing.nothing'
+        return
+    }
+    $done = if ($Skipped -gt 0) { $s.'closing.doneSkipped' } else { $s.'closing.done' }
+    Format-FpsWrapped -Text ([string]::Format($inv, $done, $Fixed, $Failed, $Skipped))
+    foreach ($name in $FailedNames) {
+        Format-FpsWrapped -Text ([string]::Format($inv, $s.'closing.failedName', $name))
+    }
+    if ($RebootNeeded) { Format-FpsWrapped -Text $s.applyReboot }
+    if ($Fixed -gt 0) {
+        $undo = if ($SiteUrl) { $s.'closing.undo' } else { $s.'closing.undoNoSite' }
+        Format-FpsWrapped -Text $undo
+    }
+    if ($SiteUrl) { Format-FpsWrapped -Text ([string]::Format($inv, $s.'closing.site', $SiteUrl)) }
+}
+
 function Show-FpsSummary {
     <#
     .SYNOPSIS

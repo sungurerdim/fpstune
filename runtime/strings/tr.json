@@ -1,4 +1,7 @@
 {
+  "header.tagline": "Windows 11 ayarları",
+  "header.nothingYet": "Enter'a basana kadar hiçbir şey değiştirilmez.",
+  "header.checking": "Bu bilgisayar denetleniyor ...",
   "summary.checkedOne": "{0} ayar denetlendi.",
   "summary.checkedMany": "{0} ayar denetlendi.",
   "summary.right": "Zaten doğru",
@@ -21,9 +24,18 @@
   "applyPromptOne": "{0} ayarı düzeltmek için Enter'a basın. Hiçbir şeyi değiştirmemek için h yazıp Enter'a basın",
   "applyPrompt": "{0} ayarı düzeltmek için Enter'a basın. Hiçbir şeyi değiştirmemek için h yazıp Enter'a basın",
   "applyCancelled": "Hiçbir şey değiştirilmedi.",
-  "statusFixed": "düzeltildi",
-  "statusFailed": "başarısız",
+  "progress.restoreTaking": "Geri yükleme noktası oluşturuluyor ...",
+  "progress.restoreDone": "Geri yükleme noktası: tamam.",
+  "statusFixed": "tamam",
+  "statusFailed": "DÜZELTİLEMEDİ",
   "statusSkipped": "atlandı",
+  "closing.done": "Bitti: {0} düzeltildi, {1} düzeltilemedi.",
+  "closing.doneSkipped": "Bitti: {0} düzeltildi, {1} düzeltilemedi, {2} atlandı.",
+  "closing.failedName": "Düzeltilemeyen: {0}",
+  "closing.undo": "Geri almak için: Windows Sistem Geri Yükleme ya da sitede her ayarın geri alma komutu.",
+  "closing.undoNoSite": "Geri almak için: Windows Sistem Geri Yükleme.",
+  "closing.site": "Tüm ayarlar ve komutları: {0}",
+  "closing.nothing": "fpstune'un düzeltebileceği her şey zaten doğru. Hiçbir şey değiştirilmedi.",
   "applyStopped": "Durduruldu: {0}",
   "applyReboot": "Bitirmek için bilgisayarı yeniden başlatın."
 }

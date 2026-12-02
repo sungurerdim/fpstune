@@ -189,15 +189,13 @@ Describe 'tools/build.ps1 bundle' {
         $text.TrimEnd("`n").Split("`n")[-1] | Should -BeExactly 'if (-not $NoMain) { Invoke-FpsMain }'
     }
 
-    It 'carries the schema version in its header and as data' {
+    It 'states the schema version of its rows, the one the runtime reads' {
         $bundle = New-BuiltBundle 'schema'
-        $lines = [IO.File]::ReadAllText($bundle, $script:utf8Strict).Split("`n")
-        $lines[0] | Should -BeExactly 'param([switch]$NoMain)'
-        $header = @($lines | Select-Object -First 5 | Where-Object { $_ -cmatch '^# schemaVersion: [1-9][0-9]*$' })
-        $header.Count | Should -Be 1
-        $version = [int]($header[0] -creplace '^# schemaVersion: ', '')
-        $loaded = & { . $bundle -NoMain; $script:FpsSchemaVersion }
-        $loaded | Should -Be $version
+        [IO.File]::ReadAllText($bundle, $script:utf8Strict).Split("`n")[0] | Should -BeExactly 'param([switch]$NoMain)'
+        $loaded = & { . $bundle -NoMain; @{ Embedded = $script:FpsEmbeddedSchemaVersion; Reads = $script:FpsSchemaVersion; Rows = @(Get-FpsCatalogue).Count } }
+        $loaded.Embedded | Should -BeOfType [int]
+        $loaded.Embedded | Should -Be $loaded.Reads
+        $loaded.Rows | Should -BeGreaterThan 0
     }
 
     It 'takes the schema version from the schema file' {
@@ -211,7 +209,9 @@ Describe 'tools/build.ps1 bundle' {
         $out = Join-Path $TestDrive 'schema-seven.ps1'
         $r = Invoke-FpsBuildAt $script:tweaksRoot $out -Build (Join-Path $copy 'tools/build.ps1')
         $r.ExitCode | Should -Be 0 -Because ($r.Output -join "`n")
-        [IO.File]::ReadAllText($out, $script:utf8Strict).Contains("`n# schemaVersion: 7`n") | Should -BeTrue
+        $loaded = & { . $out -NoMain; $script:FpsEmbeddedSchemaVersion }
+        $loaded | Should -Be 7
+        { & { . $out -NoMain; Get-FpsCatalogue } } | Should -Throw '*schema version*' -Because 'this runtime reads another version'
     }
 
     It 'refuses a runtime input that is not committed and names it (<Case>)' -ForEach @(

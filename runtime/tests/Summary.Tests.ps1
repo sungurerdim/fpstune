@@ -551,6 +551,54 @@ Describe 'Display names' {
     }
 }
 
+Describe 'No colour, plain glyphs' {
+    BeforeAll {
+        function script:Get-Screen([string]$Language) {
+            $rows = @($script:rows) + @(New-FixRow 'network:adv' 'Advanced one' 'advanced' 'Note.' 'reboot')
+            @(
+                Format-FpsHeader -Version 'v1.0.0' -SiteUrl 'https://example.invalid/' -Language $Language
+                Format-FpsSummary -Rows $rows -Language $Language
+                Format-FpsPrompt -Count 3 -Language $Language
+                Format-FpsRestorePoint -Stage taking -Language $Language
+                Format-FpsRestorePoint -Stage done -Language $Language
+                foreach ($status in 'fixed', 'failed', 'skipped') { Format-FpsProgressLine -Index 1 -Total 3 -Status $status -Text 'Text.' -Language $Language }
+                Format-FpsClosing -Fixed 1 -Failed 1 -Skipped 1 -FailedNames @('Name (id)') -RebootNeeded -SiteUrl 'https://example.invalid/' -Language $Language
+            )
+        }
+    }
+    It 'uses ASCII only in English, so conhost on any code page shows it' {
+        foreach ($line in (Get-Screen 'en')) { $line | Should -MatchExactly '^[\x20-\x7E]*$' }
+    }
+    It 'adds only Turkish letters to ASCII in Turkish' {
+        $letters = -join @(0x0131, 0x0130, 0x011F, 0x011E, 0x015F, 0x015E, 0x00E7, 0x00C7, 0x00F6, 0x00D6, 0x00FC, 0x00DC | ForEach-Object { [char]$_ })
+        foreach ($line in (Get-Screen 'tr')) { $line | Should -MatchExactly ('^[\x20-\x7E' + $letters + ']*$') }
+    }
+    It 'emits no escape sequence, with or without NO_COLOR' {
+        $old = $env:NO_COLOR
+        try {
+            foreach ($value in $null, '1') {
+                $env:NO_COLOR = $value
+                foreach ($lang in 'en', 'tr') {
+                    (Get-Screen $lang) -join "`n" | Should -Not -MatchExactly ([string][char]27)
+                }
+            }
+        }
+        finally { $env:NO_COLOR = $old }
+    }
+    It 'sets no colour in Summary.ps1' {
+        $source = [IO.File]::ReadAllText((Join-Path $PSScriptRoot '../Summary.ps1'))
+        $source | Should -Not -MatchExactly 'ForegroundColor|BackgroundColor|\[char\]27|\[char\]0x1[Bb]'
+    }
+    It 'marks each block with a word, so no state depends on colour' {
+        $en = Read-Strings 'en'
+        $text = (Get-Screen 'en') -join "`n"
+        foreach ($key in 'summary.fixHeading', 'summary.advancedHeading', 'summary.manualHeading', 'summary.unreadableHeading') {
+            $text | Should -MatchExactly ([regex]::Escape(($en.$key -creplace ' ?\(\{0\}\)', '')))
+        }
+        @($en.statusFixed, $en.statusFailed, $en.statusSkipped | Sort-Object -Unique).Count | Should -Be 3
+    }
+}
+
 Describe 'Format-FpsSummary claims' {
     It 'has no line with a number followed by %, ms or fps' {
         foreach ($lang in 'en', 'tr') {

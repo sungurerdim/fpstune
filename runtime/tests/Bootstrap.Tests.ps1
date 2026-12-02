@@ -437,6 +437,9 @@ Describe 'tools/build.ps1 -Doctor (the doctor as one lazy module)' {
                 Gpu     = (Get-FpsDoctorGpuVerdict -Samples @($sample) -Context $null).Verdict
                 Frames  = [bool](Get-Command Invoke-FpsDoctorPresentMon -ErrorAction SilentlyContinue)
                 Classes = @(Get-Command Test-FpsDoctorCimClasses -ErrorAction SilentlyContinue).Count
+                # The screen is not part of the lazy module: it needs the bundle's strings.
+                Screen  = $before -eq $false -and [bool](Get-Command Format-FpsDoctorReport -ErrorAction SilentlyContinue)
+                Lines   = @(Format-FpsDoctorOffer -Language tr).Count
             }
         }
         $r.Before | Should -BeFalse
@@ -444,6 +447,8 @@ Describe 'tools/build.ps1 -Doctor (the doctor as one lazy module)' {
         $r.Gpu | Should -BeExactly 'none'
         $r.Frames | Should -BeTrue
         $r.Classes | Should -Be 1
+        $r.Screen | Should -BeTrue -Because 'doctor/Report is an ordinary module of the bundle'
+        $r.Lines | Should -BeGreaterThan 1
     }
 
     It 'gives one hash when built twice, and no doctor without the switch' {

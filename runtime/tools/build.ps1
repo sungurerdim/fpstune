@@ -134,7 +134,7 @@ function Assert-FileCommitted([string]$Path) {
     if ($status.Count -gt 0) { throw "Refusing to build: runtime file has uncommitted changes: $Path" }
 }
 
-$modules = 'Catalogue', 'Detect', 'GameConfig', 'VendorGate', 'FramePacing', 'Nvidia', 'Summary', 'Journal', 'Apply', 'Main'
+$modules = 'Catalogue', 'Detect', 'GameConfig', 'VendorGate', 'FramePacing', 'Nvidia', 'Summary', 'doctor/Report', 'Journal', 'Apply', 'Main'
 $schemaPath = Join-Path (Join-Path (Split-Path -Parent $runtime) 'schema') 'tweak.schema.json'
 $inputs = @($modules | ForEach-Object { Join-Path $runtime "$_.ps1" })
 $inputs += @('en', 'tr' | ForEach-Object { Join-Path (Join-Path $runtime 'strings') "$_.json" })

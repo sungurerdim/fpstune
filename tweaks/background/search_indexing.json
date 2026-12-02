@@ -1,0 +1,35 @@
+{
+  "kind": "tweak",
+  "title": {
+    "en": "Stop Windows Search indexing",
+    "tr": "Windows Search dizin oluşturmayı durdur"
+  },
+  "why": {
+    "en": "Windows keeps an index of your files and mail up to date in the background, which costs disk and CPU time. Disabled, that background work stops.",
+    "tr": "Windows, dosyalarınızın ve postalarınızın dizinini arka planda güncel tutar; bu disk ve işlemci zamanı harcar. Devre dışıyken bu arka plan işi durur."
+  },
+  "fixed": {
+    "en": "Windows Search indexing is disabled, so it no longer reads the disk in the background.",
+    "tr": "Windows Search dizin oluşturma devre dışı, bu yüzden artık arka planda diski okumuyor."
+  },
+  "risk": "advanced",
+  "riskNote": {
+    "en": "Search in the Start menu, File Explorer and Outlook becomes slow or finds nothing in file contents and mail. Leave this alone if you search your files often.",
+    "tr": "Başlat menüsü, Dosya Gezgini ve Outlook'ta arama yavaşlar ya da dosya içeriklerinde ve postalarda hiçbir şey bulamaz. Dosyalarınızda sık arama yapıyorsanız buna dokunmayın."
+  },
+  "sources": [
+    "https://learn.microsoft.com/en-us/windows-server/remote/remote-desktop-services/remote-desktop-services-vdi-optimize-configuration",
+    "https://learn.microsoft.com/en-us/windows/iot/iot-enterprise/optimize/services"
+  ],
+  "gain": [
+    "disk"
+  ],
+  "restart": "none",
+  "applicable": "[bool](Test-Path -LiteralPath 'HKLM:\\SYSTEM\\CurrentControlSet\\Services\\WSearch')",
+  "detect": "[int](Get-ItemProperty -Path 'HKLM:\\SYSTEM\\CurrentControlSet\\Services\\WSearch' -Name Start -ErrorAction Stop).Start",
+  "target": {
+    "value": 4
+  },
+  "apply": "Set-Service -Name WSearch -StartupType Disabled -ErrorAction Stop; Stop-Service -Name WSearch -Force -ErrorAction SilentlyContinue",
+  "revert": "& \"$env:SystemRoot\\System32\\sc.exe\" config WSearch start= delayed-auto | Out-Null; if ($LASTEXITCODE -ne 0) { throw 'sc could not set the start type.' }; Start-Service -Name WSearch -ErrorAction SilentlyContinue"
+}

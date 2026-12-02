@@ -1,0 +1,30 @@
+{
+  "kind": "tweak",
+  "title": {
+    "en": "Restore the Xbox sign-in service",
+    "tr": "Xbox oturum açma hizmetini yeniden etkinleştir"
+  },
+  "why": {
+    "en": "Game Pass and Microsoft Store games sign in to Xbox through this service. Another tool can disable it, and then those games fail to sign in or to start.",
+    "tr": "Game Pass ve Microsoft Store oyunları Xbox'ta bu hizmet üzerinden oturum açar. Başka bir araç onu devre dışı bırakabilir; o zaman bu oyunlar oturum açamaz ya da başlamaz."
+  },
+  "fixed": {
+    "en": "The Xbox sign-in service can start again when a game needs it.",
+    "tr": "Xbox oturum açma hizmeti, bir oyun ihtiyaç duyduğunda yeniden başlayabiliyor."
+  },
+  "risk": "low",
+  "sources": [
+    "https://learn.microsoft.com/en-us/windows/iot/iot-enterprise/optimize/services"
+  ],
+  "gain": [
+    "experience"
+  ],
+  "restart": "none",
+  "guard": true,
+  "applicable": "[bool](Test-Path -LiteralPath 'HKLM:\\SYSTEM\\CurrentControlSet\\Services\\XblAuthManager')",
+  "detect": "[int](Get-ItemProperty -Path 'HKLM:\\SYSTEM\\CurrentControlSet\\Services\\XblAuthManager' -Name Start -ErrorAction Stop).Start -ne 4",
+  "target": {
+    "value": true
+  },
+  "apply": "Set-Service -Name XblAuthManager -StartupType Manual -ErrorAction Stop"
+}

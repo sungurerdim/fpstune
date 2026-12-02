@@ -1,0 +1,30 @@
+{
+  "kind": "tweak",
+  "title": {
+    "en": "Restore the Xbox networking service",
+    "tr": "Xbox ağ hizmetini yeniden etkinleştir"
+  },
+  "why": {
+    "en": "Xbox and Game Pass games use this service to set up multiplayer connections. Another tool can disable it, and then joining other players can fail.",
+    "tr": "Xbox ve Game Pass oyunları çok oyunculu bağlantıları kurmak için bu hizmeti kullanır. Başka bir araç onu devre dışı bırakabilir; o zaman diğer oyunculara katılmak başarısız olabilir."
+  },
+  "fixed": {
+    "en": "The Xbox networking service can start again when a game needs it.",
+    "tr": "Xbox ağ hizmeti, bir oyun ihtiyaç duyduğunda yeniden başlayabiliyor."
+  },
+  "risk": "low",
+  "sources": [
+    "https://learn.microsoft.com/en-us/windows/iot/iot-enterprise/optimize/services"
+  ],
+  "gain": [
+    "experience"
+  ],
+  "restart": "none",
+  "guard": true,
+  "applicable": "[bool](Test-Path -LiteralPath 'HKLM:\\SYSTEM\\CurrentControlSet\\Services\\XboxNetApiSvc')",
+  "detect": "[int](Get-ItemProperty -Path 'HKLM:\\SYSTEM\\CurrentControlSet\\Services\\XboxNetApiSvc' -Name Start -ErrorAction Stop).Start -ne 4",
+  "target": {
+    "value": true
+  },
+  "apply": "Set-Service -Name XboxNetApiSvc -StartupType Manual -ErrorAction Stop"
+}

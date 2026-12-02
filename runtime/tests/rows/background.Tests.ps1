@@ -128,3 +128,109 @@ Describe 'background:diagtrack (S6a)' {
         (Test-FpsRow 'background:diagtrack' (New-ServicePc 'Other' 2)).Before | Should -Be 'not-applicable'
     }
 }
+
+Describe 'background:<Name> (guard, S6b)' -ForEach @(
+    @{ Name = 'xbox_sign_in'; Service = 'XblAuthManager' }
+    @{ Name = 'xbox_game_save'; Service = 'XblGameSave' }
+    @{ Name = 'xbox_networking'; Service = 'XboxNetApiSvc' }
+    @{ Name = 'xbox_accessories'; Service = 'XboxGipSvc' }
+) {
+    It 'puts a disabled service back to manual start' {
+        $pc = New-ServicePc $Service 4
+        $r = Test-FpsRow "background:$Name" $pc
+        $r.Before | Should -Be 'will-fix'
+        $r.Writes | Should -Be @("call Set-Service -Name $Service -StartupType Manual")
+        Get-FpsTestValue $pc "$($script:services)\$Service" 'Start' | Should -Be 3
+        $r.After | Should -Be 'already-right'
+        $r.Reverted | Should -Be 'skipped'
+    }
+
+    It 'leaves start value <Start> alone' -ForEach @(@{ Start = 3 }, @{ Start = 2 }) {
+        $r = Test-FpsRow "background:$Name" (New-ServicePc $Service $Start)
+        $r.Before | Should -Be 'already-right'
+        $r.Writes.Count | Should -Be 0
+    }
+
+    It 'does not apply where the service is absent' {
+        (Test-FpsRow "background:$Name" (New-ServicePc 'Other' 4)).Before | Should -Be 'not-applicable'
+    }
+}
+
+Describe 'background:search_indexing (advanced, S6b)' {
+    It 'disables the service and takes it back to delayed automatic start' {
+        $pc = New-ServicePc 'WSearch' 2
+        $r = Test-FpsRow 'background:search_indexing' $pc
+        $r.Before | Should -Be 'will-fix'
+        $r.Writes | Should -Be @('call Set-Service -Name WSearch -StartupType Disabled', 'call Stop-Service -Name WSearch -Force True')
+        $r.After | Should -Be 'already-right'
+        $r.RevertWrites | Should -Be @('tool sc.exe config WSearch start= delayed-auto', 'call Start-Service -Name WSearch')
+        Get-FpsTestValue $pc "$($script:services)\WSearch" 'Start' | Should -Be 2
+        Get-FpsTestValue $pc "$($script:services)\WSearch" 'DelayedAutostart' | Should -Be 1
+        $r.Final | Should -Be 'will-fix'
+    }
+
+    It 'leaves a disabled service alone' {
+        $r = Test-FpsRow 'background:search_indexing' (New-ServicePc 'WSearch' 4)
+        $r.Before | Should -Be 'already-right'
+        $r.Writes.Count | Should -Be 0
+    }
+
+    It 'does not apply where the service is absent' {
+        (Test-FpsRow 'background:search_indexing' (New-ServicePc 'Other' 2)).Before | Should -Be 'not-applicable'
+    }
+
+    It 'is an advanced row with its cost written down' {
+        $row = Get-Content -LiteralPath (Join-Path $script:FpsRowRepo 'tweaks/background/search_indexing.json') -Raw | ConvertFrom-Json
+        $row.risk | Should -Be 'advanced'
+        $row.riskNote.en | Should -Not -BeNullOrEmpty
+    }
+}
+
+Describe 'background:telemetry_tasks (S6b)' {
+    BeforeAll {
+        # $Tasks: task name -> state number of the ScheduledTask enum (1 disabled, 3 ready).
+        function script:New-TaskPc([hashtable]$Tasks) {
+            New-FpsTestPc -State @{ Tasks = $Tasks } -Commands @{
+                'Get-ScheduledTask' = { param($TaskPath, $TaskName)
+                    if ($FpsPc.State.Tasks.ContainsKey([string]$TaskName)) {
+                        [pscustomobject]@{ TaskPath = $TaskPath; TaskName = $TaskName; State = $FpsPc.State.Tasks[[string]$TaskName] }
+                    }
+                }
+                'Disable-ScheduledTask' = { param($TaskPath, $TaskName) $FpsPc.State.Tasks[[string]$TaskName] = 1 }
+                'Enable-ScheduledTask' = { param($TaskPath, $TaskName) $FpsPc.State.Tasks[[string]$TaskName] = 3 }
+            }
+        }
+        $script:ceip = '\Microsoft\Windows\Customer Experience Improvement Program\'
+        $script:disk = '\Microsoft\Windows\DiskDiagnostic\'
+        $script:collector = 'Microsoft-Windows-DiskDiagnosticDataCollector'
+    }
+
+    It 'turns both tasks off and on again' {
+        $r = Test-FpsRow 'background:telemetry_tasks' (New-TaskPc @{ Consolidator = 3; $script:collector = 3 })
+        $r.Before | Should -Be 'will-fix'
+        $r.Writes | Should -Be @(
+            "call Disable-ScheduledTask -TaskPath $($script:ceip) -TaskName Consolidator"
+            "call Disable-ScheduledTask -TaskPath $($script:disk) -TaskName $($script:collector)"
+        )
+        $r.After | Should -Be 'already-right'
+        $r.RevertWrites | Should -Be @(
+            "call Enable-ScheduledTask -TaskPath $($script:ceip) -TaskName Consolidator"
+            "call Enable-ScheduledTask -TaskPath $($script:disk) -TaskName $($script:collector)"
+        )
+        $r.Final | Should -Be 'will-fix'
+    }
+
+    It 'still has work when one task is left on' {
+        (Test-FpsRow 'background:telemetry_tasks' (New-TaskPc @{ Consolidator = 1; $script:collector = 3 })).Before | Should -Be 'will-fix'
+    }
+
+    It 'leaves tasks that are off alone, and skips one this edition does not have' {
+        $r = Test-FpsRow 'background:telemetry_tasks' (New-TaskPc @{ Consolidator = 1 })
+        $r.Before | Should -Be 'already-right'
+        $r.Writes.Count | Should -Be 0
+    }
+
+    It 'does not apply where neither task exists' {
+        (Test-FpsRow 'background:telemetry_tasks' (New-TaskPc @{})).Before | Should -Be 'not-applicable'
+    }
+}

@@ -13,5 +13,11 @@
   "statusFailed": "failed",
   "statusSkipped": "skipped",
   "applyStopped": "Stopped: {0}",
-  "applyReboot": "Restart the PC to finish."
+  "applyReboot": "Restart the PC to finish.",
+  "main.prompt": "Press Enter to apply these changes ({0}). To change nothing, type anything and press Enter",
+  "main.cancelled": "Nothing was changed.",
+  "main.advancedHeading": "Advanced settings ({0}). Their effect depends on the hardware or is not measured, so they are applied only if you ask for them:",
+  "main.advancedPrompt": "To apply these too ({0}), type {1} and press Enter. To leave them alone, just press Enter",
+  "main.advancedWord": "yes",
+  "main.advancedSkipped": "The advanced settings were left alone."
 }

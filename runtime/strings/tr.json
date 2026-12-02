@@ -13,5 +13,11 @@
   "statusFailed": "başarısız",
   "statusSkipped": "atlandı",
   "applyStopped": "Durduruldu: {0}",
-  "applyReboot": "Bitirmek için bilgisayarı yeniden başlatın."
+  "applyReboot": "Bitirmek için bilgisayarı yeniden başlatın.",
+  "main.prompt": "Bu değişiklikleri ({0}) uygulamak için Enter'a basın. Hiçbir şeyi değiştirmemek için bir şey yazıp Enter'a basın",
+  "main.cancelled": "Hiçbir şey değiştirilmedi.",
+  "main.advancedHeading": "İleri düzey ayarlar ({0}). Etkileri donanıma göre değişir ya da ölçülmemiştir; bu yüzden yalnızca siz isterseniz uygulanır:",
+  "main.advancedPrompt": "Bunları da ({0}) uygulamak için {1} yazıp Enter'a basın. Dokunulmasın isterseniz yalnızca Enter'a basın",
+  "main.advancedWord": "evet",
+  "main.advancedSkipped": "İleri düzey ayarlara dokunulmadı."
 }

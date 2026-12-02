@@ -17,10 +17,74 @@ function Get-FpsMainClass {
     if ($p) { [string]$p.Value } else { '' }
 }
 
+function Get-FpsMainText {
+    # A state field that is plain text or an {en,tr} pair, as text in the UI language.
+    param($Value, [string]$Language)
+    if ($null -eq $Value) { return $null }
+    if ($Value -is [string]) { return $Value }
+    Get-FpsLocalText -Pair $Value -Language $Language
+}
+
+function Split-FpsByRisk {
+    <#
+    .SYNOPSIS
+      The one place that decides what the first Enter covers.
+    .DESCRIPTION
+      Default: risk safe, low or moderate. Advanced: everything else, so a row
+      with an unknown or missing risk is never applied by the first Enter.
+    #>
+    param([AllowEmptyCollection()][object[]]$Rows = @())
+    $default = @($Rows | Where-Object { 'safe', 'low', 'moderate' -ccontains [string]$_.Risk })
+    $advanced = @($Rows | Where-Object { 'safe', 'low', 'moderate' -cnotcontains [string]$_.Risk })
+    [pscustomobject]@{ Default = $default; Advanced = $advanced }
+}
+
+function Confirm-FpsAdvanced {
+    # Lists the advanced rows with their risk notes and asks for the word; $true only on that word.
+    param([object[]]$Rows, $Strings, [string]$Language)
+    $inv = [Globalization.CultureInfo]::InvariantCulture
+    Write-FpsLine ''
+    Write-FpsLine ([string]::Format($inv, $Strings.'main.advancedHeading', $Rows.Count))
+    foreach ($row in $Rows) {
+        $name = Get-FpsMainText $row.Title $Language
+        if (-not $name) { $name = [string]$row.Id }
+        if ($row.Label) { $name = "$name - $($row.Label)" }
+        Write-FpsLine "- $name"
+        $note = Get-FpsMainText $row.RiskNote $Language
+        if ($note) { Write-FpsLine "  ! $note" }
+    }
+    $word = [string]$Strings.'main.advancedWord'
+    $answer = [string](Read-Host ([string]::Format($inv, $Strings.'main.advancedPrompt', $Rows.Count, $word)))
+    [string]::Equals($answer.Trim(), $word, [StringComparison]::OrdinalIgnoreCase)
+}
+
+function Write-FpsMainResult {
+    # Prints what one Apply call returned.
+    param($Result, $Strings)
+    $inv = [Globalization.CultureInfo]::InvariantCulture
+    foreach ($item in @($Result.Rows)) {
+        $label = switch -CaseSensitive ([string]$item.Status) {
+            'fixed' { $Strings.statusFixed }
+            'failed' { $Strings.statusFailed }
+            'skipped' { $Strings.statusSkipped }
+            default { [string]$item.Status }
+        }
+        $line = "[$label] $($item.RowId)"
+        if ($item.Message) { $line += " - $($item.Message)" }
+        Write-FpsLine $line
+    }
+    if ($Result.Stopped) { Write-FpsLine ([string]::Format($inv, $Strings.applyStopped, $Result.StopReason)) }
+    if ($Result.RebootNeeded) { Write-FpsLine $Strings.applyReboot }
+}
+
 function Invoke-FpsMain {
     <#
     .SYNOPSIS
-      The whole run: detect every row, show the summary, ask once, apply.
+      The whole run: detect every row, show the summary, ask, apply.
+    .DESCRIPTION
+      The first Enter applies the will-fix rows of Split-FpsByRisk's Default
+      group. Advanced rows are then listed with their risk notes and applied
+      only when the user types the confirmation word.
     #>
     $language = Get-FpsLanguage
     $s = Get-FpsStrings -Language $language
@@ -31,22 +95,20 @@ function Invoke-FpsMain {
 
     $fix = @($states | Where-Object { (Get-FpsMainClass $_) -ceq 'will-fix' })
     if ($fix.Count -eq 0) { return }
+    $split = Split-FpsByRisk -Rows $fix
 
-    $answer = Read-Host ([string]::Format($inv, $s.applyPrompt, $fix.Count))
-    if ($answer -cne '') { Write-FpsLine $s.applyCancelled; return }
-
-    $result = Invoke-FpsApply -Rows $fix -Language $language
-    foreach ($item in @($result.Rows)) {
-        $label = switch -CaseSensitive ([string]$item.Status) {
-            'fixed' { $s.statusFixed }
-            'failed' { $s.statusFailed }
-            'skipped' { $s.statusSkipped }
-            default { [string]$item.Status }
-        }
-        $line = "[$label] $($item.RowId)"
-        if ($item.Message) { $line += " - $($item.Message)" }
-        Write-FpsLine $line
+    if ($split.Default.Count -gt 0) {
+        $answer = Read-Host ([string]::Format($inv, $s.'main.prompt', $split.Default.Count))
+        if ($answer -cne '') { Write-FpsLine $s.'main.cancelled'; return }
+        Write-FpsMainResult -Result (Invoke-FpsApply -Rows $split.Default -Language $language) -Strings $s
     }
-    if ($result.Stopped) { Write-FpsLine ([string]::Format($inv, $s.applyStopped, $result.StopReason)) }
-    if ($result.RebootNeeded) { Write-FpsLine $s.applyReboot }
+
+    if ($split.Advanced.Count -gt 0) {
+        if (Confirm-FpsAdvanced -Rows $split.Advanced -Strings $s -Language $language) {
+            Write-FpsMainResult -Result (Invoke-FpsApply -Rows $split.Advanced -Language $language) -Strings $s
+        }
+        else {
+            Write-FpsLine $s.'main.advancedSkipped'
+        }
+    }
 }

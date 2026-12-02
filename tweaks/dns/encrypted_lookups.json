@@ -1,0 +1,33 @@
+{
+  "kind": "tweak",
+  "title": {
+    "en": "Enable encrypted lookups for the filtered resolvers",
+    "tr": "Filtreli çözümleyiciler için şifreli sorguları etkinleştir"
+  },
+  "why": {
+    "en": "Windows sends name lookups unencrypted, so anyone on the path can read or change them. It knows no encrypted address for the malware-blocking services of Quad9 and Cloudflare, so this registers them.",
+    "tr": "Windows ad sorgularını şifresiz gönderir, bu yüzden yoldaki herkes onları okuyabilir ya da değiştirebilir. Quad9 ve Cloudflare'in zararlı engelleyen hizmetleri için şifreli adres bilmez, bu ayar onları kaydeder."
+  },
+  "fixed": {
+    "en": "Lookups to the filtered Quad9 and Cloudflare resolvers now travel encrypted, with plain lookups as the fallback.",
+    "tr": "Filtreli Quad9 ve Cloudflare çözümleyicilerine giden sorgular artık şifreli gidiyor, düz sorgu yedek olarak kalıyor."
+  },
+  "risk": "low",
+  "sources": [
+    "https://learn.microsoft.com/en-us/windows-server/networking/dns/doh-client-support",
+    "https://learn.microsoft.com/en-us/powershell/module/dnsclient/add-dnsclientdohserveraddress",
+    "https://quad9.net/service/service-addresses-and-features/",
+    "https://developers.cloudflare.com/1.1.1.1/setup/"
+  ],
+  "gain": [
+    "privacy",
+    "security"
+  ],
+  "restart": "none",
+  "detect": "$want = [ordered]@{ '9.9.9.11' = 'https://dns11.quad9.net/dns-query'; '149.112.112.11' = 'https://dns11.quad9.net/dns-query'; '2620:fe::11' = 'https://dns11.quad9.net/dns-query'; '2620:fe::fe:11' = 'https://dns11.quad9.net/dns-query'; '1.1.1.2' = 'https://security.cloudflare-dns.com/dns-query'; '1.0.0.2' = 'https://security.cloudflare-dns.com/dns-query'; '2606:4700:4700::1112' = 'https://security.cloudflare-dns.com/dns-query'; '2606:4700:4700::1002' = 'https://security.cloudflare-dns.com/dns-query' }; $have = @(Get-DnsClientDohServerAddress -ErrorAction Stop); @($want.Keys | Where-Object { $ip = $_; @($have | Where-Object { ([ipaddress]$_.ServerAddress).Equals([ipaddress]$ip) -and $_.DohTemplate -ceq $want[$ip] -and $_.AutoUpgrade -eq $true }).Count -eq 0 }).Count",
+  "target": {
+    "value": 0
+  },
+  "apply": "$want = [ordered]@{ '9.9.9.11' = 'https://dns11.quad9.net/dns-query'; '149.112.112.11' = 'https://dns11.quad9.net/dns-query'; '2620:fe::11' = 'https://dns11.quad9.net/dns-query'; '2620:fe::fe:11' = 'https://dns11.quad9.net/dns-query'; '1.1.1.2' = 'https://security.cloudflare-dns.com/dns-query'; '1.0.0.2' = 'https://security.cloudflare-dns.com/dns-query'; '2606:4700:4700::1112' = 'https://security.cloudflare-dns.com/dns-query'; '2606:4700:4700::1002' = 'https://security.cloudflare-dns.com/dns-query' }; $have = @(Get-DnsClientDohServerAddress -ErrorAction Stop); foreach ($ip in @($want.Keys)) { $old = @($have | Where-Object { ([ipaddress]$_.ServerAddress).Equals([ipaddress]$ip) }); if ($old.Count -eq 0) { Add-DnsClientDohServerAddress -ServerAddress $ip -DohTemplate $want[$ip] -AllowFallbackToUdp $true -AutoUpgrade $true -ErrorAction Stop | Out-Null } elseif (-not ($old[0].DohTemplate -ceq $want[$ip] -and $old[0].AutoUpgrade -eq $true)) { Set-DnsClientDohServerAddress -ServerAddress $old[0].ServerAddress -DohTemplate $want[$ip] -AllowFallbackToUdp $true -AutoUpgrade $true -ErrorAction Stop } }; Clear-DnsClientCache -ErrorAction SilentlyContinue",
+  "revert": "$ours = @('9.9.9.11', '149.112.112.11', '2620:fe::11', '2620:fe::fe:11', '1.1.1.2', '1.0.0.2', '2606:4700:4700::1112', '2606:4700:4700::1002'); foreach ($old in @(Get-DnsClientDohServerAddress -ErrorAction Stop)) { $known = @($ours | Where-Object { ([ipaddress]$_).Equals([ipaddress]$old.ServerAddress) }); if ($known.Count -gt 0) { Remove-DnsClientDohServerAddress -ServerAddress $old.ServerAddress -ErrorAction Stop } }; Clear-DnsClientCache -ErrorAction SilentlyContinue"
+}

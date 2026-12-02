@@ -1,0 +1,31 @@
+{
+  "kind": "tweak",
+  "title": {
+    "en": "Restore the driver default for Wi-Fi power-save delivery",
+    "tr": "Wi-Fi güç tasarruflu teslimi sürücü varsayılanına döndür"
+  },
+  "why": {
+    "en": "With this power-saving feature the access point holds packets back until the adapter asks for them, and the adapter maker reports lower download speed with some access points when it is on.",
+    "tr": "Bu güç tasarrufu özelliğiyle erişim noktası paketleri bağdaştırıcı isteyene kadar bekletir; bağdaştırıcının üreticisi, özellik açıkken bazı erişim noktalarında indirme hızının düştüğünü bildirir."
+  },
+  "fixed": {
+    "en": "This Wi-Fi adapter is back to the driver default for power-save delivery.",
+    "tr": "Bu Wi-Fi bağdaştırıcısı güç tasarruflu teslimde sürücü varsayılanına döndü."
+  },
+  "risk": "low",
+  "sources": [
+    "https://www.intel.com/content/www/us/en/support/articles/000005585/wireless.html"
+  ],
+  "gain": [
+    "network",
+    "latency"
+  ],
+  "restart": "none",
+  "guard": true,
+  "instances": "foreach ($a in @(Get-NetAdapter -Physical -ErrorAction Stop)) { $p = @(Get-NetAdapterAdvancedProperty -Name $a.Name -ErrorAction SilentlyContinue | Where-Object { @('uAPSDSupport') -contains [string]$_.RegistryKeyword }); $p = $p[0]; if ($null -ne $p -and [string]$p.DefaultRegistryValue -ne '') { [pscustomobject]@{ id = $a.PnPDeviceID; label = $a.Name } } }",
+  "detect": "$a = Get-NetAdapter -Physical -ErrorAction Stop | Where-Object { $_.PnPDeviceID -ceq $Instance }; $p = @(Get-NetAdapterAdvancedProperty -Name $a.Name -ErrorAction SilentlyContinue | Where-Object { @('uAPSDSupport') -contains [string]$_.RegistryKeyword }); $p = $p[0]; [string]@($p.RegistryValue)[0]",
+  "target": {
+    "command": "$a = Get-NetAdapter -Physical -ErrorAction Stop | Where-Object { $_.PnPDeviceID -ceq $Instance }; $p = @(Get-NetAdapterAdvancedProperty -Name $a.Name -ErrorAction SilentlyContinue | Where-Object { @('uAPSDSupport') -contains [string]$_.RegistryKeyword }); $p = $p[0]; [string]$p.DefaultRegistryValue"
+  },
+  "apply": "$a = Get-NetAdapter -Physical -ErrorAction Stop | Where-Object { $_.PnPDeviceID -ceq $Instance }; $p = @(Get-NetAdapterAdvancedProperty -Name $a.Name -ErrorAction SilentlyContinue | Where-Object { @('uAPSDSupport') -contains [string]$_.RegistryKeyword }); $p = $p[0]; Reset-NetAdapterAdvancedProperty -InputObject $p -ErrorAction Stop"
+}

@@ -19,5 +19,9 @@
   "main.advancedHeading": "Advanced settings ({0}). Their effect depends on the hardware or is not measured, so they are applied only if you ask for them:",
   "main.advancedPrompt": "To apply these too ({0}), type {1} and press Enter. To leave them alone, just press Enter",
   "main.advancedWord": "yes",
-  "main.advancedSkipped": "The advanced settings were left alone."
+  "main.advancedSkipped": "The advanced settings were left alone.",
+  "main.restoreEnabled": "A restore point is made first, so Windows System Restore can take the PC back.",
+  "main.restoreDisabled": "System Protection is off on this PC, so no restore point can be made. fpstune does not turn it on for you.",
+  "main.restoreUnknown": "fpstune could not tell whether a restore point can be made on this PC. It will try before the first change.",
+  "main.promptNoRestore": "Press Enter to apply these changes ({0}) without a restore point. To change nothing, type anything and press Enter"
 }

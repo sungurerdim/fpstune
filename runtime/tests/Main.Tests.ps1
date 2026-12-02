@@ -6,6 +6,7 @@
 #   Get-FpsCatalogue, Get-FpsRowState -Row            (Catalogue, Detect)
 #   Format-FpsSummary -Rows -Language                 (Summary)
 #   Invoke-FpsApply -Rows -Language                   (Apply)
+#   Get-FpsRestoreCapability -> enabled | disabled | unknown   (Apply)
 # A state exposes State (will-fix, already-right, manual, not-applicable,
 # unreadable), Id, Title, Risk, RiskNote. Strings are the real string files.
 
@@ -16,6 +17,7 @@ BeforeAll {
     function script:Get-FpsCatalogue { throw 'stub: mock the catalogue' }
     function script:Get-FpsRowState { param($Row) throw 'stub: mock detect' }
     function script:Invoke-FpsApply { param([object[]]$Rows, [string]$Language) throw 'stub: mock apply' }
+    function script:Get-FpsRestoreCapability { throw 'stub: mock the restore point capability' }
 
     . (Join-Path $script:runtimeRoot 'Main.ps1')
 
@@ -44,6 +46,7 @@ Describe 'Invoke-FpsMain' {
         Mock Get-FpsCatalogue { $script:catalogue }
         Mock Get-FpsRowState { $script:states[$Row.Id] }
         Mock Format-FpsSummary { 'SUMMARY' }
+        Mock Get-FpsRestoreCapability { 'enabled' }
         Mock Write-FpsLine { foreach ($l in $Lines) { $script:lines.Add($l) } }
         Mock Invoke-FpsApply { $script:applied.Add([pscustomobject]@{ Ids = @($Rows | ForEach-Object { $_.Id }); Language = $Language }); New-ApplyResult $Rows }
     }
@@ -96,6 +99,7 @@ Describe 'Risk split (the first Enter never applies an advanced row)' {
         Mock Get-FpsCatalogue { $script:catalogue }
         Mock Get-FpsRowState { $script:states[$Row.Id] }
         Mock Format-FpsSummary { 'SUMMARY' }
+        Mock Get-FpsRestoreCapability { 'enabled' }
         Mock Write-FpsLine { foreach ($l in $Lines) { $script:lines.Add($l) } }
         Mock Read-Host { $script:prompts.Add([string]$Prompt); $script:answers.Dequeue() }
         Mock Invoke-FpsApply { $script:applied.Add([pscustomobject]@{ Ids = @($Rows | ForEach-Object { $_.Id }) }); New-ApplyResult $Rows }
@@ -183,6 +187,72 @@ Describe 'Risk split (the first Enter never applies an advanced row)' {
         $shown.Contains('TR-TITLE - Ethernet') | Should -BeTrue
         $shown.Contains('TR-NOTE') | Should -BeTrue
         $shown.Contains('EN-TITLE') | Should -BeFalse
+    }
+}
+
+Describe 'Restore point before the prompt' {
+    BeforeEach {
+        $script:events = New-Object 'Collections.Generic.List[string]'
+        Mock Get-FpsLanguage { 'en' }
+        Mock Get-FpsCatalogue { $script:catalogue }
+        Mock Get-FpsRowState { $script:states[$Row.Id] }
+        Mock Format-FpsSummary { 'SUMMARY' }
+        Mock Get-FpsRestoreCapability { 'enabled' }
+        Mock Write-FpsLine { foreach ($l in $Lines) { $script:events.Add("LINE $l") } }
+        Mock Read-Host { $script:events.Add("PROMPT $Prompt"); '' }
+        Mock Invoke-FpsApply { $script:events.Add('APPLY ' + (@($Rows | ForEach-Object { $_.Id }) -join ',')); New-ApplyResult $Rows }
+        $script:en = Get-FpsStrings -Language en
+        Set-States @((New-State 'a:low' 'will-fix' 'low'))
+    }
+
+    It 'says before the prompt what will happen when the capability is <Capability>' -ForEach @(
+        @{ Capability = 'enabled'; Line = 'main.restoreEnabled'; Prompt = 'main.prompt' },
+        @{ Capability = 'disabled'; Line = 'main.restoreDisabled'; Prompt = 'main.promptNoRestore' },
+        @{ Capability = 'unknown'; Line = 'main.restoreUnknown'; Prompt = 'main.prompt' },
+        @{ Capability = 'something-new'; Line = 'main.restoreUnknown'; Prompt = 'main.prompt' }
+    ) {
+        Mock Get-FpsRestoreCapability { $Capability }
+        Invoke-FpsMain
+        $line = $script:events.IndexOf('LINE ' + $script:en.$Line)
+        $prompt = $script:events.IndexOf('PROMPT ' + [string]::Format($script:en.$Prompt, 1))
+        $line | Should -BeGreaterThan -1 -Because "the screen says: $($script:en.$Line)"
+        $prompt | Should -BeGreaterThan $line -Because 'the user reads it before answering'
+        $script:events.IndexOf('APPLY a:low') | Should -BeGreaterThan $prompt -Because 'the same Enter still applies'
+    }
+
+    It 'the three sentences and the two prompts are different texts' {
+        $texts = @('main.restoreEnabled', 'main.restoreDisabled', 'main.restoreUnknown', 'main.prompt', 'main.promptNoRestore' | ForEach-Object { $script:en.$_ })
+        @($texts | Sort-Object -Unique).Count | Should -Be 5
+    }
+
+    It 'with System Protection off, typing anything still cancels' {
+        Mock Get-FpsRestoreCapability { 'disabled' }
+        Mock Read-Host { 'n' }
+        Invoke-FpsMain
+        Should -Invoke Invoke-FpsApply -Times 0 -Exactly
+    }
+
+    It 'with only advanced rows the sentence still comes before their prompt' {
+        Set-States @((New-State 'a:adv' 'will-fix' 'advanced' 'NOTE'))
+        Mock Get-FpsRestoreCapability { 'disabled' }
+        Invoke-FpsMain
+        $line = $script:events.IndexOf('LINE ' + $script:en.'main.restoreDisabled')
+        $line | Should -BeGreaterThan -1
+        @($script:events | Where-Object { $_ -clike 'PROMPT *' }).Count | Should -Be 1
+        $script:events.FindIndex([Predicate[string]] { param($e) $e -clike 'PROMPT *' }) | Should -BeGreaterThan $line
+    }
+
+    It 'does not ask for the capability when there is nothing to fix' {
+        Set-States @((New-State 'a:right' 'already-right'))
+        Invoke-FpsMain
+        Should -Invoke Get-FpsRestoreCapability -Times 0 -Exactly
+    }
+
+    It 'never turns System Protection on itself' {
+        $ast = [Management.Automation.Language.Parser]::ParseFile((Join-Path $script:runtimeRoot 'Main.ps1'), [ref]$null, [ref]$null)
+        $commands = @($ast.FindAll({ param($n) $n -is [Management.Automation.Language.CommandAst] }, $true) | ForEach-Object { $_.GetCommandName() })
+        $commands | Should -Not -Contain 'Enable-ComputerRestore'
+        $commands | Should -Not -Contain 'Checkpoint-Computer'
     }
 }
 

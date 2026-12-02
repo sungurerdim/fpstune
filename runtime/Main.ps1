@@ -1,6 +1,7 @@
 # Main flow (decision D3, unit U7c of #127): detect, summary, prompt, apply.
 # Requires Catalogue.ps1, Detect.ps1, Summary.ps1, Journal.ps1 and Apply.ps1 to
-# be dot-sourced first. Windows PowerShell 5.1 compatible; ASCII only; defines
+# be dot-sourced first. From Apply it calls Invoke-FpsApply -Rows -Language and
+# Get-FpsRestoreCapability (enabled, disabled or unknown). Windows PowerShell 5.1 compatible; ASCII only; defines
 # functions only; writes no file. All user text comes from strings/*.json.
 
 function Write-FpsLine {
@@ -84,7 +85,8 @@ function Invoke-FpsMain {
     .DESCRIPTION
       The first Enter applies the will-fix rows of Split-FpsByRisk's Default
       group. Advanced rows are then listed with their risk notes and applied
-      only when the user types the confirmation word.
+      only when the user types the confirmation word. Before the first
+      prompt the screen says whether a restore point will be made.
     #>
     $language = Get-FpsLanguage
     $s = Get-FpsStrings -Language $language
@@ -97,8 +99,16 @@ function Invoke-FpsMain {
     if ($fix.Count -eq 0) { return }
     $split = Split-FpsByRisk -Rows $fix
 
+    # Said before any prompt, so the Enter that follows is an informed one.
+    # System Protection is never turned on from here.
+    $restore = [string](Get-FpsRestoreCapability)
+    $promptKey = 'main.prompt'
+    if ($restore -ceq 'enabled') { Write-FpsLine $s.'main.restoreEnabled' }
+    elseif ($restore -ceq 'disabled') { Write-FpsLine $s.'main.restoreDisabled'; $promptKey = 'main.promptNoRestore' }
+    else { Write-FpsLine $s.'main.restoreUnknown' }
+
     if ($split.Default.Count -gt 0) {
-        $answer = Read-Host ([string]::Format($inv, $s.'main.prompt', $split.Default.Count))
+        $answer = Read-Host ([string]::Format($inv, $s.$promptKey, $split.Default.Count))
         if ($answer -cne '') { Write-FpsLine $s.'main.cancelled'; return }
         Write-FpsMainResult -Result (Invoke-FpsApply -Rows $split.Default -Language $language) -Strings $s
     }

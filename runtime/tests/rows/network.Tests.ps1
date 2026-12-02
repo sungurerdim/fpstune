@@ -221,3 +221,28 @@ Describe 'network:qos_bandwidth (guard)' {
         $pc.Log.Count | Should -Be 0
     }
 }
+
+Describe 'network:ipv6_random_identifiers (guard)' {
+    BeforeAll {
+        function script:New-Ipv6Pc([string]$Randomize) {
+            New-FpsTestPc -State @{ Randomize = $Randomize } -Commands @{
+                'Get-NetIPv6Protocol' = { [pscustomobject]@{ RandomizeIdentifiers = $FpsPc.State.Randomize } }
+                'Set-NetIPv6Protocol' = { param($RandomizeIdentifiers) $FpsPc.State.Randomize = $RandomizeIdentifiers }
+            }
+        }
+    }
+
+    It 'turns random identifiers back on' {
+        $r = Test-FpsRow 'network:ipv6_random_identifiers' (New-Ipv6Pc 'Disabled')
+        $r.Before | Should -Be 'will-fix'
+        $r.Writes | Should -Be @('call Set-NetIPv6Protocol -RandomizeIdentifiers Enabled')
+        $r.After | Should -Be 'already-right'
+        $r.Reverted | Should -Be 'skipped'
+    }
+
+    It 'leaves enabled random identifiers alone' {
+        $r = Test-FpsRow 'network:ipv6_random_identifiers' (New-Ipv6Pc 'Enabled')
+        $r.Before | Should -Be 'already-right'
+        $r.Writes.Count | Should -Be 0
+    }
+}

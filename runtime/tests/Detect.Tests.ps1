@@ -172,6 +172,14 @@ Describe 'Canonical comparison form' {
         { ConvertTo-FpsCanonical $null } | Should -Throw
     }
 
+    It 'reads a value that came out of a pipeline (PowerShell wraps it)' {
+        $number = @(4, 2 | Sort-Object)[0]
+        $text = @('b', 'a' | Sort-Object)[0]
+        ConvertTo-FpsCanonical $number | Should -BeExactly '2'
+        ConvertTo-FpsCanonical $text | Should -BeExactly 'a'
+        { ConvertTo-FpsCanonical ([pscustomobject]@{ a = 1 }) } | Should -Throw
+    }
+
     It 'compares ordinally and case-sensitively whatever the thread culture' {
         Test-FpsEqual 'I' 'I' | Should -BeTrue
         Test-FpsEqual 'i' 'I' | Should -BeFalse

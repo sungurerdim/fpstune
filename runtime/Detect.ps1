@@ -16,7 +16,7 @@ function ConvertTo-FpsCanonical {
     #>
     param($Value)
 
-    $v = if ($Value -is [System.Management.Automation.PSObject]) { $Value.BaseObject } else { $Value }
+    $v = if ($Value -is [System.Management.Automation.PSObject]) { $Value.PSObject.BaseObject } else { $Value }
     $invariant = [Globalization.CultureInfo]::InvariantCulture
 
     if ($null -eq $v) { throw 'A null value cannot be compared.' }

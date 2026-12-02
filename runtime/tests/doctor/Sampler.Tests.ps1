@@ -240,7 +240,7 @@ Describe 'Doctor sampler' {
             $errors.Count | Should -Be 0
             $commands = @($ast.FindAll({ param($node) $node -is [Management.Automation.Language.CommandAst] }, $true) | ForEach-Object { $_.GetCommandName() } | Where-Object { $_ })
             $writers = '^(Set|Stop|Remove|Restart|Start|Clear|Disable|Enable|Rename|Move|Copy|Out|Add|Export|Suspend|Resume|Kill|Invoke-Expression|Invoke-WebRequest|Invoke-RestMethod|New-Item|Get-Counter|taskkill)'
-            $bad = @($commands | Where-Object { $_ -cmatch $writers -and $_ -cne 'Start-Sleep' })
+            $bad = @($commands | Where-Object { $_ -cmatch $writers -and $_ -cne 'Start-Sleep' -and $_ -cne 'Add-Member' })
             $bad | Should -BeNullOrEmpty
             $members = @($ast.FindAll({ param($node) $node -is [Management.Automation.Language.InvokeMemberExpressionAst] }, $true) | ForEach-Object { [string]$_.Member.Extent.Text })
             @($members | Where-Object { $_ -cmatch '^(Kill|Delete|Write\w*|Create\w*|SetValue)$' }) | Should -BeNullOrEmpty

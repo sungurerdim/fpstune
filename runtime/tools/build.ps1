@@ -2,6 +2,7 @@
 #
 #   powershell -NoProfile -File runtime/tools/build.ps1 -Out <bundle.ps1> [-TweaksRoot <dir>]
 #              [-RunOut <run.ps1> -Tag <tag> -BundleUrl <url>]
+#              [-LazyModule <file.ps1>[,<file.ps1>...]]
 #
 # A dev/release tool, not shipped and not part of the runtime: it writes its
 # -Out and -RunOut files normally.
@@ -20,12 +21,19 @@
 # UTF-8 without BOM with LF line endings. It is deterministic: inputs are
 # read in ordinal order and nothing in it depends on the time or the machine.
 # The build prints the bundle SHA-256 as 64 upper-case hex characters.
+#
+# -LazyModule keeps a module apart from the rest: its text is embedded as
+# Base64 data, not as code, and Import-FpsLazyModule (Main.ps1) compiles it as
+# its own script block when a row first needs it. A module that the machine
+# refuses to compile or load then fails alone and the rest of the bundle runs.
+# Such a module must stand alone: it cannot call the other bundle functions.
 param(
     [Parameter(Mandatory)][string]$Out,
     [string]$TweaksRoot,
     [string]$RunOut,
     [string]$Tag,
-    [string]$BundleUrl
+    [string]$BundleUrl,
+    [string[]]$LazyModule = @()
 )
 
 $ErrorActionPreference = 'Stop'
@@ -119,6 +127,13 @@ $inputs = @($modules | ForEach-Object { Join-Path $runtime "$_.ps1" })
 $inputs += @('en', 'tr' | ForEach-Object { Join-Path (Join-Path $runtime 'strings') "$_.json" })
 $inputs += $schemaPath
 if ($RunOut) { $inputs += Join-Path $runtime 'run.ps1' }
+# -File hands a comma list over as one string.
+$lazyPaths = [string[]]@($LazyModule | ForEach-Object { $_ -split ',' } | Where-Object { $_ } | ForEach-Object { (Resolve-Path -LiteralPath $_).ProviderPath })
+[Array]::Sort($lazyPaths, [StringComparer]::Ordinal)
+foreach ($path in $lazyPaths) {
+    if ([IO.Path]::GetFileNameWithoutExtension($path) -cnotmatch '^[A-Za-z][A-Za-z0-9]*\z') { throw "Refusing lazy module '$path': its name may hold only letters and digits." }
+}
+$inputs += $lazyPaths
 foreach ($path in $inputs) { Assert-FileCommitted $path }
 
 # The schema names its version; a schema that does not yet is version 1.
@@ -161,6 +176,14 @@ foreach ($row in $rows) {
 }
 [void]$sb.Append($lf)
 
+foreach ($path in $lazyPaths) {
+    $name = [IO.Path]::GetFileNameWithoutExtension($path)
+    $text = Read-Text $path
+    $errors = $null
+    [void][Management.Automation.Language.Parser]::ParseInput($text, [ref]$null, [ref]$errors)
+    if (@($errors).Count -gt 0) { throw "Lazy module '$path' does not parse: $($errors[0].Message)" }
+    [void]$sb.Append("`$script:FpsLazyText['$name'] = '" + [Convert]::ToBase64String($utf8.GetBytes($text)) + "'" + $lf)
+}
 [void]$sb.Append('if (-not $NoMain) { Invoke-FpsMain }' + $lf)
 
 $bundle = $utf8.GetBytes($sb.ToString())

@@ -300,6 +300,84 @@ $json = [pscustomobject]@{ NoSteps = $s.manualNoSteps; Ids = @($rows | ForEach-O
     }
 }
 
+Describe 'tools/build.ps1 -LazyModule (a module kept apart from the rest)' {
+    BeforeAll {
+        # A committed runtime copy with two extra modules: one that loads, one that cannot.
+        $script:lazyCopy = New-RuntimeCopy 'lazy'
+        $script:lazyRepo = Split-Path -Parent $script:lazyCopy
+        $script:lazyBuild = Join-Path $script:lazyCopy 'tools/build.ps1'
+        $script:dummyPath = Join-Path $script:lazyCopy 'Dummy.ps1'
+        $script:brokenPath = Join-Path $script:lazyCopy 'Broken.ps1'
+        [IO.File]::WriteAllText($script:dummyPath, "function Get-FpsDummy { 'DUMMY-MARKER' }`n", $script:utf8)
+        [IO.File]::WriteAllText($script:brokenPath, "throw 'BROKEN-MARKER: this module was blocked'`n", $script:utf8)
+        Invoke-Git $script:lazyRepo @('add', '-A')
+        Invoke-Git $script:lazyRepo @('commit', '-q', '-m', 'lazy modules')
+        $script:lazyBundle = Join-Path $TestDrive 'lazy-bundle.ps1'
+        $script:lazyResult = Invoke-FpsBuildAt $script:tweaksRoot $script:lazyBundle -Build $script:lazyBuild -Extra @('-LazyModule', "$script:dummyPath,$script:brokenPath")
+    }
+    AfterAll {
+        Get-Module 'FpsLazy*' | Remove-Module -Force
+    }
+
+    It 'builds, and keeps the module text out of the script the engine compiles first' {
+        $script:lazyResult.ExitCode | Should -Be 0 -Because ($script:lazyResult.Output -join "`n")
+        $text = [IO.File]::ReadAllText($script:lazyBundle, $script:utf8Strict)
+        $text.Contains('DUMMY-MARKER') | Should -BeFalse
+        $text.Contains('BROKEN-MARKER') | Should -BeFalse
+        $errors = $null
+        [void][Management.Automation.Language.Parser]::ParseInput($text, [ref]$null, [ref]$errors)
+        @($errors).Count | Should -Be 0
+    }
+
+    It 'loads a lazy module only when asked, and a module that cannot load stops nothing else' {
+        $r = & {
+            . $script:lazyBundle -NoMain
+            [pscustomobject]@{
+                Before  = [bool](Get-Command Get-FpsDummy -ErrorAction SilentlyContinue)
+                Broken  = Import-FpsLazyModule -Name Broken
+                Dummy   = Import-FpsLazyModule -Name Dummy
+                Again   = Import-FpsLazyModule -Name Dummy
+                Value   = Get-FpsDummy
+                Missing = Import-FpsLazyModule -Name NoSuchModule
+                Rest    = (Get-FpsStrings -Language en).totals
+                Rows    = @(Get-FpsCatalogue).Count
+            }
+        }
+        $r.Before | Should -BeFalse -Because 'nothing is compiled until a row asks'
+        $r.Broken | Should -BeFalse
+        $r.Dummy | Should -BeTrue
+        $r.Again | Should -BeTrue
+        $r.Value | Should -BeExactly 'DUMMY-MARKER'
+        $r.Missing | Should -BeFalse
+        $r.Rest | Should -Not -BeNullOrEmpty
+        $r.Rows | Should -Be 1
+    }
+
+    It 'is deterministic and does not change a bundle built without it' {
+        $again = Join-Path $TestDrive 'lazy-bundle-2.ps1'
+        (Invoke-FpsBuildAt $script:tweaksRoot $again -Build $script:lazyBuild -Extra @('-LazyModule', "$script:brokenPath,$script:dummyPath")).ExitCode | Should -Be 0
+        (Get-FileHash -LiteralPath $again -Algorithm SHA256).Hash | Should -BeExactly (Get-FileHash -LiteralPath $script:lazyBundle -Algorithm SHA256).Hash
+        $plain = Join-Path $TestDrive 'lazy-none.ps1'
+        (Invoke-FpsBuildAt $script:tweaksRoot $plain -Build $script:lazyBuild).ExitCode | Should -Be 0
+        [IO.File]::ReadAllText($plain, $script:utf8Strict).Contains("FpsLazyText['") | Should -BeFalse -Because 'no module is embedded unless asked for'
+    }
+
+    It 'refuses a lazy module that is <Case>' -ForEach @(
+        @{ Case = 'not committed'; Name = 'Fresh.ps1' },
+        @{ Case = 'named unsafely'; Name = "x'y.ps1" }
+    ) {
+        $path = Join-Path $script:lazyCopy $Name
+        [IO.File]::WriteAllText($path, "function Get-FpsFresh { 1 }`n", $script:utf8)
+        try {
+            $out = Join-Path $TestDrive ('lazy-refused-' + [guid]::NewGuid().ToString('N') + '.ps1')
+            $r = Invoke-FpsBuildAt $script:tweaksRoot $out -Build $script:lazyBuild -Extra @('-LazyModule', $path)
+            $r.ExitCode | Should -Not -Be 0 -Because ($r.Output -join "`n")
+            Test-Path -LiteralPath $out | Should -BeFalse
+        }
+        finally { Remove-Item -LiteralPath $path -Force }
+    }
+}
+
 Describe 'tools/build.ps1 security (U7b)' {
     BeforeAll {
         function script:New-TweakRoot([string]$Name, [string[]]$Relative) {

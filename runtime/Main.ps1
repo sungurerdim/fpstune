@@ -4,8 +4,39 @@
 # be dot-sourced first. From Apply it calls Invoke-FpsApply -Rows -Language
 # [-OnRow] and Get-FpsRestoreCapability (enabled, disabled or unknown). From
 # Summary it calls Format-FpsHeader, Format-FpsSummary, Format-FpsProgress and
-# Format-FpsClosing, which return lines; only Write-FpsLine prints. Windows PowerShell 5.1 compatible; ASCII only; defines
-# functions only; writes no file. All user text comes from strings/*.json.
+# Format-FpsClosing, which return lines; only Write-FpsLine prints.
+# Windows PowerShell 5.1 compatible; ASCII only; defines functions and two
+# empty tables only; writes no file. All user text comes from strings/*.json.
+
+# Lazily loaded modules of a bundle: name -> Base64 of the UTF-8 module text
+# (build.ps1 -LazyModule fills it), and name -> whether it loaded.
+$script:FpsLazyText = @{}
+$script:FpsLazyLoaded = @{}
+
+function Import-FpsLazyModule {
+    <#
+    .SYNOPSIS
+      Compiles one lazily loaded module as its own script block; $false when it cannot load.
+    .DESCRIPTION
+      The module text is data until this call, so a machine that refuses it
+      (an antimalware block, a parse or load error) loses only the rows that
+      need it. The result is remembered; a module is tried once per run.
+    #>
+    param([Parameter(Mandatory)][string]$Name)
+    if ($script:FpsLazyLoaded.ContainsKey($Name)) { return $script:FpsLazyLoaded[$Name] }
+    $loaded = $false
+    try {
+        if (-not $script:FpsLazyText.ContainsKey($Name)) { throw "No lazy module named '$Name'." }
+        $text = (New-Object Text.UTF8Encoding($false)).GetString([Convert]::FromBase64String($script:FpsLazyText[$Name]))
+        $null = New-Module -Name "FpsLazy$Name" -ScriptBlock ([scriptblock]::Create($text)) -ErrorAction Stop
+        $loaded = $true
+    }
+    catch {
+        $loaded = $false
+    }
+    $script:FpsLazyLoaded[$Name] = $loaded
+    $loaded
+}
 
 function Write-FpsLine {
     # The one place the flow prints: tests replace it to read the screen in order.

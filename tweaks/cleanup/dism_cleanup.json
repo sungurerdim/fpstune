@@ -1,0 +1,23 @@
+{
+  "kind": "cleanup",
+  "title": {
+    "en": "Remove superseded Windows components",
+    "tr": "Yerini yenisi almış Windows bileşenlerini kaldır"
+  },
+  "why": {
+    "en": "The system disk is nearly full, and Windows still keeps the old versions of components that updates replaced. This step can take several minutes.",
+    "tr": "Sistem diski neredeyse dolu ve Windows, güncellemelerin değiştirdiği bileşenlerin eski sürümlerini hâlâ saklıyor. Bu adım birkaç dakika sürebilir."
+  },
+  "risk": "low",
+  "sources": [
+    "https://learn.microsoft.com/en-us/windows-hardware/manufacture/desktop/clean-up-the-winsxs-folder"
+  ],
+  "gain": [
+    "disk"
+  ],
+  "default": true,
+  "group": "system",
+  "applicable": "$v = Get-Volume -DriveLetter ([string]$env:SystemDrive).Substring(0, 1) -ErrorAction Stop; [long]$v.SizeRemaining -lt 20GB -or [long]$v.SizeRemaining * 10 -lt [long]$v.Size",
+  "detect": "-1",
+  "apply": "& \"$env:SystemRoot\\System32\\Dism.exe\" /Online /Cleanup-Image /StartComponentCleanup /NoRestart | Out-Null; if ($LASTEXITCODE -eq 3010) { $global:LASTEXITCODE = 0 }"
+}

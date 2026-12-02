@@ -1,0 +1,29 @@
+{
+  "kind": "cleanup",
+  "title": {
+    "en": "Remove unused Docker data",
+    "tr": "Kullanılmayan Docker verilerini kaldır"
+  },
+  "why": {
+    "en": "Docker keeps stopped containers, unused networks, dangling images and build cache until told to remove them. Volumes are not touched.",
+    "tr": "Docker durdurulmuş kapsayıcıları, kullanılmayan ağları, sahipsiz imajları ve derleme önbelleğini, kaldırması söylenene kadar saklar. Birimlere dokunulmaz."
+  },
+  "risk": "low",
+  "riskNote": {
+    "en": "Every stopped container is deleted together with any data inside it that is not in a volume.",
+    "tr": "Durdurulmuş her kapsayıcı, içindeki bir birimde olmayan tüm verilerle birlikte silinir."
+  },
+  "sources": [
+    "https://docs.docker.com/reference/cli/docker/system/prune/"
+  ],
+  "gain": [
+    "disk"
+  ],
+  "default": false,
+  "group": "containers",
+  "caution": "destructive",
+  "perUser": true,
+  "applicable": "[bool](Get-Command -Name docker -CommandType Application -ErrorAction SilentlyContinue)",
+  "detect": "-1",
+  "apply": "$t = @(Get-Command -Name docker -CommandType Application -ErrorAction Stop)[0]; & $t.Source system prune -f | Out-Null"
+}

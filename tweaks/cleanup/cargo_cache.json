@@ -1,0 +1,24 @@
+{
+  "kind": "cleanup",
+  "title": {
+    "en": "Remove the Cargo package cache",
+    "tr": "Cargo paket önbelleğini kaldır"
+  },
+  "why": {
+    "en": "Cargo keeps every crate it has downloaded and its unpacked sources. Builds download the crates they need again.",
+    "tr": "Cargo indirdiği her paketi ve açılmış kaynaklarını saklar. Derlemeler ihtiyaç duydukları paketleri yeniden indirir."
+  },
+  "risk": "low",
+  "sources": [
+    "https://doc.rust-lang.org/cargo/guide/cargo-home.html"
+  ],
+  "gain": [
+    "disk"
+  ],
+  "default": false,
+  "group": "developer",
+  "perUser": true,
+  "applicable": "Test-Path -LiteralPath (Join-Path $(if ($env:CARGO_HOME) { $env:CARGO_HOME } else { Join-Path $env:USERPROFILE '.cargo' }) 'registry')",
+  "detect": "$files = @(& { param($roots) $todo = [Collections.ArrayList]@($roots | Where-Object { $_ }); for ($n = 0; $n -lt $todo.Count; $n++) { foreach ($i in @(Get-ChildItem -LiteralPath $todo[$n] -Force -ErrorAction SilentlyContinue)) { if ($i.Attributes -band [IO.FileAttributes]::ReparsePoint) { continue }; if ($i.PSIsContainer) { [void]$todo.Add($i.FullName) } else { $i } } } } @('cache', 'src' | ForEach-Object { Join-Path (Join-Path $(if ($env:CARGO_HOME) { $env:CARGO_HOME } else { Join-Path $env:USERPROFILE '.cargo' }) 'registry') $_ })); [long]($files | Measure-Object -Property Length -Sum).Sum",
+  "apply": "$files = @(& { param($roots) $todo = [Collections.ArrayList]@($roots | Where-Object { $_ }); for ($n = 0; $n -lt $todo.Count; $n++) { foreach ($i in @(Get-ChildItem -LiteralPath $todo[$n] -Force -ErrorAction SilentlyContinue)) { if ($i.Attributes -band [IO.FileAttributes]::ReparsePoint) { continue }; if ($i.PSIsContainer) { [void]$todo.Add($i.FullName) } else { $i } } } } @('cache', 'src' | ForEach-Object { Join-Path (Join-Path $(if ($env:CARGO_HOME) { $env:CARGO_HOME } else { Join-Path $env:USERPROFILE '.cargo' }) 'registry') $_ })); $files | Remove-Item -Force -ErrorAction SilentlyContinue"
+}

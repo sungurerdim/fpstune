@@ -1,0 +1,27 @@
+{
+  "kind": "cleanup",
+  "title": {
+    "en": "Remove all Windows event log records",
+    "tr": "Tüm Windows olay günlüğü kayıtlarını kaldır"
+  },
+  "why": {
+    "en": "Clearing the event logs can help when a log is damaged or Event Viewer is slow. It frees little space.",
+    "tr": "Olay günlüklerini temizlemek, bir günlük bozulduğunda ya da Olay Görüntüleyicisi yavaşladığında yardımcı olabilir. Çok az yer açar."
+  },
+  "risk": "low",
+  "riskNote": {
+    "en": "Every recorded error, crash and sign-in event is erased. A problem that happened before this step can no longer be investigated from the logs.",
+    "tr": "Kaydedilmiş her hata, çökme ve oturum açma olayı silinir. Bu adımdan önce yaşanan bir sorun artık günlüklerden incelenemez."
+  },
+  "sources": [
+    "https://learn.microsoft.com/en-us/windows-server/administration/windows-commands/wevtutil"
+  ],
+  "gain": [
+    "disk"
+  ],
+  "default": false,
+  "group": "logs",
+  "caution": "evidence-erasing",
+  "detect": "if (@(Get-WinEvent -ListLog * -ErrorAction SilentlyContinue | Where-Object { $_.RecordCount -gt 0 }).Count -gt 0) { -1 } else { 0 }",
+  "apply": "$logs = @(Get-WinEvent -ListLog * -ErrorAction SilentlyContinue | Where-Object { $_.RecordCount -gt 0 }); $bad = 0; foreach ($l in $logs) { & \"$env:SystemRoot\\System32\\wevtutil.exe\" cl $l.LogName | Out-Null; if ($LASTEXITCODE -ne 0) { $bad++ } }; $global:LASTEXITCODE = 0; if ($logs.Count -gt 0 -and $bad -eq $logs.Count) { throw 'No event log could be cleared.' }"
+}

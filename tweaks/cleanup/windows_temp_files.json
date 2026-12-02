@@ -1,0 +1,22 @@
+{
+  "kind": "cleanup",
+  "title": {
+    "en": "Remove old Windows temporary files",
+    "tr": "Eski Windows geçici dosyalarını kaldır"
+  },
+  "why": {
+    "en": "Windows services and installers leave working files in the Windows temporary folder. Files untouched for a day only take up disk space.",
+    "tr": "Windows hizmetleri ve yükleyiciler Windows geçici klasöründe çalışma dosyaları bırakır. Bir gündür dokunulmamış dosyalar yalnızca disk alanı kaplar."
+  },
+  "risk": "low",
+  "sources": [
+    "https://learn.microsoft.com/windows/win32/fileio/creating-and-using-a-temporary-file"
+  ],
+  "gain": [
+    "disk"
+  ],
+  "default": true,
+  "group": "system",
+  "detect": "$files = @(& { param($roots, $cut) $todo = [Collections.ArrayList]@($roots | Where-Object { $_ }); for ($n = 0; $n -lt $todo.Count; $n++) { foreach ($i in @(Get-ChildItem -LiteralPath $todo[$n] -Force -ErrorAction SilentlyContinue)) { if ($i.Attributes -band [IO.FileAttributes]::ReparsePoint) { continue }; if ($i.PSIsContainer) { if ($i.Name -cnotlike '_MEI*') { [void]$todo.Add($i.FullName) } } elseif ($i.LastWriteTime -lt $cut -and $i.CreationTime -lt $cut) { $i } } } } @(Join-Path $env:SystemRoot 'Temp') (Get-Date).AddHours(-24)); [long]($files | Measure-Object -Property Length -Sum).Sum",
+  "apply": "$files = @(& { param($roots, $cut) $todo = [Collections.ArrayList]@($roots | Where-Object { $_ }); for ($n = 0; $n -lt $todo.Count; $n++) { foreach ($i in @(Get-ChildItem -LiteralPath $todo[$n] -Force -ErrorAction SilentlyContinue)) { if ($i.Attributes -band [IO.FileAttributes]::ReparsePoint) { continue }; if ($i.PSIsContainer) { if ($i.Name -cnotlike '_MEI*') { [void]$todo.Add($i.FullName) } } elseif ($i.LastWriteTime -lt $cut -and $i.CreationTime -lt $cut) { $i } } } } @(Join-Path $env:SystemRoot 'Temp') (Get-Date).AddHours(-24)); $files | Remove-Item -Force -ErrorAction SilentlyContinue"
+}

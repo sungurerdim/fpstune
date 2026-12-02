@@ -1,0 +1,22 @@
+{
+  "kind": "cleanup",
+  "title": {
+    "en": "Remove old Windows crash dumps",
+    "tr": "Eski Windows çökme dökümlerini kaldır"
+  },
+  "why": {
+    "en": "After a blue screen Windows writes a memory dump that can be very large. Dumps older than a month are removed; newer ones stay as evidence of a recent crash.",
+    "tr": "Mavi ekrandan sonra Windows çok büyük olabilen bir bellek dökümü yazar. Bir aydan eski dökümler kaldırılır; yenileri yakın zamandaki bir çökmenin kanıtı olarak kalır."
+  },
+  "risk": "low",
+  "sources": [
+    "https://learn.microsoft.com/en-us/troubleshoot/windows-server/performance/memory-dump-file-options"
+  ],
+  "gain": [
+    "disk"
+  ],
+  "default": true,
+  "group": "system",
+  "detect": "$files = @(& { param($cut) $c = Get-ItemProperty -Path 'HKLM:\\SYSTEM\\CurrentControlSet\\Control\\CrashControl' -ErrorAction SilentlyContinue; $live = Join-Path $env:SystemRoot 'LiveKernelReports'; $dirs = @($c.MinidumpDir, $c.DumpFile, $live) + @(Get-ChildItem -LiteralPath $live -Directory -Force -ErrorAction SilentlyContinue | Where-Object { -not ($_.Attributes -band [IO.FileAttributes]::ReparsePoint) } | ForEach-Object { $_.FullName }); $dirs | Where-Object { $_ } | ForEach-Object { Get-ChildItem -LiteralPath $_ -File -Force -ErrorAction SilentlyContinue } | Where-Object { $_.Extension -eq '.dmp' -and $_.LastWriteTime -lt $cut } | Sort-Object -Property FullName -Unique } (Get-Date).AddDays(-30)); [long]($files | Measure-Object -Property Length -Sum).Sum",
+  "apply": "$files = @(& { param($cut) $c = Get-ItemProperty -Path 'HKLM:\\SYSTEM\\CurrentControlSet\\Control\\CrashControl' -ErrorAction SilentlyContinue; $live = Join-Path $env:SystemRoot 'LiveKernelReports'; $dirs = @($c.MinidumpDir, $c.DumpFile, $live) + @(Get-ChildItem -LiteralPath $live -Directory -Force -ErrorAction SilentlyContinue | Where-Object { -not ($_.Attributes -band [IO.FileAttributes]::ReparsePoint) } | ForEach-Object { $_.FullName }); $dirs | Where-Object { $_ } | ForEach-Object { Get-ChildItem -LiteralPath $_ -File -Force -ErrorAction SilentlyContinue } | Where-Object { $_.Extension -eq '.dmp' -and $_.LastWriteTime -lt $cut } | Sort-Object -Property FullName -Unique } (Get-Date).AddDays(-30)); $files | Remove-Item -Force -ErrorAction SilentlyContinue"
+}

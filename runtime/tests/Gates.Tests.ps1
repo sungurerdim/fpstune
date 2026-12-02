@@ -1204,6 +1204,73 @@ Describe 'IN1 instances are keyed by a stable id (C5)' {
     }
 }
 
+Describe 'CL1 a cleanup deletes what it measured and claims no size' {
+    BeforeAll {
+        $script:cl1List = '$files = @(Get-ChildItem -LiteralPath (Join-Path $env:SystemRoot ''Temp'') -File -Recurse -ErrorAction SilentlyContinue | Where-Object { $_.LastWriteTime -lt (Get-Date).AddHours(-24) })'
+        function script:Invoke-Cl1([string]$Leaf, [scriptblock]$Edit) {
+            $root = New-GateRoot -Overlay 'cl1_ok'
+            Edit-GateJson $root "tweaks/cleanup/$Leaf" $Edit
+            Invoke-Gate -Root $root
+        }
+    }
+
+    It 'is clean on a file-list row and on a tool row' {
+        Assert-Clean (Invoke-Gate -Root (New-GateRoot -Overlay 'cl1_ok'))
+    }
+
+    It 'reports the committed fixture <File> (<Class>)' -ForEach @(
+        @{ File = 'other_list.json'; Class = 'file list: apply lists other files than detect measured' }
+        @{ File = 'tool_size.json'; Class = 'tool: detect states a size the tool did not report' }
+    ) {
+        $other = @('other_list.json', 'tool_size.json') | Where-Object { $_ -ne $File } | ForEach-Object { "tweaks/cleanup/$_" }
+        Assert-Finding (Invoke-Gate -Root (New-GateRoot -Overlay 'cl1' -Remove $other)) 'CL1' $File
+    }
+
+    It 'file list: reports apply = <Apply>' -ForEach @(
+        @{ Apply = 'Get-ChildItem -LiteralPath (Join-Path $env:SystemRoot ''Temp'') -File -Recurse | Remove-Item -Force' }
+        @{ Apply = 'LIST; $files | Where-Object { $_.Length -gt 0 } | Remove-Item -Force' }
+        @{ Apply = 'LIST; $files | Remove-Item -Force; Remove-Item -LiteralPath (Join-Path $env:SystemRoot ''Temp\more'') -Recurse -Force' }
+        @{ Apply = 'LIST; foreach ($f in $files) { $f.Delete() }' }
+        @{ Apply = 'LIST; $files | Remove-Item -Force; Write-Host ''done''' }
+    ) {
+        $text = $Apply.Replace('LIST', $script:cl1List)
+        Assert-Finding (Invoke-Cl1 'file_list.json' { param($d) Set-Field $d 'apply' $text }) 'CL1' 'file_list.json'
+    }
+
+    It 'file list: reports detect = <Detect>' -ForEach @(
+        @{ Detect = '[long](Get-ChildItem -LiteralPath (Join-Path $env:SystemRoot ''Temp'') -File -Recurse | Measure-Object -Property Length -Sum).Sum' }
+        @{ Detect = 'LIST; 1048576' }
+    ) {
+        $text = $Detect.Replace('LIST', $script:cl1List)
+        Assert-Finding (Invoke-Cl1 'file_list.json' { param($d) Set-Field $d 'detect' $text }) 'CL1' 'file_list.json'
+    }
+
+    It 'tool: reports detect = <Detect>' -ForEach @(
+        @{ Detect = '1048576' }
+        @{ Detect = '[long](Get-Item -LiteralPath (Join-Path $env:SystemRoot ''Temp\cache.bin'')).Length' }
+        @{ Detect = '$s = (Get-ChildItem -LiteralPath (Join-Path $env:SystemRoot ''Temp'') | Measure-Object -Property Length -Sum).Sum; if ($s) { -1 } else { 0 }' }
+    ) {
+        Assert-Finding (Invoke-Cl1 'tool.json' { param($d) Set-Field $d 'detect' $Detect }) 'CL1' 'tool.json'
+    }
+
+    It 'tool: allows a detect that says nothing to do (0) or size unknown (-1)' {
+        Assert-Clean (Invoke-Cl1 'tool.json' { param($d) Set-Field $d 'detect' 'if (Test-Path -LiteralPath (Join-Path $env:SystemRoot ''SoftwareDistribution\Download'')) { -1 } else { 0 }' })
+    }
+
+    It 'reports a size in the copy (<Field>.<Lang>)' -ForEach @(
+        @{ Field = 'title'; Lang = 'en'; Text = 'Remove up to 4 GB of temporary files' }
+        @{ Field = 'why'; Lang = 'tr'; Text = 'Bu dosyalar 500 MB yer kaplar.' }
+    ) {
+        $result = Invoke-Cl1 'file_list.json' { param($d) Set-Field $d.$Field $Lang $Text }
+        Assert-Finding $result 'CL1' 'file_list.json'
+    }
+
+    It 'leaves rows that are not a cleanup alone' {
+        $result = Invoke-Gate -Root (New-GateRoot)
+        @($result.Findings | Where-Object { $_.Rule -eq 'CL1' }).Count | Should -Be 0 -Because $result.Text
+    }
+}
+
 Describe 'gate.ps1 command line' {
     It 'exits 0 and prints only the row count on the clean catalogue' {
         $result = Invoke-GateProcess -Root (New-GateRoot)

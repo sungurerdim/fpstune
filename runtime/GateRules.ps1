@@ -51,6 +51,13 @@
 #       user's own state (HKCU, the profile folders) says perUser: true
 #   IN1 an instance id is not an order-dependent number or a name, and an
 #       adapter row is keyed by PnPDeviceID (C5)
+#   CL1 a cleanup row deletes what it measured and claims no size. A row whose
+#       apply deletes files (file list): detect and apply both start with the
+#       same "$files = ..." statement, detect measures $files, and every
+#       delete is "$files | Remove-Item". Any other row (a tool does the
+#       work): detect measures nothing and answers -1 or 0, so the runtime
+#       reports the free-space difference. No cleanup command prints, and
+#       the copy states no size.
 #   FS1 the runtime writes no file (cmdlet, .NET method by type or by name,
 #       writer, redirection)
 #   AS1 every .ps1 below runtime/ is plain ASCII without a byte order mark
@@ -508,6 +515,68 @@ function Get-NativeCallFindings($Ast, [bool]$ToolLookup) {
     @($reasons | Select-Object -Unique)
 }
 
+# CL1: the reasons a cleanup row could delete or report something it did not
+# measure. $Detect and $Apply are parsed scripts (Ast, Errors).
+function Get-CleanupFindings($Detect, $Apply) {
+    $reasons = New-Object Collections.Generic.List[string]
+    $L = 'Management.Automation.Language'
+    foreach ($pair in @(@('detect', $Detect), @('apply', $Apply))) {
+        foreach ($command in (Find-Ast $pair[1].Ast ([Management.Automation.Language.CommandAst]))) {
+            if ((Get-LowerName $command) -cmatch '^(write-host|write-output|write-information|echo|write|out-host|out-default)$') {
+                $reasons.Add("$($pair[0]) prints ($($command.GetCommandName())); the runtime prints the size it measured")
+            }
+        }
+    }
+    # The first statement, when it is "$files = ...".
+    $first = @{}
+    foreach ($pair in @(@('detect', $Detect), @('apply', $Apply))) {
+        $first[$pair[0]] = $null
+        $statements = @($pair[1].Ast.EndBlock.Statements)
+        if ($statements.Count -gt 0 -and $statements[0] -is [Management.Automation.Language.AssignmentStatementAst] -and
+            $statements[0].Left -is [Management.Automation.Language.VariableExpressionAst] -and $statements[0].Left.VariablePath.UserPath -ceq 'files') {
+            $first[$pair[0]] = $statements[0].Extent.Text.Trim()
+        }
+    }
+    $deletes = @(Find-Ast $Apply.Ast ([Management.Automation.Language.CommandAst]) | Where-Object { (Get-LowerName $_) -cmatch $removeCmdRe })
+    $methodDeletes = @(Find-Ast $Apply.Ast ([Management.Automation.Language.InvokeMemberExpressionAst]) | Where-Object {
+            $_.Member -is [Management.Automation.Language.StringConstantExpressionAst] -and $_.Member.Value -ceq 'Delete' })
+    if ($methodDeletes.Count -gt 0) { $reasons.Add('apply deletes with a .Delete() call; a file list is deleted as "$files | Remove-Item"') }
+
+    $measures = @(Find-Ast $Detect.Ast ([Management.Automation.Language.CommandAst]) | Where-Object { (Get-LowerName $_) -cmatch '^(measure-object|measure)$' }).Count -gt 0
+    foreach ($member in (Find-Ast $Detect.Ast ([Management.Automation.Language.MemberExpressionAst]))) {
+        if ($member.Member -is [Management.Automation.Language.StringConstantExpressionAst] -and 'Length', 'Sum', 'Size' -ccontains $member.Member.Value) { $measures = $true }
+    }
+
+    if ($deletes.Count -gt 0 -or $methodDeletes.Count -gt 0) {
+        # file list
+        if (-not $first.detect -or -not $first.apply) { $reasons.Add('a row that deletes files starts detect and apply with the same "$files = ..." statement') }
+        elseif ($first.detect -cne $first.apply) { $reasons.Add('detect and apply build $files differently, so apply could delete what detect did not measure') }
+        $later = @($Detect.Ast.EndBlock.Statements | Select-Object -Skip 1 | ForEach-Object { $_.Extent.Text }) -join ';'
+        if ($first.detect -and ($later -cnotmatch '\$files\b' -or -not $measures)) { $reasons.Add('detect does not measure $files') }
+        foreach ($delete in $deletes) {
+            $pipeline = $delete.Parent
+            $elements = @()
+            if ($pipeline -is [Management.Automation.Language.PipelineAst]) { $elements = @($pipeline.PipelineElements) }
+            $fed = $elements.Count -eq 2 -and [object]::ReferenceEquals($elements[1], $delete) -and
+                $elements[0] -is [Management.Automation.Language.CommandExpressionAst] -and
+                $elements[0].Expression -is [Management.Automation.Language.VariableExpressionAst] -and $elements[0].Expression.VariablePath.UserPath -ceq 'files'
+            if (-not $fed) { $reasons.Add("apply deletes with '$($delete.Extent.Text)'; every delete is `"`$files | Remove-Item ...`"") }
+        }
+    }
+    else {
+        # a tool does the work
+        if ($measures) { $reasons.Add('a tool does the work, so detect measures nothing: it answers -1 (size not known) or 0 (nothing to do)') }
+        foreach ($constant in (Find-Ast $Detect.Ast ([Management.Automation.Language.ConstantExpressionAst]))) {
+            if ($constant -is [Management.Automation.Language.StringConstantExpressionAst]) { continue }
+            if ($constant.Value -is [ValueType] -and $constant.Value -isnot [bool] -and [double]$constant.Value -gt 0 -and
+                $constant.Parent -is [Management.Automation.Language.CommandExpressionAst]) {
+                $reasons.Add("a tool does the work, so detect cannot answer the size $($constant.Value)")
+            }
+        }
+    }
+    @($reasons | Select-Object -Unique)
+}
+
 # IN1: the reasons the instances command keys its devices by something unstable.
 function Get-InstanceIdFindings($Ast, [bool]$Adapter) {
     $reasons = New-Object Collections.Generic.List[string]
@@ -920,6 +989,20 @@ function Invoke-GateRules {
                     foreach ($reason in @(Get-CaseFoldFindings $ast)) { Add-Finding 'LN4' $file "$field $reason" }
 
                     if ($field -eq 'apply') { $registryWrites = Get-RegistryWriteCount $ast }
+                }
+
+                # CL1
+                if ($isCleanup) {
+                    foreach ($item in @(Get-CopyTexts $data)) {
+                        if ($item.Text -cmatch '\d\s*(KB|MB|GB|TB)\b') { Add-Finding 'CL1' $file "$($item.Name) states a size; the runtime prints the size it measured" }
+                    }
+                    $detectText = if ($data.PSObject.Properties['detect']) { [string]$data.detect } else { '' }
+                    $applyText = if ($data.PSObject.Properties['apply']) { [string]$data.apply } else { '' }
+                    $detectScript = Read-Script $detectText
+                    $applyScript = Read-Script $applyText
+                    if ($detectText -and $applyText -and $detectScript.Errors.Count -eq 0 -and $applyScript.Errors.Count -eq 0) {
+                        foreach ($reason in @(Get-CleanupFindings $detectScript $applyScript)) { Add-Finding 'CL1' $file $reason }
+                    }
                 }
 
                 # PU1

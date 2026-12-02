@@ -7,9 +7,9 @@
     {"id": "game:hags", "state": "dropped", "unit": "S5b", "reason": "No primary source names HwSchMode (forum answers only) and the row is hardware dependent: an absent value leaves the choice to the driver. If frame generation needs it, #129 can take it as a prerequisite check (web check 2026-12-02)."},
     {"id": "perf:accessibility_popups", "state": "pending", "unit": "S5a", "note": "Blocked outside this lane: Microsoft documents the shortcut only as the HOTKEYACTIVE flag of SPI_SETSTICKYKEYS, SPI_SETFILTERKEYS and SPI_SETTOGGLEKEYS (no page names the registry Flags value), and a registry write alone waits for the next sign-in. The row needs the native invoker of #129 (needs: native); three rows, one per feature (C8)."},
     {"id": "perf:fast_startup", "state": "dropped", "unit": "S5a", "reason": "No Microsoft page names the local HiberbootEnabled value (only forum answers; the documented policy of that name can only force fast startup on), and the row buys no frame rate while it makes every cold start slower (web check 2026-12-02)."},
-    {"id": "perf:focus_assist", "state": "pending", "unit": "S5c"},
+    {"id": "perf:focus_assist", "state": "dropped", "unit": "S5c", "reason": "No Microsoft page names NOC_GLOBAL_SETTING_TOASTS_ENABLED (web check 2026-12-02), the switch hides every notification all day, security alerts included, and Windows 11 already turns do not disturb on while a game runs full screen."},
     {"id": "perf:gpu_tdr_delay", "state": "ported", "row": "windows:gpu_tdr_delay", "unit": "S5a"},
-    {"id": "perf:numlock_default", "state": "pending", "unit": "S5c"},
+    {"id": "perf:numlock_default", "state": "dropped", "unit": "S5c", "reason": "No Windows 11 primary source for InitialKeyboardIndicators, and on a keyboard with no number pad, which the row cannot detect, it turns letter keys into digits. It changes how Windows looks or behaves and buys no frame rate (the old tree itself claimed none), so it is dropped rather than offered as an advanced row."},
     {"id": "perf:shutdown_app_timeout", "state": "ported", "row": "windows:shutdown_app_timeout", "unit": "S5a", "note": "One value per row (C8): HungAppTimeout is the new row windows:hung_app_timeout."},
     {"id": "perf:shutdown_auto_end_tasks", "state": "ported", "row": "windows:shutdown_auto_end_tasks", "unit": "S5a"},
     {"id": "perf:shutdown_service_timeout", "state": "dropped", "unit": "S5a", "reason": "No primary source gives the Windows 11 stock value: the only Microsoft page that names WaitToKillServiceTimeout (Windows 2000, cc976045) says 20000, the old tree restored 5000 from a reading, and the troubleshoot page it cited no longer loads (web check 2026-12-02). A guard cannot restore an unsourced constant."},
@@ -23,11 +23,11 @@
     {"id": "system:delivery_optimization", "state": "pending", "unit": "S5e"},
     {"id": "system:delivery_optimization_bandwidth", "state": "pending", "unit": "S5e"},
     {"id": "system:driver_updates_protection", "state": "pending", "unit": "S5e"},
-    {"id": "system:file_explorer_launch", "state": "pending", "unit": "S5c"},
+    {"id": "system:file_explorer_launch", "state": "dropped", "unit": "S5c", "reason": "No Microsoft page names LaunchTo (web check 2026-12-02). It changes how Windows looks or behaves and buys no frame rate (the old tree itself claimed none), so it is dropped rather than offered as an advanced row."},
     {"id": "system:hyper_v", "state": "pending", "unit": "S5e"},
     {"id": "system:large_system_cache", "state": "pending", "unit": "S5e"},
     {"id": "system:onedrive_upload_limit", "state": "pending", "unit": "S5e"},
-    {"id": "system:reserved_storage", "state": "pending", "unit": "S5c"},
+    {"id": "system:reserved_storage", "state": "ported", "row": "windows:reserved_storage", "unit": "S5c"},
     {"id": "system:thermal_condition", "state": "pending", "unit": "S5e"},
     {"id": "system:vbs_core_isolation", "state": "pending", "unit": "S5e"},
     {"id": "system:vm_platform", "state": "pending", "unit": "S5e"},
@@ -37,7 +37,7 @@
     {"id": "timer:boot_platform_clock", "state": "pending", "unit": "S5d"},
     {"id": "timer:boot_tsc_sync_policy", "state": "pending", "unit": "S5d"},
     {"id": "timer:global_timer_resolution", "state": "pending", "unit": "S5d"},
-    {"id": "visual:animations", "state": "pending", "unit": "S5c"},
-    {"id": "visual:transparency", "state": "pending", "unit": "S5c"}
+    {"id": "visual:animations", "state": "dropped", "unit": "S5c", "reason": "The live state is a SystemParametersInfo call (the registry value alone waits for the next sign-in), which needs the native invoker of #129. It changes how Windows looks or behaves and buys no frame rate (the old tree itself claimed none), so it is dropped rather than offered as an advanced row."},
+    {"id": "visual:transparency", "state": "ported", "row": "windows:transparency", "unit": "S5c"}
   ]
 }

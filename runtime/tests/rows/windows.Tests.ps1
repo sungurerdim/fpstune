@@ -158,3 +158,93 @@ Describe 'windows:widgets (advanced, policy)' {
         $pc.Log.Count | Should -Be 0
     }
 }
+
+Describe 'windows:reserved_storage (advanced)' {
+    BeforeAll {
+        $script:reserve = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\ReserveManager'
+        function script:New-ReservePc($Value) {
+            $values = @{}
+            if ($null -ne $Value) { $values['ShippedWithReserves'] = $Value }
+            New-FpsTestPc -Registry @{ 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\ReserveManager' = $values } -Commands @{
+                'Set-WindowsReservedStorageState' = {
+                    param($State)
+                    if ($FpsPc.State.Busy) { throw 'This operation is not supported when reserved storage is in use.' }
+                    Set-FpsTestValue $FpsPc 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\ReserveManager' 'ShippedWithReserves' ([int]($State -ceq 'Enabled'))
+                }
+            }
+        }
+    }
+
+    It 'turns the reserve off through the Windows cmdlet and back on' {
+        $r = Test-FpsRow 'windows:reserved_storage' (New-ReservePc 1)
+        $r.Before | Should -Be 'will-fix'
+        $r.Writes | Should -Be @('call Set-WindowsReservedStorageState -State Disabled')
+        $r.After | Should -Be 'already-right'
+        $r.Reverted | Should -Be 'reverted'
+        $r.RevertWrites | Should -Be @('call Set-WindowsReservedStorageState -State Enabled')
+        $r.Final | Should -Be 'will-fix'
+    }
+
+    It 'leaves a reserve that is off alone' {
+        $pc = New-ReservePc 0
+        $pc.Commands['Set-WindowsReservedStorageState'] = { throw 'must not run' }
+        $r = Test-FpsRow 'windows:reserved_storage' $pc
+        $r.Before | Should -Be 'already-right'
+        $r.Writes.Count | Should -Be 0
+    }
+
+    It 'does not apply to a Windows without the feature' {
+        $pc = New-ReservePc $null
+        (Test-FpsRow 'windows:reserved_storage' $pc).Before | Should -Be 'not-applicable'
+        $pc.Log.Count | Should -Be 0
+    }
+
+    It 'fails the row when Windows refuses while an update is in progress' {
+        $pc = New-ReservePc 1
+        $pc.State.Busy = $true
+        $r = Test-FpsRow 'windows:reserved_storage' $pc
+        $r.Applied | Should -Be 'failed'
+        $r.After | Should -Be 'will-fix'
+    }
+
+    It 'is an advanced row with its cost written down' {
+        $data = (Get-FpsTestRow 'windows:reserved_storage' (New-ReservePc 1) $null).Row.Data
+        $data.risk | Should -Be 'advanced'
+        $data.riskNote.en | Should -Match 'update'
+    }
+}
+
+Describe 'windows:transparency (advanced)' {
+    BeforeAll { $script:personalize = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize' }
+
+    It 'turns transparency off and back on' {
+        $pc = New-FpsTestPc -Registry @{ $script:personalize = @{ EnableTransparency = 1 } }
+        $r = Test-FpsRow 'windows:transparency' $pc
+        $r.Before | Should -Be 'will-fix'
+        $r.Writes | Should -Be @("set $($script:personalize) EnableTransparency=0 (DWord)")
+        $r.After | Should -Be 'already-right'
+        $r.RevertWrites | Should -Be @("set $($script:personalize) EnableTransparency=1 (DWord)")
+        $r.Final | Should -Be 'will-fix'
+    }
+
+    It 'reads an absent value as on, the Windows default' {
+        $pc = New-FpsTestPc -Registry @{ $script:personalize = @{} }
+        $r = Test-FpsRow 'windows:transparency' $pc
+        $r.Before | Should -Be 'will-fix'
+        $r.Current | Should -Be '1'
+    }
+
+    It 'leaves transparency that is off alone' {
+        $pc = New-FpsTestPc -Registry @{ $script:personalize = @{ EnableTransparency = 0 } }
+        $r = Test-FpsRow 'windows:transparency' $pc
+        $r.Before | Should -Be 'already-right'
+        $r.Writes.Count | Should -Be 0
+    }
+
+    It 'is advanced, per user, and not applicable for another account' {
+        $pc = New-FpsTestPc -Registry @{ $script:personalize = @{ EnableTransparency = 1 } }
+        (Get-FpsTestRow 'windows:transparency' $pc $null).Row.Data.risk | Should -Be 'advanced'
+        (Test-FpsRow 'windows:transparency' $pc -OtherUser).Before | Should -Be 'not-applicable'
+        $pc.Log.Count | Should -Be 0
+    }
+}

@@ -28,6 +28,13 @@
 # $env:FPSTUNE_TEST_KEY. Get-ComputerRestorePoint and Checkpoint-Computer are
 # always mocked: no real restore point is ever created. This file is ASCII
 # only; Turkish text is built from code points.
+#
+# Without the HKCU: drive (PowerShell on Linux) the registry-backed block is
+# skipped under the tag NeedsWindows; every other block runs everywhere.
+BeforeDiscovery {
+    $script:noRegistry = -not (Test-Path -LiteralPath 'HKCU:\')
+}
+
 BeforeAll {
     . (Join-Path $PSScriptRoot '../Catalogue.ps1')
     . (Join-Path $PSScriptRoot '../Detect.ps1')
@@ -45,7 +52,7 @@ BeforeAll {
     $script:fixtureRoot = Join-Path $PSScriptRoot 'fixtures/apply'
     $script:catalogue = @(Get-FpsCatalogue -Root $script:fixtureRoot)
     $script:testKeyParent = 'HKCU:\Software\FpsTuneTest'
-    $script:testKey = Join-Path $script:testKeyParent ([guid]::NewGuid().ToString('N'))
+    $script:testKey = $script:testKeyParent + [char]92 + [guid]::NewGuid().ToString("N")
     $env:FPSTUNE_TEST_KEY = $script:testKey
 
     function script:Reset-TestKey {
@@ -101,13 +108,15 @@ BeforeAll {
 }
 
 AfterAll {
-    if ($script:testKey) { Remove-Item -LiteralPath $script:testKey -Recurse -Force -ErrorAction SilentlyContinue }
-    $left = @(Get-ChildItem -LiteralPath 'HKCU:\Software\FpsTuneTest' -ErrorAction SilentlyContinue)
-    if ($left.Count -eq 0) { Remove-Item -LiteralPath 'HKCU:\Software\FpsTuneTest' -Force -ErrorAction SilentlyContinue }
+    if (Test-Path -LiteralPath 'HKCU:\') {
+        if ($script:testKey) { Remove-Item -LiteralPath $script:testKey -Recurse -Force -ErrorAction SilentlyContinue }
+        $left = @(Get-ChildItem -LiteralPath 'HKCU:\Software\FpsTuneTest' -ErrorAction SilentlyContinue)
+        if ($left.Count -eq 0) { Remove-Item -LiteralPath 'HKCU:\Software\FpsTuneTest' -Force -ErrorAction SilentlyContinue }
+    }
     Remove-Item Env:\FPSTUNE_TEST_KEY -ErrorAction SilentlyContinue
 }
 
-Describe 'Invoke-FpsApply' {
+Describe 'Invoke-FpsApply' -Tag 'NeedsWindows' -Skip:$script:noRegistry {
     BeforeEach {
         Reset-TestKey
         $script:probe = @{ Created = $false; LevelAtCheckpoint = $null }

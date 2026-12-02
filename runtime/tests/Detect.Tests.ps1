@@ -3,14 +3,22 @@
 # Rows under fixtures/detect act only on a throwaway HKCU key that this file
 # creates and removes; its path reaches the fixture commands through
 # $env:FPSTUNE_TEST_KEY. No real setting is ever read or written.
+#
+# Without the HKCU: drive (PowerShell on Linux) the registry-backed blocks are
+# skipped under the tag NeedsWindows; every other block runs everywhere.
+BeforeDiscovery {
+    $script:noRegistry = -not (Test-Path -LiteralPath 'HKCU:\')
+}
+
 BeforeAll {
     . (Join-Path $PSScriptRoot '../Catalogue.ps1')
     . (Join-Path $PSScriptRoot '../Detect.ps1')
 
     $script:fixtureRoot = Join-Path $PSScriptRoot 'fixtures/detect'
     $script:testKeyParent = 'HKCU:\Software\FpsTuneTest'
-    $script:testKey = Join-Path $script:testKeyParent ([guid]::NewGuid().ToString('N'))
-    New-Item -Path $script:testKey -Force | Out-Null
+    $script:testKey = $script:testKeyParent + [char]92 + [guid]::NewGuid().ToString("N")
+    $script:hasRegistry = Test-Path -LiteralPath 'HKCU:\'
+    if ($script:hasRegistry) { New-Item -Path $script:testKey -Force | Out-Null }
     $env:FPSTUNE_TEST_KEY = $script:testKey
 
     function script:Set-TestValue([string]$Name, $Value) {
@@ -27,9 +35,11 @@ BeforeAll {
 }
 
 AfterAll {
-    Remove-Item -LiteralPath $script:testKey -Recurse -Force -ErrorAction SilentlyContinue
-    $left = @(Get-ChildItem -LiteralPath $script:testKeyParent -ErrorAction SilentlyContinue)
-    if ($left.Count -eq 0) { Remove-Item -LiteralPath $script:testKeyParent -Force -ErrorAction SilentlyContinue }
+    if ($script:hasRegistry) {
+        Remove-Item -LiteralPath $script:testKey -Recurse -Force -ErrorAction SilentlyContinue
+        $left = @(Get-ChildItem -LiteralPath $script:testKeyParent -ErrorAction SilentlyContinue)
+        if ($left.Count -eq 0) { Remove-Item -LiteralPath $script:testKeyParent -Force -ErrorAction SilentlyContinue }
+    }
     Remove-Item Env:\FPSTUNE_TEST_KEY, Env:\FPSTUNE_TEST_TEXT -ErrorAction SilentlyContinue
 }
 
@@ -86,15 +96,15 @@ Describe 'Command invoker' {
         { Invoke-FpsCommand -Command 'if (' } | Should -Throw
     }
 
-    It 'counts a non-zero native exit code as failure' {
+    It 'counts a non-zero native exit code as failure' -Tag 'NeedsWindows' -Skip:$script:noRegistry {
         { Invoke-FpsCommand -Command 'cmd.exe /c exit 3' } | Should -Throw -ExpectedMessage '*3*'
     }
 
-    It 'accepts a native command that exits with zero' {
+    It 'accepts a native command that exits with zero' -Tag 'NeedsWindows' -Skip:$script:noRegistry {
         { Invoke-FpsCommand -Command 'cmd.exe /c exit 0' } | Should -Not -Throw
     }
 
-    It 'does not reuse an exit code left by an earlier native call' {
+    It 'does not reuse an exit code left by an earlier native call' -Tag 'NeedsWindows' -Skip:$script:noRegistry {
         cmd.exe /c exit 7
         { Invoke-FpsCommand -Command '1' } | Should -Not -Throw
     }
@@ -129,7 +139,7 @@ Describe 'Canonical comparison form' {
     }
 }
 
-Describe 'Detect classification' {
+Describe 'Detect classification' -Tag 'NeedsWindows' -Skip:$script:noRegistry {
     Context 'registry value row' {
         It 'is already-right when the value matches the target' {
             Set-TestValue Level 1

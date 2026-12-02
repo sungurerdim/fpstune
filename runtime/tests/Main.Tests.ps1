@@ -1,22 +1,29 @@
 # Main flow contract (unit U7c of #127). ASCII only.
 #
-# Main.ps1 is the flow only: detect, summary, prompt, apply, result lines.
+# Main.ps1 is the flow only: header, detect, summary, prompt, apply, closing.
 # Everything it calls in another module is a stand-in here, so the suite needs
 # no registry and no Windows:
 #   Get-FpsCatalogue, Get-FpsRowState -Row            (Catalogue, Detect)
 #   Format-FpsSummary -Rows -Language                 (Summary)
-#   Invoke-FpsApply -Rows -Language                   (Apply)
+#   Format-FpsHeader -Language                        (Summary)
+#   Format-FpsProgress -Row -Index -Total -Language   (Summary; Row = one Apply result row)
+#   Format-FpsClosing -Rows -RebootNeeded -Language   (Summary; Rows = all Apply result rows)
+#   Invoke-FpsApply -Rows -Language [-OnRow {param($Row)}]   (Apply)
 #   Get-FpsRestoreCapability -> enabled | disabled | unknown   (Apply)
 # A state exposes State (will-fix, already-right, manual, not-applicable,
 # unreadable), Id, Title, Risk, RiskNote. Strings are the real string files.
 
 BeforeAll {
     $script:runtimeRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).ProviderPath
+    # Formatters the flow calls by contract; Summary.ps1 replaces a stand-in it already has.
+    function script:Format-FpsHeader { param([string]$Language) throw 'stub: mock the header' }
+    function script:Format-FpsProgress { param($Row, [int]$Index, [int]$Total, [string]$Language) throw 'stub: mock the progress line' }
+    function script:Format-FpsClosing { param([object[]]$Rows, [bool]$RebootNeeded, [string]$Language) throw 'stub: mock the closing' }
     . (Join-Path $script:runtimeRoot 'Summary.ps1')
 
     function script:Get-FpsCatalogue { throw 'stub: mock the catalogue' }
     function script:Get-FpsRowState { param($Row) throw 'stub: mock detect' }
-    function script:Invoke-FpsApply { param([object[]]$Rows, [string]$Language) throw 'stub: mock apply' }
+    function script:Invoke-FpsApply { param([object[]]$Rows, [string]$Language, [scriptblock]$OnRow) throw 'stub: mock apply' }
     function script:Get-FpsRestoreCapability { throw 'stub: mock the restore point capability' }
 
     . (Join-Path $script:runtimeRoot 'Main.ps1')
@@ -26,7 +33,7 @@ BeforeAll {
     }
     function script:New-ApplyResult([object[]]$Rows) {
         [pscustomobject]@{
-            Stopped = $false; StopReason = $null; RestorePoint = $null; RebootNeeded = $false
+            Stopped = $false; StopReason = $null; RestorePoint = [pscustomobject]@{ Reused = $false }; RebootNeeded = $false
             Rows = @($Rows | ForEach-Object { [pscustomobject]@{ RowId = $_.Id; Status = 'fixed'; Message = "done $($_.Id)"; Reason = $null } })
         }
     }
@@ -46,6 +53,9 @@ Describe 'Invoke-FpsMain' {
         Mock Get-FpsCatalogue { $script:catalogue }
         Mock Get-FpsRowState { $script:states[$Row.Id] }
         Mock Format-FpsSummary { 'SUMMARY' }
+        Mock Format-FpsHeader { 'HEADER' }
+        Mock Format-FpsProgress { "ROW $($Row.RowId) $Index/$Total" }
+        Mock Format-FpsClosing { 'CLOSING ' + (@($Rows | ForEach-Object { $_.RowId }) -join ',') + " reboot=$RebootNeeded" }
         Mock Get-FpsRestoreCapability { 'enabled' }
         Mock Write-FpsLine { foreach ($l in $Lines) { $script:lines.Add($l) } }
         Mock Invoke-FpsApply { $script:applied.Add([pscustomobject]@{ Ids = @($Rows | ForEach-Object { $_.Id }); Language = $Language }); New-ApplyResult $Rows }
@@ -99,6 +109,9 @@ Describe 'Risk split (the first Enter never applies an advanced row)' {
         Mock Get-FpsCatalogue { $script:catalogue }
         Mock Get-FpsRowState { $script:states[$Row.Id] }
         Mock Format-FpsSummary { 'SUMMARY' }
+        Mock Format-FpsHeader { 'HEADER' }
+        Mock Format-FpsProgress { "ROW $($Row.RowId) $Index/$Total" }
+        Mock Format-FpsClosing { 'CLOSING ' + (@($Rows | ForEach-Object { $_.RowId }) -join ',') + " reboot=$RebootNeeded" }
         Mock Get-FpsRestoreCapability { 'enabled' }
         Mock Write-FpsLine { foreach ($l in $Lines) { $script:lines.Add($l) } }
         Mock Read-Host { $script:prompts.Add([string]$Prompt); $script:answers.Dequeue() }
@@ -197,6 +210,9 @@ Describe 'Restore point before the prompt' {
         Mock Get-FpsCatalogue { $script:catalogue }
         Mock Get-FpsRowState { $script:states[$Row.Id] }
         Mock Format-FpsSummary { 'SUMMARY' }
+        Mock Format-FpsHeader { 'HEADER' }
+        Mock Format-FpsProgress { "ROW $($Row.RowId) $Index/$Total" }
+        Mock Format-FpsClosing { 'CLOSING ' + (@($Rows | ForEach-Object { $_.RowId }) -join ',') + " reboot=$RebootNeeded" }
         Mock Get-FpsRestoreCapability { 'enabled' }
         Mock Write-FpsLine { foreach ($l in $Lines) { $script:events.Add("LINE $l") } }
         Mock Read-Host { $script:events.Add("PROMPT $Prompt"); '' }
@@ -253,6 +269,118 @@ Describe 'Restore point before the prompt' {
         $commands = @($ast.FindAll({ param($n) $n -is [Management.Automation.Language.CommandAst] }, $true) | ForEach-Object { $_.GetCommandName() })
         $commands | Should -Not -Contain 'Enable-ComputerRestore'
         $commands | Should -Not -Contain 'Checkpoint-Computer'
+    }
+}
+
+Describe 'Phases are not silent' {
+    BeforeEach {
+        $script:events = New-Object 'Collections.Generic.List[string]'
+        $script:answers = New-Object 'Collections.Generic.Queue[string]'
+        $script:reboot = $false
+        $script:restorePoint = [pscustomobject]@{ Reused = $false }
+        Mock Get-FpsLanguage { 'tr' }
+        Mock Get-FpsCatalogue { $script:catalogue }
+        Mock Get-FpsRowState { $script:events.Add("DETECT $($Row.Id)"); $script:states[$Row.Id] }
+        Mock Get-FpsRestoreCapability { 'enabled' }
+        Mock Format-FpsSummary { 'SUMMARY' }
+        Mock Format-FpsHeader { "HEADER $Language" }
+        Mock Format-FpsProgress { "ROW $($Row.RowId) $Index/$Total $Language" }
+        Mock Format-FpsClosing { 'CLOSING ' + (@($Rows | ForEach-Object { $_.RowId }) -join ',') + " reboot=$RebootNeeded $Language" }
+        Mock Write-FpsLine { foreach ($l in $Lines) { $script:events.Add("LINE $l") } }
+        Mock Read-Host { $script:events.Add('PROMPT'); $script:answers.Dequeue() }
+        # Apply as the contract has it: each row is reported through -OnRow as it finishes.
+        Mock Invoke-FpsApply {
+            $result = New-ApplyResult $Rows
+            $result.RebootNeeded = $script:reboot
+            $result.RestorePoint = $script:restorePoint
+            foreach ($item in $result.Rows) {
+                $script:events.Add("APPLY $($item.RowId)")
+                if ($OnRow) { & $OnRow $item }
+            }
+            $result
+        }
+        $script:tr = Get-FpsStrings -Language tr
+    }
+
+    It 'prints header, restore point line, one line per row as it is applied, then the closing' {
+        Set-States @((New-State 'a:one'), (New-State 'a:right' 'already-right'), (New-State 'a:two'))
+        $script:answers.Enqueue('')
+        Invoke-FpsMain
+        $script:events | Should -Be @(
+            'LINE HEADER tr',
+            'DETECT a:one', 'DETECT a:right', 'DETECT a:two',
+            'LINE SUMMARY',
+            ('LINE ' + $script:tr.'main.restoreEnabled'),
+            'PROMPT',
+            ('LINE ' + $script:tr.'main.restoreTaking'),
+            'APPLY a:one', 'LINE ROW a:one 1/2 tr',
+            'APPLY a:two', 'LINE ROW a:two 2/2 tr',
+            'LINE CLOSING a:one,a:two reboot=False tr'
+        )
+    }
+
+    It 'the closing covers both Apply calls and carries the restart need' {
+        Set-States @((New-State 'a:low'), (New-State 'a:adv' 'will-fix' 'advanced' 'NOTE'))
+        $script:reboot = $true
+        $script:answers.Enqueue('')
+        $script:answers.Enqueue($script:tr.'main.advancedWord')
+        Invoke-FpsMain
+        $script:events[-1] | Should -BeExactly 'LINE CLOSING a:low,a:adv reboot=True tr'
+        @($script:events | Where-Object { $_ -ceq ('LINE ' + $script:tr.'main.restoreTaking') }).Count | Should -Be 1 -Because 'the second Apply call reuses the restore point'
+        $script:events | Should -Contain 'LINE ROW a:adv 1/1 tr'
+    }
+
+    It 'with nothing to fix it still ends with the closing lines' {
+        Set-States @((New-State 'a:right' 'already-right'))
+        Invoke-FpsMain
+        $script:events | Should -Be @('LINE HEADER tr', 'DETECT a:right', 'LINE SUMMARY', 'LINE CLOSING  reboot=False tr')
+    }
+
+    It 'with System Protection off it does not announce a restore point' {
+        Set-States @((New-State 'a:one'))
+        Mock Get-FpsRestoreCapability { 'disabled' }
+        $script:restorePoint = $null
+        $script:answers.Enqueue('')
+        Invoke-FpsMain
+        $script:events | Should -Not -Contain ('LINE ' + $script:tr.'main.restoreTaking')
+        $script:events | Should -Not -Contain ('LINE ' + $script:tr.'main.restoreNone')
+    }
+
+    It 'says so when a restore point was expected and Apply reports none' {
+        Set-States @((New-State 'a:one'))
+        Mock Get-FpsRestoreCapability { 'unknown' }
+        $script:restorePoint = $null
+        $script:answers.Enqueue('')
+        Invoke-FpsMain
+        $none = $script:events.IndexOf('LINE ' + $script:tr.'main.restoreNone')
+        $none | Should -BeGreaterThan $script:events.IndexOf('LINE ROW a:one 1/1 tr')
+        $none | Should -BeLessThan ($script:events.Count - 1) -Because 'the closing stays last'
+    }
+}
+
+Describe 'An Apply without -OnRow' {
+    BeforeAll {
+        function script:Invoke-FpsApply { param([object[]]$Rows, [string]$Language) throw 'stub: mock apply' }
+    }
+
+    It 'still gets one line per row, printed after the call' {
+        $script:events = New-Object 'Collections.Generic.List[string]'
+        Mock Get-FpsLanguage { 'en' }
+        Mock Get-FpsCatalogue { $script:catalogue }
+        Mock Get-FpsRowState { $script:states[$Row.Id] }
+        Mock Get-FpsRestoreCapability { 'enabled' }
+        Mock Format-FpsSummary { 'SUMMARY' }
+        Mock Format-FpsHeader { 'HEADER' }
+        Mock Format-FpsProgress { "ROW $($Row.RowId) $Index/$Total" }
+        Mock Format-FpsClosing { 'CLOSING' }
+        Mock Write-FpsLine { foreach ($l in $Lines) { $script:events.Add("LINE $l") } }
+        Mock Read-Host { '' }
+        Mock Invoke-FpsApply { New-ApplyResult $Rows }
+        Set-States @((New-State 'a:one'), (New-State 'a:two'))
+        Invoke-FpsMain
+        $script:events | Should -Contain 'LINE ROW a:one 1/2'
+        $script:events | Should -Contain 'LINE ROW a:two 2/2'
+        $script:events[-1] | Should -BeExactly 'LINE CLOSING'
     }
 }
 

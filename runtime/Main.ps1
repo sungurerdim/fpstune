@@ -1,7 +1,10 @@
-# Main flow (decision D3, unit U7c of #127): detect, summary, prompt, apply.
+# Main flow (decision D3, unit U7c of #127): header, detect, summary, prompt,
+# apply with one line per row, closing lines.
 # Requires Catalogue.ps1, Detect.ps1, Summary.ps1, Journal.ps1 and Apply.ps1 to
-# be dot-sourced first. From Apply it calls Invoke-FpsApply -Rows -Language and
-# Get-FpsRestoreCapability (enabled, disabled or unknown). Windows PowerShell 5.1 compatible; ASCII only; defines
+# be dot-sourced first. From Apply it calls Invoke-FpsApply -Rows -Language
+# [-OnRow] and Get-FpsRestoreCapability (enabled, disabled or unknown). From
+# Summary it calls Format-FpsHeader, Format-FpsSummary, Format-FpsProgress and
+# Format-FpsClosing, which return lines; only Write-FpsLine prints. Windows PowerShell 5.1 compatible; ASCII only; defines
 # functions only; writes no file. All user text comes from strings/*.json.
 
 function Write-FpsLine {
@@ -59,23 +62,39 @@ function Confirm-FpsAdvanced {
     [string]::Equals($answer.Trim(), $word, [StringComparison]::OrdinalIgnoreCase)
 }
 
-function Write-FpsMainResult {
-    # Prints what one Apply call returned.
-    param($Result, $Strings)
-    $inv = [Globalization.CultureInfo]::InvariantCulture
-    foreach ($item in @($Result.Rows)) {
-        $label = switch -CaseSensitive ([string]$item.Status) {
-            'fixed' { $Strings.statusFixed }
-            'failed' { $Strings.statusFailed }
-            'skipped' { $Strings.statusSkipped }
-            default { [string]$item.Status }
-        }
-        $line = "[$label] $($item.RowId)"
-        if ($item.Message) { $line += " - $($item.Message)" }
-        Write-FpsLine $line
+function Invoke-FpsMainApply {
+    <#
+    .SYNOPSIS
+      One Apply call that prints each row as it finishes, and adds to the run.
+    .DESCRIPTION
+      Rows are printed through Apply's -OnRow; an Apply without that parameter
+      gets its lines printed after the call. Before the first call of a run it
+      says a restore point is being made, unless none can be.
+    #>
+    param([object[]]$Rows, $Run, $Strings, [string]$Restore, [string]$Language)
+
+    $expectPoint = -not $Run.Applied -and $Restore -cne 'disabled'
+    if ($expectPoint) { Write-FpsLine $Strings.'main.restoreTaking' }
+
+    # Named so that nothing in Apply can shadow it: the block below runs inside Apply.
+    $fpsMainProgress = @{ Index = 0; Total = $Rows.Count; Language = $Language }
+    $print = {
+        param($Row)
+        $fpsMainProgress.Index++
+        Write-FpsLine (Format-FpsProgress -Row $Row -Index $fpsMainProgress.Index -Total $fpsMainProgress.Total -Language $fpsMainProgress.Language)
     }
-    if ($Result.Stopped) { Write-FpsLine ([string]::Format($inv, $Strings.applyStopped, $Result.StopReason)) }
-    if ($Result.RebootNeeded) { Write-FpsLine $Strings.applyReboot }
+    if ((Get-Command Invoke-FpsApply).Parameters.ContainsKey('OnRow')) {
+        $result = Invoke-FpsApply -Rows $Rows -Language $Language -OnRow $print
+    }
+    else {
+        $result = Invoke-FpsApply -Rows $Rows -Language $Language
+        foreach ($item in @($result.Rows)) { & $print $item }
+    }
+
+    if ($expectPoint -and $null -eq $result.RestorePoint) { Write-FpsLine $Strings.'main.restoreNone' }
+    $Run.Applied = $true
+    $Run.Rows += @($result.Rows)
+    if ($result.RebootNeeded) { $Run.RebootNeeded = $true }
 }
 
 function Invoke-FpsMain {
@@ -86,17 +105,25 @@ function Invoke-FpsMain {
       The first Enter applies the will-fix rows of Split-FpsByRisk's Default
       group. Advanced rows are then listed with their risk notes and applied
       only when the user types the confirmation word. Before the first
-      prompt the screen says whether a restore point will be made.
+      prompt the screen says whether a restore point will be made. No phase
+      is silent: header before detect, a line per applied row, closing lines.
     #>
     $language = Get-FpsLanguage
     $s = Get-FpsStrings -Language $language
     $inv = [Globalization.CultureInfo]::InvariantCulture
 
+    # What the Apply calls of this run returned, for the closing lines.
+    $run = @{ Applied = $false; Rows = @(); RebootNeeded = $false }
+
+    Write-FpsLine (Format-FpsHeader -Language $language)
     $states = @(foreach ($row in @(Get-FpsCatalogue)) { Get-FpsRowState -Row $row })
     Write-FpsLine (Format-FpsSummary -Rows $states -Language $language)
 
     $fix = @($states | Where-Object { (Get-FpsMainClass $_) -ceq 'will-fix' })
-    if ($fix.Count -eq 0) { return }
+    if ($fix.Count -eq 0) {
+        Write-FpsLine (Format-FpsClosing -Rows @() -RebootNeeded $false -Language $language)
+        return
+    }
     $split = Split-FpsByRisk -Rows $fix
 
     # Said before any prompt, so the Enter that follows is an informed one.
@@ -110,15 +137,17 @@ function Invoke-FpsMain {
     if ($split.Default.Count -gt 0) {
         $answer = Read-Host ([string]::Format($inv, $s.$promptKey, $split.Default.Count))
         if ($answer -cne '') { Write-FpsLine $s.'main.cancelled'; return }
-        Write-FpsMainResult -Result (Invoke-FpsApply -Rows $split.Default -Language $language) -Strings $s
+        Invoke-FpsMainApply -Rows $split.Default -Run $run -Strings $s -Restore $restore -Language $language
     }
 
     if ($split.Advanced.Count -gt 0) {
         if (Confirm-FpsAdvanced -Rows $split.Advanced -Strings $s -Language $language) {
-            Write-FpsMainResult -Result (Invoke-FpsApply -Rows $split.Advanced -Language $language) -Strings $s
+            Invoke-FpsMainApply -Rows $split.Advanced -Run $run -Strings $s -Restore $restore -Language $language
         }
         else {
             Write-FpsLine $s.'main.advancedSkipped'
         }
     }
+
+    Write-FpsLine (Format-FpsClosing -Rows $run.Rows -RebootNeeded $run.RebootNeeded -Language $language)
 }

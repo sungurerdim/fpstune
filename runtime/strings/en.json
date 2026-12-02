@@ -23,5 +23,7 @@
   "main.restoreEnabled": "A restore point is made first, so Windows System Restore can take the PC back.",
   "main.restoreDisabled": "System Protection is off on this PC, so no restore point can be made. fpstune does not turn it on for you.",
   "main.restoreUnknown": "fpstune could not tell whether a restore point can be made on this PC. It will try before the first change.",
-  "main.promptNoRestore": "Press Enter to apply these changes ({0}) without a restore point. To change nothing, type anything and press Enter"
+  "main.promptNoRestore": "Press Enter to apply these changes ({0}) without a restore point. To change nothing, type anything and press Enter",
+  "main.restoreTaking": "Making a restore point, then applying the changes one by one ...",
+  "main.restoreNone": "No restore point was made. To undo a change, use the revert command for that setting."
 }

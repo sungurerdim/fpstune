@@ -23,5 +23,7 @@
   "main.restoreEnabled": "Önce bir geri yükleme noktası oluşturulur; böylece Windows Sistem Geri Yükleme bilgisayarı eski haline döndürebilir.",
   "main.restoreDisabled": "Bu bilgisayarda Sistem Koruması kapalı, bu yüzden geri yükleme noktası oluşturulamaz. fpstune bunu sizin yerinize açmaz.",
   "main.restoreUnknown": "fpstune bu bilgisayarda geri yükleme noktası oluşturulup oluşturulamayacağını anlayamadı. İlk değişiklikten önce deneyecek.",
-  "main.promptNoRestore": "Bu değişiklikleri ({0}) geri yükleme noktası olmadan uygulamak için Enter'a basın. Hiçbir şeyi değiştirmemek için bir şey yazıp Enter'a basın"
+  "main.promptNoRestore": "Bu değişiklikleri ({0}) geri yükleme noktası olmadan uygulamak için Enter'a basın. Hiçbir şeyi değiştirmemek için bir şey yazıp Enter'a basın",
+  "main.restoreTaking": "Geri yükleme noktası oluşturuluyor, ardından değişiklikler tek tek uygulanacak ...",
+  "main.restoreNone": "Geri yükleme noktası oluşturulamadı. Bir değişikliği geri almak için o ayarın geri alma komutunu kullanın."
 }

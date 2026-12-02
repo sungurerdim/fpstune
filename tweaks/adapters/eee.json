@@ -1,0 +1,36 @@
+{
+  "kind": "tweak",
+  "title": {
+    "en": "Turn off Energy Efficient Ethernet",
+    "tr": "Enerji Verimli Ethernet'i kapat"
+  },
+  "why": {
+    "en": "Energy Efficient Ethernet puts the cable link into a low-power idle between bursts of traffic, and waking it adds a small delay to the next packet a game sends.",
+    "tr": "Enerji Verimli Ethernet, trafik aralarında kablolu bağlantıyı düşük güçlü bekleme durumuna alır ve bağlantıyı uyandırmak oyunun göndereceği sonraki pakete küçük bir gecikme ekler."
+  },
+  "fixed": {
+    "en": "This adapter now keeps its link awake, so a packet no longer waits for the link to wake up.",
+    "tr": "Bu bağdaştırıcı artık bağlantısını uyanık tutuyor, böylece paketler bağlantının uyanmasını beklemiyor."
+  },
+  "risk": "low",
+  "riskNote": {
+    "en": "The adapter draws slightly more power while idle, which matters only on battery. The adapter restarts briefly when the value changes.",
+    "tr": "Bağdaştırıcı boştayken biraz daha fazla güç çeker; bu yalnızca pilde önem taşır. Değer değişirken bağdaştırıcı kısa süre yeniden başlar."
+  },
+  "sources": [
+    "https://learn.microsoft.com/en-us/windows-hardware/drivers/network/standardized-inf-keywords-for-power-management",
+    "https://edc.intel.com/content/www/us/en/design/products/ethernet/adapters-and-devices-user-guide/other-power-options"
+  ],
+  "gain": [
+    "latency",
+    "network"
+  ],
+  "restart": "none",
+  "instances": "foreach ($a in @(Get-NetAdapter -Physical -ErrorAction Stop)) { $p = @(Get-NetAdapterAdvancedProperty -Name $a.Name -ErrorAction SilentlyContinue | Where-Object { @('*EEE', 'EEE', 'EEEControl', 'EnergyEfficientEthernet') -contains [string]$_.RegistryKeyword }); $p = $p[0]; $v = @($p.ValidRegistryValues | ForEach-Object { $n = 0; if ([int]::TryParse([string]$_, [ref]$n)) { $n } }); if ($null -ne $p -and $v -contains 0) { [pscustomobject]@{ id = $a.PnPDeviceID; label = $a.Name } } }",
+  "detect": "$a = Get-NetAdapter -Physical -ErrorAction Stop | Where-Object { $_.PnPDeviceID -ceq $Instance }; $p = @(Get-NetAdapterAdvancedProperty -Name $a.Name -ErrorAction SilentlyContinue | Where-Object { @('*EEE', 'EEE', 'EEEControl', 'EnergyEfficientEthernet') -contains [string]$_.RegistryKeyword }); $p = $p[0]; [int]@($p.RegistryValue)[0]",
+  "target": {
+    "value": 0
+  },
+  "apply": "$a = Get-NetAdapter -Physical -ErrorAction Stop | Where-Object { $_.PnPDeviceID -ceq $Instance }; $p = @(Get-NetAdapterAdvancedProperty -Name $a.Name -ErrorAction SilentlyContinue | Where-Object { @('*EEE', 'EEE', 'EEEControl', 'EnergyEfficientEthernet') -contains [string]$_.RegistryKeyword }); $p = $p[0]; Set-NetAdapterAdvancedProperty -InputObject $p -RegistryValue ([string]$Target) -ErrorAction Stop",
+  "revert": "$a = Get-NetAdapter -Physical -ErrorAction Stop | Where-Object { $_.PnPDeviceID -ceq $Instance }; $p = @(Get-NetAdapterAdvancedProperty -Name $a.Name -ErrorAction SilentlyContinue | Where-Object { @('*EEE', 'EEE', 'EEEControl', 'EnergyEfficientEthernet') -contains [string]$_.RegistryKeyword }); $p = $p[0]; Reset-NetAdapterAdvancedProperty -InputObject $p -ErrorAction Stop"
+}

@@ -1,4 +1,14 @@
 {
   "stream": "adapters",
-  "ids": []
+  "ids": [],
+  "note": "The old tree registered these rows per adapter at run time (network:<interface index>:<name>), so tests/test_settings/registered_ids.txt holds none of them and ids stays empty. concepts lists every per-adapter factory of settings/definitions/network.py and the Wi-Fi rows of S3e in the shape of an ids entry.",
+  "concepts": [
+    {"id": "network:<adapter>:rss_queues", "state": "ported", "row": "adapters:rss_queues", "unit": "S3a"},
+    {"id": "network:<adapter>:eee", "state": "ported", "row": "adapters:eee", "unit": "S3a"},
+    {"id": "network:<adapter>:advanced_eee", "state": "dropped", "unit": "S3a", "reason": "No primary source: AdvancedEEE is not a standardized keyword (Microsoft Learn lists only *EEE) and neither Intel nor Realtek documents the keyword or its values. The old row cited a Microsoft page that does not mention it."},
+    {"id": "network:<adapter>:green_ethernet", "state": "dropped", "unit": "S3a", "reason": "No primary source: Realtek publishes no document that names EnableGreenEthernet or its values; the old row was experimental and cited a Microsoft page that does not mention it."},
+    {"id": "network:<adapter>:gigalite", "state": "dropped", "unit": "S3a", "reason": "No primary source: Realtek publishes no document that names GigaLite or its values; the old row was experimental and cited a Microsoft page that does not mention it."},
+    {"id": "network:<adapter>:nic_power_saving", "state": "dropped", "unit": "S3a", "reason": "No primary source: Realtek publishes no document that names PowerSavingMode or its values; the old row was experimental and cited a Microsoft page that does not mention it."},
+    {"id": "network:<adapter>:power_management", "state": "dropped", "unit": "S3a", "reason": "No current primary source: the Microsoft article that named PnPCapabilities 24 is retired (its address now opens a general power management page), and Set-NetAdapterPowerManagement has no parameter for the switch, so nothing shows Windows 11 24H2 reads the value."}
+  ]
 }

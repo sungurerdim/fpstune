@@ -48,7 +48,8 @@ Describe 'network:wifi_adapter (guard, per adapter)' {
         function script:New-WifiPc([hashtable[]]$Nics) {
             New-FpsTestPc -State @{ Nics = $Nics } -Commands @{
                 'Get-NetAdapter'    = { $FpsPc.State.Nics | ForEach-Object { [pscustomobject]@{ Name = $_.Name; PnPDeviceID = $_.Id; NdisPhysicalMedium = $_.Medium; InterfaceAdminStatus = $_.Admin; Virtual = [bool]$_.Virtual; HardwareInterface = -not $_.Virtual } } }
-                'Enable-NetAdapter' = { param($Name) @($FpsPc.State.Nics | Where-Object { $_.Name -ceq $Name })[0].Admin = 1 }
+                # -Name is a wildcard pattern, as on Windows.
+                'Enable-NetAdapter' = { param($Name) foreach ($nic in @($FpsPc.State.Nics | Where-Object { $_.Name -clike $Name })) { $nic.Admin = 1 } }
             }
         }
     }
@@ -67,6 +68,28 @@ Describe 'network:wifi_adapter (guard, per adapter)' {
         $r[0].Reverted | Should -Be 'skipped'
         $r[1].Before | Should -Be 'already-right'
         $r[1].Writes.Count | Should -Be 0
+    }
+
+    It 'turns on the adapter named <Name> and no other' -ForEach @(@{ Name = 'Wi-Fi [5 GHz]' }, @{ Name = 'Wi-Fi*' }) {
+        $pc = New-WifiPc @(
+            @{ Name = $Name; Id = 'PCI\VEN_8086&DEV_2725\1'; Medium = 9; Admin = 2 }
+            @{ Name = 'Wi-Fi 2'; Id = 'ROOT\VWIFI\0'; Medium = 9; Admin = 2; Virtual = $true })
+        $r = Test-FpsRow 'network:wifi_adapter' $pc
+        $r.Writes | Should -Be @("call Enable-NetAdapter -Name $([WildcardPattern]::Escape($Name)) -Confirm False")
+        $r.After | Should -Be 'already-right'
+        $pc.State.Nics[1].Admin | Should -Be 2
+    }
+
+    It 'is unreadable, never right, when the adapter is gone before the reading' {
+        $pc = New-WifiPc @(@{ Name = 'Wi-Fi'; Id = 'USB\VID_0BDA&PID_8812\2'; Medium = 9; Admin = 1 })
+        $pc.State.Calls = 0
+        $pc.Commands['Get-NetAdapter'] = {
+            $FpsPc.State.Calls++
+            if ($FpsPc.State.Calls -eq 1) { [pscustomobject]@{ Name = 'Wi-Fi'; PnPDeviceID = 'USB\VID_0BDA&PID_8812\2'; NdisPhysicalMedium = 9; InterfaceAdminStatus = 1; Virtual = $false; HardwareInterface = $true } }
+        }
+        $r = Test-FpsRow 'network:wifi_adapter' $pc
+        $r.Before | Should -Be 'unreadable'
+        $r.Writes.Count | Should -Be 0
     }
 
     It 'does not apply without a hardware Wi-Fi adapter' {

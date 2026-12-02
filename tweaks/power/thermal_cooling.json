@@ -1,0 +1,32 @@
+{
+  "kind": "tweak",
+  "title": {
+    "en": "Restore the Windows default system cooling policy",
+    "tr": "Sistem soğutma ilkesini Windows varsayılanına döndür"
+  },
+  "why": {
+    "en": "Another tool can make Windows slow the CPU down before it speeds the fans up, so a warm PC loses frames it did not have to lose.",
+    "tr": "Başka bir araç Windows'un fanları hızlandırmadan önce işlemciyi yavaşlatmasına yol açabilir; ısınan bilgisayar kaybetmek zorunda olmadığı kareleri kaybeder."
+  },
+  "fixed": {
+    "en": "The system cooling policy is back to the Windows default.",
+    "tr": "Sistem soğutma ilkesi Windows varsayılanına döndü."
+  },
+  "risk": "low",
+  "sources": [
+    "https://learn.microsoft.com/en-us/windows-hardware/drivers/kernel/passive-and-active-cooling-modes",
+    "https://github.com/microsoft/windows-rs/blob/0.58.0/crates/libs/sys/src/Windows/Win32/System/SystemServices/mod.rs"
+  ],
+  "gain": [
+    "fps",
+    "thermal"
+  ],
+  "restart": "none",
+  "guard": true,
+  "applicable": "$s = (Get-ItemProperty -Path 'HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Power\\User\\PowerSchemes' -Name ActivePowerScheme -ErrorAction Stop).ActivePowerScheme; $d = Get-ItemProperty -Path ('HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Power\\PowerSettings\\54533251-82be-4824-96c1-47b60b740d00\\94d3a615-a899-4ac5-ae2b-e4d8f634367f\\DefaultPowerSchemeValues\\' + $s) -Name ACSettingIndex -ErrorAction SilentlyContinue; [bool]($null -ne $d)",
+  "detect": "$s = (Get-ItemProperty -Path 'HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Power\\User\\PowerSchemes' -Name ActivePowerScheme -ErrorAction Stop).ActivePowerScheme; $d = Get-ItemProperty -Path ('HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Power\\PowerSettings\\54533251-82be-4824-96c1-47b60b740d00\\94d3a615-a899-4ac5-ae2b-e4d8f634367f\\DefaultPowerSchemeValues\\' + $s) -Name ACSettingIndex -ErrorAction SilentlyContinue; $u = Get-ItemProperty -Path ('HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Power\\User\\PowerSchemes\\' + $s + '\\54533251-82be-4824-96c1-47b60b740d00\\94d3a615-a899-4ac5-ae2b-e4d8f634367f') -Name ACSettingIndex -ErrorAction SilentlyContinue; $c = if ($null -ne $u) { [int]$u.ACSettingIndex } elseif ($null -ne $d) { [int]$d.ACSettingIndex } else { -1 }; $c",
+  "target": {
+    "command": "$s = (Get-ItemProperty -Path 'HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Power\\User\\PowerSchemes' -Name ActivePowerScheme -ErrorAction Stop).ActivePowerScheme; [int](Get-ItemProperty -Path ('HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Power\\PowerSettings\\54533251-82be-4824-96c1-47b60b740d00\\94d3a615-a899-4ac5-ae2b-e4d8f634367f\\DefaultPowerSchemeValues\\' + $s) -Name ACSettingIndex -ErrorAction Stop).ACSettingIndex"
+  },
+  "apply": "$s = (Get-ItemProperty -Path 'HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Power\\User\\PowerSchemes' -Name ActivePowerScheme -ErrorAction Stop).ActivePowerScheme; $exe = \"$env:SystemRoot\\System32\\powercfg.exe\"; & $exe /setacvalueindex $s 54533251-82be-4824-96c1-47b60b740d00 94d3a615-a899-4ac5-ae2b-e4d8f634367f $Target | Out-Null; if ($LASTEXITCODE -ne 0) { throw 'powercfg could not set the value.' }; & $exe /setactive $s | Out-Null; if ($LASTEXITCODE -ne 0) { throw 'powercfg could not re-activate the plan.' }"
+}

@@ -130,6 +130,10 @@ Describe 'power:<Name> (plan guard)' -ForEach @(
     @{ Name = 'cpu_idle_states'; Sub = 'cpu'; Setting = '5d76a2ca-e8c0-402f-a133-2158492d58ad'; Wrong = 1; Default = 0; Auto = $null }
     @{ Name = 'cpu_increase_time'; Sub = 'cpu'; Setting = '984cf492-3bed-4488-a8f9-4286c97bf5aa'; Wrong = 5; Default = 1; Auto = 0 }
     @{ Name = 'cpu_max_frequency'; Sub = 'cpu'; Setting = '75b0ae3f-bce0-45a7-8c89-c9611c25e100'; Wrong = 3000; Default = 0; Auto = $null }
+    @{ Name = 'cpu_idle_state_max'; Sub = 'cpu'; Setting = '9943e905-9a30-4ec1-9b99-44dd3b76f7a2'; Wrong = 1; Default = 0; Auto = $null }
+    @{ Name = 'cpu_throttle_states'; Sub = 'cpu'; Setting = '3b04d4fd-1cc7-4f23-ab1c-d1337819c4bb'; Wrong = 0; Default = 2; Auto = $null }
+    @{ Name = 'cpu_duty_cycling'; Sub = 'cpu'; Setting = '4e4450b3-6179-4e91-b8f1-5bb9938f81a1'; Wrong = 1; Default = 0; Auto = $null }
+    @{ Name = 'thermal_cooling'; Sub = 'cpu'; Setting = '94d3a615-a899-4ac5-ae2b-e4d8f634367f'; Wrong = 0; Default = 1; Auto = $null }
 ) {
     BeforeAll { $subGuid = if ($Sub -ceq 'disk') { $script:disk } else { $script:sub } }
 
@@ -180,6 +184,7 @@ Describe 'power:<Name> (plan tweak)' -ForEach @(
     @{ Name = 'cpu_latency_hint_perf'; Sub = 'cpu'; Setting = '619b7505-003b-4e82-b7a6-4dd29c300971'; Kind = 'value'; N = 100; Default = 99; Kept = 100; Auto = $null }
     @{ Name = 'cpu_parking_increase_policy'; Sub = 'cpu'; Setting = 'c7be0679-2817-4d69-9d02-519a537ed0c6'; Kind = 'value'; N = 2; Default = 0; Kept = 2; Auto = $null }
     @{ Name = 'cpu_parking_increase_time'; Sub = 'cpu'; Setting = '2ddd5a84-5a71-437e-912a-db0b8c788732'; Kind = 'min'; N = 1; Default = 3; Kept = 0; Auto = $null }
+    @{ Name = 'disk_timeout'; Sub = 'disk'; Setting = '6738e2c4-e8a5-4a42-b16a-e040e769756e'; Kind = 'value'; N = 0; Default = 1200; Kept = 0; Auto = $null }
 ) {
     BeforeAll { $subGuid = if ($Sub -ceq 'disk') { $script:disk } else { $script:sub } }
 
@@ -226,6 +231,67 @@ Describe 'power:<Name> (plan tweak)' -ForEach @(
         $pc = New-PlanPc -Scheme $script:balanced -Sub $subGuid -Setting $Setting -Current $null -Default $Default -Auto $Auto -Disks 3
         $pc.Tools['powercfg.exe'] = { $global:LASTEXITCODE = 1 }
         $r = Test-FpsRow "power:$Name" $pc
+        $r.Applied | Should -Be 'failed'
+        $r.ApplyReason | Should -Be 'apply-error'
+    }
+}
+
+Describe 'power:disk_timeout' {
+    It 'does not apply to a PC with no hard disk' {
+        $pc = New-PlanPc -Scheme $script:balanced -Sub $script:disk -Setting '6738e2c4-e8a5-4a42-b16a-e040e769756e' -Current $null -Default 1200 -Auto $null -Disks 4, 4
+        $r = Test-FpsRow 'power:disk_timeout' $pc
+        $r.Before | Should -Be 'not-applicable'
+        $pc.Log.Count | Should -Be 0
+    }
+}
+
+Describe 'power:hibernation' {
+    BeforeAll {
+        # $Enabled $null: the value is absent. powercfg /hibernate off|on writes HibernateEnabled.
+        function script:New-HibernatePc($Enabled, [bool]$Battery) {
+            $values = @{}
+            if ($null -ne $Enabled) { $values['HibernateEnabled'] = [int]$Enabled }
+            New-FpsTestPc -Registry @{ 'HKLM:\SYSTEM\CurrentControlSet\Control\Power' = $values } -State @{ Battery = $Battery } -Commands @{
+                'Get-CimInstance' = { param($ClassName) if ($FpsPc.State.Battery) { [pscustomobject]@{ BatteryStatus = 2 } } }
+            } -Tools @{ 'powercfg.exe' = {
+                    if ($args[0] -ceq '/hibernate') {
+                        $on = 0
+                        if ($args[1] -ceq 'on') { $on = 1 }
+                        Set-FpsTestValue $FpsPc 'HKLM:\SYSTEM\CurrentControlSet\Control\Power' 'HibernateEnabled' $on
+                    }
+                }
+            }
+        }
+    }
+
+    It 'turns hibernation off on a desktop and back on (value <Enabled>)' -ForEach @(@{ Enabled = 1 }, @{ Enabled = $null }) {
+        $r = Test-FpsRow 'power:hibernation' (New-HibernatePc $Enabled $false)
+        $r.Before | Should -Be 'will-fix'
+        $r.Target | Should -Be '0'
+        $r.Writes | Should -Be @('tool powercfg.exe /hibernate off')
+        $r.After | Should -Be 'already-right'
+        $r.Reverted | Should -Be 'reverted'
+        $r.RevertWrites | Should -Be @('tool powercfg.exe /hibernate on')
+        $r.Final | Should -Be 'will-fix'
+    }
+
+    It 'leaves a PC with hibernation off alone' {
+        $r = Test-FpsRow 'power:hibernation' (New-HibernatePc 0 $false)
+        $r.Before | Should -Be 'already-right'
+        $r.Writes.Count | Should -Be 0
+    }
+
+    It 'does not apply to a PC with a battery' {
+        $pc = New-HibernatePc 1 $true
+        $r = Test-FpsRow 'power:hibernation' $pc
+        $r.Before | Should -Be 'not-applicable'
+        $pc.Log.Count | Should -Be 0
+    }
+
+    It 'fails the row when powercfg exits with an error' {
+        $pc = New-HibernatePc 1 $false
+        $pc.Tools['powercfg.exe'] = { $global:LASTEXITCODE = 1 }
+        $r = Test-FpsRow 'power:hibernation' $pc
         $r.Applied | Should -Be 'failed'
         $r.ApplyReason | Should -Be 'apply-error'
     }

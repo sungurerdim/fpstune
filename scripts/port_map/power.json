@@ -5,9 +5,9 @@
     {"id": "power:cpu_decrease_policy", "state": "ported", "row": "power:cpu_decrease_policy"},
     {"id": "power:cpu_decrease_threshold", "state": "ported", "row": "power:cpu_decrease_threshold"},
     {"id": "power:cpu_decrease_time", "state": "ported", "row": "power:cpu_decrease_time"},
-    {"id": "power:cpu_duty_cycling", "state": "pending", "unit": "S1c"},
+    {"id": "power:cpu_duty_cycling", "state": "ported", "row": "power:cpu_duty_cycling"},
     {"id": "power:cpu_epp", "state": "ported", "row": "power:cpu_epp"},
-    {"id": "power:cpu_idle_state_max", "state": "pending", "unit": "S1c"},
+    {"id": "power:cpu_idle_state_max", "state": "ported", "row": "power:cpu_idle_state_max"},
     {"id": "power:cpu_idle_states", "state": "ported", "row": "power:cpu_idle_states"},
     {"id": "power:cpu_increase_policy", "state": "ported", "row": "power:cpu_increase_policy"},
     {"id": "power:cpu_increase_threshold", "state": "ported", "row": "power:cpu_increase_threshold"},
@@ -21,15 +21,15 @@
     {"id": "power:cpu_parking_increase_policy", "state": "ported", "row": "power:cpu_parking_increase_policy"},
     {"id": "power:cpu_parking_increase_time", "state": "ported", "row": "power:cpu_parking_increase_time"},
     {"id": "power:cpu_perf_check_interval", "state": "ported", "row": "power:cpu_perf_check_interval"},
-    {"id": "power:cpu_throttle_states", "state": "pending", "unit": "S1c"},
-    {"id": "power:disk_timeout", "state": "pending", "unit": "S1c"},
+    {"id": "power:cpu_throttle_states", "state": "ported", "row": "power:cpu_throttle_states"},
+    {"id": "power:disk_timeout", "state": "ported", "row": "power:disk_timeout"},
     {"id": "power:fps_balanced_plan", "state": "pending-owner", "note": "Port it, or retire it and let the migration row of #132 remove the plan the old exe created. Default: drop."},
-    {"id": "power:hibernation", "state": "pending", "unit": "S1c"},
+    {"id": "power:hibernation", "state": "ported", "row": "power:hibernation"},
     {"id": "power:pcie_link_state", "state": "pending", "unit": "S1d"},
     {"id": "power:power_throttling", "state": "ported", "row": "power:power_throttling"},
-    {"id": "power:ryzen_balanced_plan", "state": "pending", "unit": "S1c"},
-    {"id": "power:thermal_cooling", "state": "pending", "unit": "S1c"},
+    {"id": "power:ryzen_balanced_plan", "state": "dropped", "reason": "The only source is a blog; the row needs a CPU model list (C10) and finds the plan by its display name or by parsing powercfg output, which read fields may not do (LN1, LN2). No AMD or Microsoft page shows the plan matters on Windows 11."},
+    {"id": "power:thermal_cooling", "state": "ported", "row": "power:thermal_cooling"},
     {"id": "power:usb_selective_suspend", "state": "pending", "unit": "S1d"},
-    {"id": "power:wlan_power_saving", "state": "pending", "unit": "S1c"}
+    {"id": "power:wlan_power_saving", "state": "dropped", "reason": "No primary source names the power setting: the GUID is absent from the Windows SDK constants and from Microsoft Learn (checked 2026-12-02), and the old row had no source. Intel's own page advises leaving the wireless power settings at their defaults, which is what an untouched plan already holds."}
   ]
 }

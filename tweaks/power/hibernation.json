@@ -1,0 +1,35 @@
+{
+  "kind": "tweak",
+  "title": {
+    "en": "Turn off hibernation on a desktop PC",
+    "tr": "Masaüstü bilgisayarda hazırda bekletmeyi kapat"
+  },
+  "why": {
+    "en": "Hibernation keeps a large file on the system drive, sized after the installed memory, and a desktop PC that is always plugged in rarely needs it.",
+    "tr": "Hazırda bekletme, sistem sürücüsünde takılı belleğe göre boyutlanan büyük bir dosya tutar; her zaman prize takılı bir masaüstü bilgisayar buna nadiren ihtiyaç duyar."
+  },
+  "fixed": {
+    "en": "Hibernation is off and its file on the system drive is gone.",
+    "tr": "Hazırda bekletme kapalı ve sistem sürücüsündeki dosyası kaldırıldı."
+  },
+  "risk": "advanced",
+  "riskNote": {
+    "en": "Hibernate and fast startup stop working, so the PC can no longer save an open session to disk and may start a little slower.",
+    "tr": "Hazırda bekletme ve hızlı başlatma çalışmaz olur; bilgisayar açık oturumu diske kaydedemez ve biraz daha yavaş açılabilir."
+  },
+  "sources": [
+    "https://learn.microsoft.com/en-us/troubleshoot/windows-client/setup-upgrade-and-drivers/disable-and-re-enable-hibernation",
+    "https://learn.microsoft.com/en-us/windows-hardware/design/device-experiences/powercfg-command-line-options"
+  ],
+  "gain": [
+    "disk"
+  ],
+  "restart": "none",
+  "applicable": "[bool](@(Get-CimInstance -ClassName Win32_Battery -ErrorAction SilentlyContinue).Count -eq 0)",
+  "detect": "$p = Get-ItemProperty -Path 'HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Power' -Name HibernateEnabled -ErrorAction SilentlyContinue; if ($null -eq $p) { 1 } else { [int]$p.HibernateEnabled }",
+  "target": {
+    "value": 0
+  },
+  "apply": "& \"$env:SystemRoot\\System32\\powercfg.exe\" /hibernate off | Out-Null; if ($LASTEXITCODE -ne 0) { throw 'powercfg could not change hibernation.' }",
+  "revert": "& \"$env:SystemRoot\\System32\\powercfg.exe\" /hibernate on | Out-Null; if ($LASTEXITCODE -ne 0) { throw 'powercfg could not change hibernation.' }"
+}

@@ -130,11 +130,12 @@ Describe 'storage:ssd_retrim (per SSD volume)' {
         ($r | ForEach-Object { "$($_.Label) $($_.Before)" }) | Should -Be @('C: already-right', 'D: will-fix')
     }
 
-    It 'is not applicable without an internal SSD volume' -ForEach @(
-        @{ Disks = @(@{ Media = 'HDD'; Spindle = 5400; Volumes = @((New-Volume 'C' '44444444-4444-4444-4444-444444444444')) }) }
-        @{ Disks = @(@{ Media = 'SSD'; Spindle = 0; Volumes = @((New-Volume 'F' '55555555-5555-5555-5555-555555555555' 'Removable')) }) }
+    It 'is not applicable without an internal SSD volume (<Media>, <Type>)' -ForEach @(
+        @{ Media = 'HDD'; Spindle = 5400; Type = 'Fixed' }
+        @{ Media = 'SSD'; Spindle = 0; Type = 'Removable' }
     ) {
-        $pc = New-RetrimPc $Disks
+        $volume = New-Volume 'F' '44444444-4444-4444-4444-444444444444' $Type
+        $pc = New-RetrimPc @(@{ Media = $Media; Spindle = $Spindle; Volumes = @($volume) })
         (Test-FpsRow 'storage:ssd_retrim' $pc).Before | Should -Be 'not-applicable'
         $pc.Log.Count | Should -Be 0
     }

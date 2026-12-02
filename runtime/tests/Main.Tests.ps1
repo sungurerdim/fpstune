@@ -11,7 +11,7 @@
 
 BeforeAll {
     $script:runtimeRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).ProviderPath
-    foreach ($module in 'Catalogue', 'Detect', 'Summary', 'Journal', 'Apply', 'Main') { . (Join-Path $script:runtimeRoot "$module.ps1") }
+    foreach ($module in 'Catalogue', 'Detect', 'Summary', 'doctor/Report', 'Journal', 'Apply', 'Main') { . (Join-Path $script:runtimeRoot "$module.ps1") }
 
     # A state as Get-FpsRowState returns it; the title comes from the entry.
     function script:New-State([string]$Id, [string]$Class = 'will-fix', [string]$Risk = 'low', [string]$RiskNote, [string]$Label, [string]$Restart = 'none') {
@@ -441,6 +441,312 @@ Describe 'main.* strings' {
             $b | Should -Be $a -Because "$key takes the same values in both languages"
             $tr.$key | Should -Not -BeNullOrEmpty
         }
+    }
+}
+
+Describe 'the doctor offer at the end of Invoke-FpsMain' {
+    BeforeEach {
+        $script:events = New-Object 'Collections.Generic.List[string]'
+        $script:answers = New-Object 'Collections.Generic.Queue[string]'
+        $script:states = @()
+        $script:s = Get-FpsStrings -Language en
+        $script:savedLazy = $script:FpsLazyText
+        $script:FpsLazyText = @{ Doctor = 'eA==' }
+        Mock Get-FpsLanguage { 'en' }
+        Mock Test-FpsOtherUser { $false }
+        Mock Get-FpsState { $script:states }
+        Mock Get-FpsRestoreCapability { 'enabled' }
+        Mock Write-FpsLine { foreach ($l in @($Lines)) { $script:events.Add("LINE $l") } }
+        Mock Read-Host { $script:events.Add("PROMPT $Prompt"); $script:answers.Dequeue() }
+        Mock Invoke-FpsApply { throw 'nothing is applied in these tests' }
+        Mock Invoke-FpsDoctor { $script:events.Add('DOCTOR') }
+    }
+    AfterEach { $script:FpsLazyText = $script:savedLazy }
+
+    It 'asks once, after the closing lines, and Enter ends the run' {
+        $script:answers.Enqueue('')
+        Invoke-FpsMain
+        $offer = Find-Question (Format-One 'doctor.offer' $script:s.'doctor.word', 60)
+        $offer | Should -BeGreaterThan (Find-Event "LINE $(@(Format-FpsWrapped -Text $script:s.'closing.nothing')[0])*") -Because 'the offer is the last thing on the screen'
+        $offer | Should -Be ($script:events.Count - 1)
+        (Get-Prompts).Count | Should -Be 1
+        Should -Invoke Invoke-FpsDoctor -Times 0 -Exactly
+    }
+
+    It 'starts the doctor on the word, in any letter case, with spaces around it' {
+        $script:answers.Enqueue(' D ')
+        Invoke-FpsMain
+        Should -Invoke Invoke-FpsDoctor -Times 1 -Exactly
+        $script:events[-1] | Should -BeExactly 'DOCTOR'
+    }
+
+    It 'does not start it on any other answer' -ForEach @(@{ Answer = 'dd' }, @{ Answer = 'yes' }, @{ Answer = 'doctor' }) {
+        $script:answers.Enqueue($Answer)
+        Invoke-FpsMain
+        Should -Invoke Invoke-FpsDoctor -Times 0 -Exactly
+    }
+
+    It 'is offered when the user cancels the settings too' {
+        $script:states = @(New-State 'a:fix')
+        $script:answers.Enqueue('n'); $script:answers.Enqueue('d')
+        Invoke-FpsMain
+        Should -Invoke Invoke-FpsApply -Times 0 -Exactly
+        Should -Invoke Invoke-FpsDoctor -Times 1 -Exactly
+    }
+
+    It 'is not offered by a bundle that carries no doctor' {
+        $script:FpsLazyText = @{}
+        Invoke-FpsMain
+        (Get-Prompts).Count | Should -Be 0
+        Get-Screen | Should -Not -Match 'measures this PC'
+    }
+}
+
+Describe 'Invoke-FpsDoctor' {
+    BeforeAll {
+        foreach ($file in 'Sampler', 'Throttle', 'Gpu', 'Network', 'Process', 'Health', 'PresentMon', 'Findings', 'Repair') { . (Join-Path $script:runtimeRoot "doctor/$file.ps1") }
+        . (Join-Path $PSScriptRoot 'doctor/DoctorFixture.ps1')
+        function script:Get-Flat { (Get-Screen) -replace '\s+', ' ' }
+        function script:Get-Text([string]$Key, [object[]]$Values = @()) { (Format-One $Key $Values) -replace '\s+', ' ' }
+    }
+
+    BeforeEach {
+        $script:events = New-Object 'Collections.Generic.List[string]'
+        $script:answers = New-Object 'Collections.Generic.Queue[string]'
+        $script:language = 'en'
+        $script:s = Get-FpsStrings -Language en
+        $script:capability = 'enabled'
+        $script:reads = New-DoctorFixtureReads
+        $script:samples = New-DoctorFixtureSamples
+        $script:tick = @{ cpu = 0; gpu = 0; gateway = 0; resolver = 0; processes = 0; pcie = 0 }
+        $script:rowClass = 'cleanup'
+        $script:loaded = $true
+        Mock Get-FpsLanguage { $script:language }
+        Mock Test-FpsOtherUser { $false }
+        Mock Test-FpsDoctorLoaded { $script:loaded }
+        Mock Write-FpsLine { foreach ($l in @($Lines)) { $script:events.Add("LINE $l") } }
+        Mock Read-Host { $script:events.Add("PROMPT $Prompt"); $script:answers.Dequeue() }
+        Mock Wait-FpsDoctor { if ($Seconds -ne 1) { $script:events.Add("WAIT $Seconds") } }
+        Mock Get-FpsRestoreCapability { $script:capability }
+        # The machine: every reader answers what the made-up PC would.
+        Mock Read-FpsDoctorGame { $script:reads.Game }
+        Mock Read-FpsDoctorCpuContext { $script:reads.CpuContext }
+        Mock Read-FpsDoctorGpuContext { $script:reads.GpuContext }
+        Mock Read-FpsDoctorPcieContext { [pscustomobject]@{ Ok = $true; Reason = ''; InstanceId = 'PCI\VEN_10DE' } }
+        Mock Read-FpsDoctorNetworkTargets { [pscustomobject]@{ Ok = $true; Reason = ''; Gateway = '192.0.2.1'; Resolver = '192.0.2.53'; InterfaceIndex = 7 } }
+        Mock Read-FpsDoctorCpuSample { $script:samples.cpu[$script:tick.cpu++] }
+        Mock Read-FpsDoctorGpuSample { $script:samples.gpu[$script:tick.gpu++] }
+        Mock Read-FpsDoctorPingSample { if ($Address -ceq '192.0.2.1') { $script:samples.gateway[$script:tick.gateway++] } else { $script:samples.resolver[$script:tick.resolver++] } }
+        Mock Read-FpsDoctorProcessSample { $script:samples.processes[$script:tick.processes++] }
+        Mock Read-FpsDoctorPcieSample { $script:samples.pcie[$script:tick.pcie++] }
+        Mock Read-FpsDoctorFirmwareLimitEvents { $Context }
+        Mock Read-FpsDoctorDrives { $script:reads.Drives }
+        Mock Read-FpsDoctorHealthEvents { $script:events.Add("EVENTS $([int][Math]::Round(((Get-Date) - $Since).TotalDays))"); $script:reads.Events }
+        Mock Read-FpsDoctorFreeSpace { $script:reads.Space }
+        Mock Invoke-FpsDoctorPresentMon {
+            $script:events.Add("FRAMES pid=$ProcessId seconds=$Seconds agreed=$(& $Confirm $Pin)")
+            Get-FpsFrameTimeVerdict -Capture $script:reads.Frames
+        }
+        Mock Invoke-FpsDoctorRepair {
+            $script:events.Add("REPAIR $Code")
+            foreach ($step in 'component-store', 'system-files') {
+                & $OnStep $step
+                [pscustomobject]@{ Step = $step; ExitCode = $(if ($step -ceq 'system-files') { 1 } else { 0 }); Ok = ($step -cne 'system-files') }
+            }
+        }
+        # The catalogue row a finding points at, and what Detect says of it.
+        Mock Get-FpsCatalogue { foreach ($id in 'power:cpu_max_state', 'cleanup:dism_cleanup', 'other:row') { [pscustomobject]@{ Id = $id; Data = $null } } }
+        Mock Get-FpsRowState { $script:events.Add("STATE $($Row.Id)"); New-State $Row.Id $script:rowClass 'safe' }
+        Mock Invoke-FpsApply {
+            $script:events.Add("APPLY $(@($Rows | ForEach-Object { $_.RowId }) -join ',') lang=$Language allow=$([bool]$AllowNoRestorePoint)")
+            $out = foreach ($state in $Rows) {
+                $item = [pscustomobject]@{ RowId = $state.RowId; Status = 'fixed'; Message = "Fixed $($state.Id)."; Reason = $null; Current = $null; Detail = '' }
+                & $OnRow $item
+                $item
+            }
+            [pscustomobject]@{ Stopped = $false; StopReason = $null; StopMessage = $null; RestorePointState = 'created'; RebootNeeded = $false; Rows = @($out) }
+        }
+    }
+
+    It 'asks for the frame tool first, waits, counts the seconds, then shows what it found' {
+        $script:answers.Enqueue('yes'); $script:answers.Enqueue(''); $script:answers.Enqueue('')
+        Invoke-FpsDoctor
+        $pin = Get-FpsPresentMonPin
+        $consent = Find-Question (Format-One 'doctor.presentmon.consent' $pin.Version, (Format-FpsSize -Bytes ([long]$pin.Bytes) -Language en), 'yes')
+        $consent | Should -BeGreaterThan -1
+        $start = Find-Event "LINE $(Format-One 'doctor.start' 10)"
+        $start | Should -BeGreaterThan $consent
+        (Find-Event 'WAIT 10') | Should -BeGreaterThan $start
+        $marks = @(15, 30, 45 | ForEach-Object { Find-Event "LINE $(Format-One 'doctor.progress' $_, 60)" })
+        $marks[0] | Should -BeGreaterThan (Find-Event 'WAIT 10')
+        $marks[1] | Should -BeGreaterThan $marks[0]
+        $marks[2] | Should -BeGreaterThan $marks[1]
+        (Find-Event "LINE $(Format-One 'doctor.progress' 60, 60)") | Should -Be -1 -Because 'the last second is followed by the next step, not by a count'
+        $frames = Find-Event 'FRAMES pid=4242 seconds=30 agreed=True'
+        $frames | Should -BeGreaterThan $marks[2]
+        (Find-Event "LINE $(Format-One 'doctor.framesProgress' 30)") | Should -Be ($frames - 1)
+        $reading = Find-Event "LINE $($script:s.'doctor.reading')"
+        $reading | Should -BeGreaterThan $frames
+        (Find-Event 'EVENTS 7') | Should -BeGreaterThan $reading
+        $heading = Find-Event "LINE $($script:s.'doctor.heading')"
+        $heading | Should -BeGreaterThan $reading
+        @($script:events | Where-Object { $_ -clike 'LINE Processor:*' }).Count | Should -Be 1
+        Get-Flat | Should -Match ([regex]::Escape('shooter.exe'))
+        Get-Flat | Should -Match ([regex]::Escape('Fast NVMe 1TB'))
+        Get-Flat | Should -Match ([regex]::Escape((Get-Text 'doctor.frames.measured' '5000', '6.9', '21.5')))
+        Should -Invoke Read-FpsDoctorCpuSample -Times 60 -Exactly
+    }
+
+    It 'asks one question per fix and per repair, after the screen, and changes nothing on Enter' {
+        $script:answers.Enqueue(''); $script:answers.Enqueue(''); $script:answers.Enqueue('')
+        Invoke-FpsDoctor
+        $fix = Find-Question (Format-One 'doctor.fix.prompt' 'Title of cleanup:dism_cleanup', 'yes')
+        $repair = Find-Question (Format-One 'doctor.repair.system-files.prompt' 'yes')
+        $fix | Should -BeGreaterThan (Find-Event 'LINE FOUND (*')
+        $repair | Should -BeGreaterThan $fix -Because 'the file repair is asked on its own, after the fixes (D-13)'
+        (Get-Prompts).Count | Should -Be 3
+        @($script:events | Where-Object { $_ -ceq "LINE $($script:s.'doctor.fix.skipped')" }).Count | Should -Be 2
+        @($script:events | Where-Object { $_ -clike 'APPLY *' -or $_ -clike 'REPAIR *' -or $_ -clike 'FRAMES *' }).Count | Should -Be 0
+        Get-Flat | Should -Match ([regex]::Escape((Get-Text 'doctor.frames.unmeasured' $script:s.'doctor.reason.declined')))
+        @($script:events | Where-Object { $_ -clike 'STATE *' }) | Should -Be @('STATE cleanup:dism_cleanup') -Because 'only the row a finding names is read'
+    }
+
+    It 'runs a confirmed fix through the one apply path' {
+        $script:answers.Enqueue(''); $script:answers.Enqueue('YES'); $script:answers.Enqueue('')
+        Invoke-FpsDoctor
+        @($script:events | Where-Object { $_ -clike 'APPLY *' }) | Should -Be @('APPLY cleanup:dism_cleanup lang=en allow=False')
+        Get-Screen | Should -Match ([regex]::Escape('Fixed cleanup:dism_cleanup.'))
+        Get-Screen | Should -Not -Match ([regex]::Escape($script:s.'progress.restoreTaking')) -Because 'a cleanup needs no restore point'
+        @($script:events | Where-Object { $_ -clike 'REPAIR *' }).Count | Should -Be 0
+    }
+
+    It 'runs a confirmed repair, a line before each step and its result after it' {
+        $script:language = 'tr'
+        $script:s = Get-FpsStrings -Language tr
+        $script:answers.Enqueue(''); $script:answers.Enqueue(''); $script:answers.Enqueue('evet')
+        Invoke-FpsDoctor
+        $ran = Find-Event 'REPAIR system-files'
+        $ran | Should -BeGreaterThan -1
+        $script:events[$ran + 1] | Should -BeExactly "LINE $($script:s.'doctor.repair.step.component-store')"
+        $script:events[$ran + 2] | Should -BeExactly "LINE $($script:s.'doctor.repair.ok')"
+        $script:events[$ran + 3] | Should -BeExactly "LINE $($script:s.'doctor.repair.step.system-files')"
+        $script:events[$ran + 4] | Should -BeExactly "LINE $(Format-One 'doctor.repair.failed' 1)"
+        @($script:events | Where-Object { $_ -clike 'APPLY *' }).Count | Should -Be 0
+    }
+
+    It 'takes only the exact word as a yes' -ForEach @(@{ Answer = 'y' }, @{ Answer = 'ok' }, @{ Answer = 'yes please' }) {
+        $script:answers.Enqueue($Answer); $script:answers.Enqueue($Answer); $script:answers.Enqueue($Answer)
+        Invoke-FpsDoctor
+        @($script:events | Where-Object { $_ -clike 'APPLY *' -or $_ -clike 'REPAIR *' -or $_ -clike 'FRAMES *' }).Count | Should -Be 0
+    }
+
+    It 'with -NoFix shows the same screen, asks for no change and makes none' {
+        $script:answers.Enqueue('yes')
+        Invoke-FpsDoctor -NoFix
+        (Get-Prompts).Count | Should -Be 1 -Because 'only the frame tool is asked for'
+        (Find-Event 'LINE FOUND (*') | Should -BeGreaterThan -1
+        $script:events[-1] | Should -BeExactly "LINE $($script:s.'doctor.noFix')"
+        @($script:events | Where-Object { $_ -clike 'APPLY *' -or $_ -clike 'REPAIR *' -or $_ -clike 'STATE *' }).Count | Should -Be 0
+        Should -Invoke Get-FpsRestoreCapability -Times 0 -Exactly
+    }
+
+    It 'does not offer a fix whose setting is already right on this PC' {
+        $script:rowClass = 'already-right'
+        $script:answers.Enqueue(''); $script:answers.Enqueue('')
+        Invoke-FpsDoctor
+        (Find-Question (Format-One 'doctor.fix.prompt' 'Title of cleanup:dism_cleanup', 'yes')) | Should -Be -1
+        (Get-Prompts).Count | Should -Be 2
+    }
+
+    It 'says before the question that no restore point can be made, then applies without one' {
+        $script:capability = 'disabled'
+        $script:rowClass = 'will-fix'
+        Mock Get-FpsDoctorFindings { [pscustomobject]@{ Code = 'cpu_power_limit'; Severity = 'warning'; Subject = 'cpu'; Measured = @{}; Manual = ''; Signal = 'cpu_throttle'; Fix = 'power:cpu_max_state'; Repair = ''; Rank = 0 } }
+        $script:answers.Enqueue(''); $script:answers.Enqueue('yes')
+        Invoke-FpsDoctor
+        $said = Find-Event "LINE $(@(Format-FpsWrapped -Text $script:s.'main.restoreDisabled')[0])"
+        $asked = Find-Question (Format-One 'doctor.fix.prompt' 'Title of power:cpu_max_state', 'yes')
+        $said | Should -BeGreaterThan -1
+        $asked | Should -BeGreaterThan $said
+        @($script:events | Where-Object { $_ -clike 'APPLY *' }) | Should -Be @('APPLY power:cpu_max_state lang=en allow=True')
+    }
+
+    It 'says so and shows no screen when no game is running' {
+        Mock Read-FpsDoctorGame { New-FpsDoctorUnmeasured 'no-game' }
+        $script:answers.Enqueue('')
+        Invoke-FpsDoctor
+        Get-Flat | Should -Match ([regex]::Escape((Get-Text 'doctor.noGame')))
+        (Find-Event "LINE $($script:s.'doctor.heading')") | Should -Be -1
+        Should -Invoke Read-FpsDoctorDrives -Times 0 -Exactly
+        (Get-Prompts).Count | Should -Be 1
+    }
+
+    It 'says why when the game cannot be looked for' {
+        Mock Read-FpsDoctorGame { New-FpsDoctorUnmeasured 'class-missing' }
+        $script:answers.Enqueue('')
+        Invoke-FpsDoctor
+        Get-Flat | Should -Match ([regex]::Escape((Get-Text 'doctor.failed' $script:s.'doctor.reason.class-missing')))
+        (Find-Event "LINE $($script:s.'doctor.heading')") | Should -Be -1
+    }
+
+    It 'says so and asks nothing when the measuring part cannot load' {
+        $script:loaded = $false
+        Invoke-FpsDoctor
+        Get-Flat | Should -Match ([regex]::Escape((Get-Text 'doctor.unavailable')))
+        (Get-Prompts).Count | Should -Be 0
+        Should -Invoke Read-FpsDoctorGame -Times 0 -Exactly
+    }
+
+    It 'keeps every line inside 80 columns in <Language>' -ForEach @(@{ Language = 'en' }, @{ Language = 'tr' }) {
+        $script:language = $Language
+        $word = (Get-FpsStrings -Language $Language).'main.advancedWord'
+        $script:answers.Enqueue($word); $script:answers.Enqueue($word); $script:answers.Enqueue($word)
+        Invoke-FpsDoctor
+        @($script:events | Where-Object { $_ -clike 'APPLY *' -or $_ -clike 'REPAIR *' }).Count | Should -Be 2
+        foreach ($event in $script:events) {
+            if ($event -clike 'LINE *') { $event.Length - 5 | Should -BeLessOrEqual 80 -Because $event }
+            if ($event -clike 'PROMPT *') { $event.Length - 7 | Should -BeLessOrEqual 78 -Because $event }
+        }
+    }
+}
+
+Describe 'the doctor loader' {
+    BeforeEach { $script:savedLazy = $script:FpsLazyText; $script:savedLoaded = $script:FpsLazyLoaded }
+    AfterEach { $script:FpsLazyText = $script:savedLazy; $script:FpsLazyLoaded = $script:savedLoaded }
+
+    It 'is offered only when the bundle carries the doctor' {
+        $script:FpsLazyText = @{ Native = 'eA==' }
+        Test-FpsDoctorOffered | Should -BeFalse
+        $script:FpsLazyText = @{ Doctor = 'eA==' }
+        Test-FpsDoctorOffered | Should -BeTrue
+    }
+
+    It 'is not loaded when the bundle has no doctor, and loads the lazy module when it has' {
+        $script:FpsLazyText = @{}; $script:FpsLazyLoaded = @{}
+        # Another test file of the same run may have loaded the doctor already.
+        Mock Get-Command { } -ParameterFilter { $Name -ceq 'Invoke-FpsDoctorSampling' }
+        Test-FpsDoctorLoaded | Should -BeFalse
+        Mock Import-FpsLazyModule { $true } -ParameterFilter { $Name -ceq 'Doctor' }
+        Test-FpsDoctorLoaded | Should -BeTrue
+        Mock Get-Command { 'found' } -ParameterFilter { $Name -ceq 'Invoke-FpsDoctorSampling' }
+        Test-FpsDoctorLoaded | Should -BeTrue
+        Should -Invoke Import-FpsLazyModule -Times 1 -Exactly -Because 'functions that are there are not loaded again'
+    }
+}
+
+Describe 'doctor.* strings' {
+    It 'every key is printed by Report.ps1 or Main.ps1' {
+        $text = [IO.File]::ReadAllText((Join-Path $script:runtimeRoot 'Main.ps1')) + [IO.File]::ReadAllText((Join-Path $script:runtimeRoot 'doctor/Report.ps1'))
+        $literal = @([regex]::Matches($text, "['""](doctor\.[A-Za-z.-]+)['""]") | ForEach-Object { $_.Groups[1].Value } | Sort-Object -Unique)
+        # A family is a key built from a code: "doctor.reason.$Code".
+        $families = @([regex]::Matches($text, '"(doctor\.[A-Za-z.]+\.)\$') | ForEach-Object { $_.Groups[1].Value } | Sort-Object -Unique)
+        $families.Count | Should -BeGreaterThan 3
+        $unused = foreach ($key in @((Get-FpsStrings -Language en).PSObject.Properties.Name | Where-Object { $_ -clike 'doctor.*' })) {
+            if ($literal -ccontains $key) { continue }
+            if (@($families | Where-Object { $key.StartsWith($_, [StringComparison]::Ordinal) }).Count -gt 0) { continue }
+            $key
+        }
+        @($unused) | Should -Be @() -Because 'a key nobody prints is a second copy waiting to drift'
     }
 }
 

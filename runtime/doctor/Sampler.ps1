@@ -201,7 +201,7 @@ function Find-FpsDoctorGame {
       Sums the 3D engine utilization per process and adapter and answers the
       highest: Ok, ProcessId, Luid (the adapter it renders on), Utilization.
       When nothing reaches -MinUtilization the answer is not Ok with the reason
-      'no-game'; rows that cannot be read as engine rows give 'no-engine-rows'.
+      'no-game'; rows that cannot be read as engine rows give 'no-engine-readings'.
     #>
     param(
         [AllowNull()][AllowEmptyCollection()][object[]]$EngineRows,
@@ -222,7 +222,7 @@ function Find-FpsDoctorGame {
         if (-not $sums.ContainsKey($key)) { $sums[$key] = [pscustomobject]@{ ProcessId = $parts.ProcessId; Luid = $parts.Luid; Utilization = [double]0 } }
         $sums[$key].Utilization += $value
     }
-    if ($seen -eq 0) { return New-FpsDoctorUnmeasured 'no-engine-rows' }
+    if ($seen -eq 0) { return New-FpsDoctorUnmeasured 'no-engine-readings' }
     $best = $null
     foreach ($candidate in $sums.Values) {
         if ($null -eq $best -or $candidate.Utilization -gt $best.Utilization -or

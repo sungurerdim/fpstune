@@ -266,4 +266,15 @@ Describe 'Doctor PresentMon' {
             $stops[0].Extent.Text | Should -BeLike 'Stop-EtwTraceSession -Name $name *'
         }
     }
+
+    Context 'Get-FpsPresentMonPin' {
+        It 'answers a copy of the pin, so a caller cannot move it' {
+            $pin = Get-FpsPresentMonPin
+            Test-FpsPresentMonPin $pin | Should -BeTrue
+            $pin.Bytes | Should -Be $script:FpsPresentMonPin.Bytes
+            $pin.Url = 'https://example.invalid/other.exe'
+            (Get-FpsPresentMonPin).Url | Should -BeExactly $script:FpsPresentMonPin.Url
+            $script:FpsPresentMonPin.Url | Should -Not -BeExactly $pin.Url
+        }
+    }
 }

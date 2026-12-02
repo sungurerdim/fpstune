@@ -84,8 +84,11 @@
 #       work): detect measures nothing and answers -1 or 0, so the runtime
 #       reports the free-space difference. No cleanup command prints, and
 #       the copy states no size.
-#   FS1 the runtime writes no file (cmdlet, .NET method by type or by name,
-#       writer, redirection)
+#   FS1 the runtime writes no file (cmdlet, a download to a file, .NET method
+#       by type or by name, writer, redirection). Bound: runtime/*.ps1 and
+#       runtime/doctor/*.ps1, which get every runtime rule. Exempt by path:
+#       the dev files gate.ps1 and test.ps1, GameConfig.ps1 (a game's own
+#       config file) and doctor/PresentMon.ps1 (decision D-36)
 #   AS1 every .ps1 below runtime/ is plain ASCII without a byte order mark
 #   LD1 the root or its tweaks folder is missing, the catalogue does not
 #       load, or it holds no row
@@ -137,7 +140,7 @@ $script:propertyCmdRe = '^(select-object|select|sort-object|sort|group-object|gr
 # Deleting cmdlets and aliases: a write as far as a read field is concerned.
 $script:removeCmdRe = '^(remove-itemproperty|remove-item|clear-itemproperty|clear-item|clear-content|rp|ri|rm|rmdir|rd|del|erase|clp|cli|clc)$'
 # File-writing cmdlets and aliases, matched against the lower-cased command name.
-$script:fileWriteCmdRe = '^(set-content|add-content|out-file|new-item|copy-item|move-item|rename-item|export-csv|export-clixml|tee-object|start-transcript|save-help|sc|ac|ni|cpi|copy|cp|mi|move|mv|rni|ren|tee|epcsv)$'
+$script:fileWriteCmdRe = '^(set-content|add-content|out-file|new-item|copy-item|move-item|rename-item|export-csv|export-clixml|tee-object|start-transcript|save-help|start-bitstransfer|sc|ac|ni|cpi|copy|cp|mi|move|mv|rni|ren|tee|epcsv)$'
 # .NET types that write, and the static methods and instance methods that do so by name.
 $script:fileTypeRe = '^(system\.)?io\.(file|directory|streamwriter|binarywriter|filestream)$'
 $script:fileStaticWriteRe = '^(write|append|create|copy|move|replace|delete|openwrite|encrypt|decrypt|set)'
@@ -856,6 +859,10 @@ function Get-FileWrites($Ast) {
         if (-not $name) { continue }
         $lower = $name.ToLowerInvariant()
         if ($lower -cmatch $fileWriteCmdRe) { $writes.Add($name) }
+        elseif (@($command.CommandElements | Where-Object { $_ -is [Management.Automation.Language.CommandParameterAst] -and $_.ParameterName.ToLowerInvariant() -cmatch '^outf(i(l(e)?)?)?$' }).Count -gt 0) {
+            # A download or an output written to a file, whatever the cmdlet.
+            $writes.Add("$name -OutFile")
+        }
         elseif ($lower -ceq 'new-object') {
             $text = $command.Extent.Text
             if ($text -cmatch '(Stream|Binary)Writer') { $writes.Add('New-Object file writer') }
@@ -1143,7 +1150,13 @@ function Invoke-GateRules {
         # ---- runtime ----------------------------------------------------------------
         $runtimeRoot = Join-Path $rootFull 'runtime'
         if (Test-Path -LiteralPath $runtimeRoot -PathType Container) {
-            foreach ($item in @(Get-ChildItem -LiteralPath $runtimeRoot -Filter '*.ps1' -File | Sort-Object Name)) {
+            # The shipped modules: runtime/*.ps1 and the doctor, runtime/doctor/*.ps1.
+            $shipped = @(Get-ChildItem -LiteralPath $runtimeRoot -Filter '*.ps1' -File | Sort-Object Name)
+            $doctorRoot = Join-Path $runtimeRoot 'doctor'
+            if (Test-Path -LiteralPath $doctorRoot -PathType Container) {
+                $shipped += @(Get-ChildItem -LiteralPath $doctorRoot -Filter '*.ps1' -File | Sort-Object Name)
+            }
+            foreach ($item in $shipped) {
                 $file = Get-Rel $item.FullName
                 $text = Read-Utf8 $item.FullName
 
@@ -1161,11 +1174,13 @@ function Invoke-GateRules {
 
                 foreach ($reason in @(Get-CaseFoldFindings $ast)) { Add-Finding 'LN4' $file $reason }
 
-                # runtime/gate.ps1 and runtime/test.ps1 are dev files: exempt from FS1 by name.
+                # runtime/gate.ps1 and runtime/test.ps1 are dev files: exempt from FS1 by path.
                 # runtime/GameConfig.ps1 is the one module that rewrites a game's own
-                # config file (#129): the only shipped file allowed to write.
+                # config file (#129), and runtime/doctor/PresentMon.ps1 the one that
+                # downloads a tool to a temp folder it removes (D-36): the only
+                # shipped files allowed to write.
                 $writes = @()
-                if ($item.Name -cne 'gate.ps1' -and $item.Name -cne 'test.ps1' -and $item.Name -cne 'GameConfig.ps1') { $writes = @(Get-FileWrites $ast) }
+                if ('runtime/gate.ps1', 'runtime/test.ps1', 'runtime/GameConfig.ps1', 'runtime/doctor/PresentMon.ps1' -cnotcontains $file) { $writes = @(Get-FileWrites $ast) }
                 if ($writes.Count -gt 0) {
                     Add-Finding 'FS1' $file "the runtime writes a file ($($writes -join ', '))"
                 }

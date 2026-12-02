@@ -43,15 +43,15 @@ jobs:
           & powershell -NoProfile -ExecutionPolicy Bypass -File runtime/gate.ps1
           if ($LASTEXITCODE -ne 0) { exit 1 }
 
-      # G5: the same commit must give the same bundle.
+      # G5: the same commit must give the same bundle, the doctor module included.
       - name: Bundle built twice gives one hash
         shell: powershell
         run: |
           $a = Join-Path $env:RUNNER_TEMP 'a.ps1'
           $b = Join-Path $env:RUNNER_TEMP 'b.ps1'
-          & powershell -NoProfile -ExecutionPolicy Bypass -File runtime/tools/build.ps1 -Out $a -LazyModule runtime/Native.ps1,runtime/Wlan.ps1
+          & powershell -NoProfile -ExecutionPolicy Bypass -File runtime/tools/build.ps1 -Out $a -LazyModule runtime/Native.ps1,runtime/Wlan.ps1 -Doctor
           if ($LASTEXITCODE -ne 0) { exit 1 }
-          & powershell -NoProfile -ExecutionPolicy Bypass -File runtime/tools/build.ps1 -Out $b -LazyModule runtime/Native.ps1,runtime/Wlan.ps1
+          & powershell -NoProfile -ExecutionPolicy Bypass -File runtime/tools/build.ps1 -Out $b -LazyModule runtime/Native.ps1,runtime/Wlan.ps1 -Doctor
           if ($LASTEXITCODE -ne 0) { exit 1 }
           $ha = (Get-FileHash -LiteralPath $a -Algorithm SHA256).Hash
           $hb = (Get-FileHash -LiteralPath $b -Algorithm SHA256).Hash

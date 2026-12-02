@@ -82,6 +82,7 @@ BeforeAll {
         New-Item -ItemType Directory -Path (Join-Path $copy 'tools') -Force | Out-Null
         Copy-Item -Path (Join-Path $script:runtimeRoot '*.ps1') -Destination $copy
         Copy-Item -LiteralPath (Join-Path $script:runtimeRoot 'strings') -Destination $copy -Recurse
+        Copy-Item -LiteralPath (Join-Path $script:runtimeRoot 'doctor') -Destination $copy -Recurse
         Copy-Item -LiteralPath (Join-Path $script:runtimeRoot 'tools/build.ps1') -Destination (Join-Path $copy 'tools')
         Copy-Item -LiteralPath (Join-Path (Split-Path -Parent $script:runtimeRoot) 'schema') -Destination $repo -Recurse
         Invoke-Git $repo @('init', '-q')
@@ -392,6 +393,105 @@ Describe 'tools/build.ps1 -LazyModule (a module kept apart from the rest)' {
             Test-Path -LiteralPath $out | Should -BeFalse
         }
         finally { Remove-Item -LiteralPath $path -Force }
+    }
+}
+
+Describe 'tools/build.ps1 -Doctor (the doctor as one lazy module)' {
+    BeforeAll {
+        $script:doctorCopy = New-RuntimeCopy 'doctor'
+        $script:doctorBuild = Join-Path $script:doctorCopy 'tools/build.ps1'
+        $script:doctorBundle = Join-Path $TestDrive 'doctor-bundle.ps1'
+        $script:doctorResult = Invoke-FpsBuildAt $script:tweaksRoot $script:doctorBundle -Build $script:doctorBuild -Extra @('-Doctor')
+        # The files share module state, so this order is part of the contract.
+        $script:doctorOrder = 'Sampler', 'Throttle', 'Gpu', 'Network', 'Process', 'Health', 'PresentMon', 'Findings', 'Repair'
+    }
+    AfterAll {
+        Get-Module 'FpsLazy*' | Remove-Module -Force
+    }
+
+    It 'embeds every doctor file once, as data, in the fixed order' {
+        $script:doctorResult.ExitCode | Should -Be 0 -Because ($script:doctorResult.Output -join "`n")
+        $text = [IO.File]::ReadAllText($script:doctorBundle, $script:utf8Strict)
+        $text.Contains('function Invoke-FpsDoctorSampling') | Should -BeFalse -Because 'the doctor is compiled only when it is started'
+        $found = [regex]::Matches($text, "(?m)^\`$script:FpsLazyText\['Doctor'\] = '([A-Za-z0-9+/=]+)'`$")
+        $found.Count | Should -Be 1
+        $module = $script:utf8Strict.GetString([Convert]::FromBase64String($found[0].Groups[1].Value))
+        $expected = ''
+        foreach ($name in $script:doctorOrder) {
+            $file = [IO.File]::ReadAllText((Join-Path $script:doctorCopy "doctor/$name.ps1"), $script:utf8Strict).Replace("`r`n", "`n").TrimEnd("`n") + "`n"
+            $expected += "# ---- doctor/$name ----`n" + $file
+        }
+        $module.StartsWith($expected, [StringComparison]::Ordinal) | Should -BeTrue -Because 'the module is the files in this order, each under its own heading'
+    }
+
+    It 'loads as one module whose files share their state' {
+        $r = & {
+            . $script:doctorBundle -NoMain
+            $before = [bool](Get-Command Invoke-FpsDoctorSampling -ErrorAction SilentlyContinue)
+            $loaded = Import-FpsLazyModule -Name Doctor
+            # Gpu.ps1 reads the game floor that Sampler.ps1 sets, and builds its answer with Sampler's shapes.
+            $sample = [pscustomobject]@{ Ok = $true; Reason = ''; Engines = @{ '3D' = 90.0 }; Utilization3D = 90.0; AdapterDedicatedBytes = $null; GameDedicatedBytes = $null; TemperatureC = 70; MarginC = $null; ThrottleBits = 0; CardUtilization = 95; VramTotalBytes = $null; NvidiaReason = '' }
+            [pscustomobject]@{
+                Before  = $before
+                Loaded  = $loaded
+                Gpu     = (Get-FpsDoctorGpuVerdict -Samples @($sample) -Context $null).Verdict
+                Frames  = [bool](Get-Command Invoke-FpsDoctorPresentMon -ErrorAction SilentlyContinue)
+                Classes = @(Get-Command Test-FpsDoctorCimClasses -ErrorAction SilentlyContinue).Count
+                # The screen is not part of the lazy module: it needs the bundle's strings.
+                Screen  = $before -eq $false -and [bool](Get-Command Format-FpsDoctorReport -ErrorAction SilentlyContinue)
+                Lines   = @(Format-FpsDoctorOffer -Language tr).Count
+            }
+        }
+        $r.Before | Should -BeFalse
+        $r.Loaded | Should -BeTrue
+        $r.Gpu | Should -BeExactly 'none'
+        $r.Frames | Should -BeTrue
+        $r.Classes | Should -Be 1
+        $r.Screen | Should -BeTrue -Because 'doctor/Report is an ordinary module of the bundle'
+        $r.Lines | Should -BeGreaterThan 1
+    }
+
+    It 'runs the doctor flow of the bundle across the module boundary, and shows no screen without a game' {
+        $r = & {
+            . $script:doctorBundle -NoMain
+            $screen = New-Object 'Collections.Generic.List[string]'
+            $asked = New-Object 'Collections.Generic.List[string]'
+            function Write-FpsLine { param([string[]]$Lines) foreach ($l in @($Lines)) { $screen.Add([string]$l) } }
+            function Read-Host { param($Prompt) $asked.Add([string]$Prompt); '' }
+            function Wait-FpsDoctor { param([int]$Seconds) }
+            function Get-FpsLanguage { 'en' }
+            $offered = Test-FpsDoctorOffered
+            Invoke-FpsDoctor -NoFix
+            [pscustomobject]@{ Offered = $offered; Screen = ($screen -join ' '); Asked = $asked.Count; Strings = Get-FpsStrings -Language en }
+        }
+        $r.Offered | Should -BeTrue
+        $r.Asked | Should -Be 1 -Because 'the frame tool is asked for before the run'
+        # The real game finder answers for this machine: no game, or a reading it cannot take.
+        $r.Screen | Should -Match 'No running game was found|The measurement could not start\. \S'
+        $r.Screen | Should -Match ([regex]::Escape('Measuring starts in 10 seconds'))
+        $r.Screen | Should -Not -Match ([regex]::Escape($r.Strings.'doctor.heading'))
+    }
+
+    It 'gives one hash when built twice, and no doctor without the switch' {
+        $again = Join-Path $TestDrive 'doctor-bundle-2.ps1'
+        (Invoke-FpsBuildAt $script:tweaksRoot $again -Build $script:doctorBuild -Extra @('-Doctor')).ExitCode | Should -Be 0
+        (Get-FileHash -LiteralPath $again -Algorithm SHA256).Hash | Should -BeExactly (Get-FileHash -LiteralPath $script:doctorBundle -Algorithm SHA256).Hash
+        $plain = Join-Path $TestDrive 'doctor-none.ps1'
+        (Invoke-FpsBuildAt $script:tweaksRoot $plain -Build $script:doctorBuild).ExitCode | Should -Be 0
+        [IO.File]::ReadAllText($plain, $script:utf8Strict).Contains("FpsLazyText['Doctor']") | Should -BeFalse
+    }
+
+    It 'refuses a doctor file with uncommitted changes' {
+        $path = Join-Path $script:doctorCopy 'doctor/Health.ps1'
+        $kept = [IO.File]::ReadAllBytes($path)
+        [IO.File]::AppendAllText($path, "# changed`n", $script:utf8)
+        try {
+            $out = Join-Path $TestDrive 'doctor-refused.ps1'
+            $r = Invoke-FpsBuildAt $script:tweaksRoot $out -Build $script:doctorBuild -Extra @('-Doctor')
+            $r.ExitCode | Should -Not -Be 0 -Because ($r.Output -join "`n")
+            Test-Path -LiteralPath $out | Should -BeFalse
+        }
+        finally { [IO.File]::WriteAllBytes($path, $kept) }
     }
 }
 

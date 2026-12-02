@@ -100,9 +100,9 @@ function Format-FpsWrapped {
 }
 
 function Get-FpsEntryField {
-    # A field of a state: its own property (Title, Steps, Risk, RiskNote, Restart),
-    # else the same field on state.Entry.Data (title, steps, risk, riskNote, restart).
-    param($State, [ValidateSet('title', 'steps', 'risk', 'riskNote', 'restart')][string]$Name)
+    # A field of a state: its own property (Title, Steps, Risk, RiskNote, Restart, Gain),
+    # else the same field on state.Entry.Data (title, steps, risk, riskNote, restart, gain).
+    param($State, [ValidateSet('title', 'steps', 'risk', 'riskNote', 'restart', 'gain')][string]$Name)
     $own = $State.PSObject.Properties[$Name.Substring(0, 1).ToUpperInvariant() + $Name.Substring(1)]
     if ($own -and $null -ne $own.Value) { return $own.Value }
     $entry = $State.PSObject.Properties['Entry']
@@ -159,6 +159,32 @@ function Format-FpsSize {
     if ($Bytes -ge 1GB) { return [string]::Format($inv, $s.'size.gb', ($Bytes / 1GB).ToString('0.0', $inv)) }
     if ($Bytes -ge 1MB) { return [string]::Format($inv, $s.'size.mb', [Math]::Floor($Bytes / 1MB).ToString('0', $inv)) }
     [string]$s.'size.small'
+}
+
+# The order the gain kinds are listed in; the schema's gain enum holds the same nine.
+$script:FpsGainOrder = @('fps', 'latency', 'thermal', 'network', 'ram', 'disk', 'privacy', 'security', 'experience')
+
+function Get-FpsGainCounts {
+    <#
+    .SYNOPSIS
+      How many of the states serve each gain kind: Kind and Count, in the
+      fixed order, kinds at zero left out. Pure.
+    .DESCRIPTION
+      A state with several kinds counts under each. A cleanup counts under
+      disk whatever it lists. The kinds say what a setting is for; they are
+      never a measured result (C11).
+    #>
+    param([AllowEmptyCollection()][object[]]$Rows = @())
+    $counts = @{}
+    foreach ($row in @($Rows | Where-Object { $null -ne $_ })) {
+        $kinds = @(Get-FpsEntryField -State $row -Name 'gain' | Where-Object { $_ } | ForEach-Object { [string]$_ })
+        $class = $row.PSObject.Properties['Class']
+        if ($class -and [string]$class.Value -ceq 'cleanup' -and $kinds -cnotcontains 'disk') { $kinds += 'disk' }
+        foreach ($kind in @($kinds | Select-Object -Unique)) { $counts[$kind] = 1 + [int]$counts[$kind] }
+    }
+    foreach ($kind in $script:FpsGainOrder) {
+        if ($counts.ContainsKey($kind)) { [pscustomobject]@{ Kind = $kind; Count = [int]$counts[$kind] } }
+    }
 }
 
 function Format-FpsFixList {
@@ -240,6 +266,11 @@ function Format-FpsSummary {
         $lines.Add('')
         $lines.Add([string]::Format($inv, $s.'summary.fixHeading', $fix.Count))
         foreach ($line in @(Format-FpsFixList -Rows $fix -Strings $s -Language $Language)) { $lines.Add($line) }
+        # What these fixes are for, by gain kind: a count of settings, never a result (C11).
+        $kinds = @(Get-FpsGainCounts -Rows $fix | ForEach-Object { "$($s."gain.$($_.Kind)") ($($_.Count.ToString($inv)))" })
+        if ($kinds.Count -gt 0) {
+            foreach ($line in @(Format-FpsWrapped -Text ([string]::Format($inv, $s.'summary.gainLine', ($kinds -join ', '))))) { $lines.Add($line) }
+        }
     }
 
     # Advanced ones stand apart: the one Enter does not apply them.
@@ -396,6 +427,9 @@ function Format-FpsClosing {
     .PARAMETER FailedNames
       One entry per setting that was not fixed, already as text, e.g.
       '<Get-FpsRowName> (<id>)': the id belongs here, for a bug report.
+    .PARAMETER FixedRows
+      The states that were fixed in this run. They are counted by gain kind
+      under the totals: what the settings are for, never a measured result.
     .PARAMETER NoRestorePoint
       No restore point was made in this run, so the undo line does not name
       System Restore.
@@ -407,6 +441,7 @@ function Format-FpsClosing {
         [int]$Failed = 0,
         [int]$Skipped = 0,
         [AllowEmptyCollection()][string[]]$FailedNames = @(),
+        [AllowEmptyCollection()][object[]]$FixedRows = @(),
         [switch]$RebootNeeded,
         [switch]$NoRestorePoint,
         [AllowEmptyString()][string]$SiteUrl = '',
@@ -421,6 +456,14 @@ function Format-FpsClosing {
     }
     $done = if ($Skipped -gt 0) { $s.'closing.doneSkipped' } else { $s.'closing.done' }
     Format-FpsWrapped -Text ([string]::Format($inv, $done, $Fixed, $Failed, $Skipped))
+    $gains = @(Get-FpsGainCounts -Rows $FixedRows)
+    if ($gains.Count -gt 0) {
+        Format-FpsWrapped -Text $s.'closing.gainHeading'
+        foreach ($gain in $gains) {
+            $form = if ($gain.Count -eq 1) { $s.'closing.gainOne' } else { $s.'closing.gainMany' }
+            Format-FpsWrapped -Text ([string]::Format($inv, $form, $s."gain.$($gain.Kind)", $gain.Count)) -Prefix '  '
+        }
+    }
     foreach ($name in $FailedNames) {
         Format-FpsWrapped -Text ([string]::Format($inv, $s.'closing.failedName', $name))
     }

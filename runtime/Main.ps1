@@ -165,6 +165,7 @@ function Invoke-FpsMainApply {
     $Run.Applied = $true
     foreach ($item in @($result.Rows)) {
         $Run.Counts[[string]$item.Status]++
+        if ($item.Status -ceq 'fixed') { $Run.FixedRows += $names[[string]$item.RowId] }
         if ($item.Status -ceq 'failed') {
             $Run.FailedNames += "$(Get-FpsRowName -Row $names[[string]$item.RowId] -Language $Language) ($($item.RowId))"
         }
@@ -188,7 +189,7 @@ function Invoke-FpsMain {
 
     # What the Apply calls of this run did, for the closing lines.
     $run = @{
-        Applied = $false; RebootNeeded = $false; FailedNames = @()
+        Applied = $false; RebootNeeded = $false; FailedNames = @(); FixedRows = @()
         Counts = @{ fixed = 0; failed = 0; skipped = 0 }
         NoPointOk = $false; NoPoint = $false; PointSaid = $false
     }
@@ -232,5 +233,5 @@ function Invoke-FpsMain {
     }
 
     if (-not $run.Applied) { Write-FpsLine ''; Write-FpsLine $s.applyCancelled; return }
-    Write-FpsLine (Format-FpsClosing -Fixed $run.Counts.fixed -Failed $run.Counts.failed -Skipped $run.Counts.skipped -FailedNames $run.FailedNames -RebootNeeded:$run.RebootNeeded -NoRestorePoint:$run.NoPoint -SiteUrl $script:FpsSiteUrl -Language $language)
+    Write-FpsLine (Format-FpsClosing -Fixed $run.Counts.fixed -Failed $run.Counts.failed -Skipped $run.Counts.skipped -FailedNames $run.FailedNames -FixedRows $run.FixedRows -RebootNeeded:$run.RebootNeeded -NoRestorePoint:$run.NoPoint -SiteUrl $script:FpsSiteUrl -Language $language)
 }

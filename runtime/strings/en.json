@@ -81,5 +81,7 @@
   "category.windows": "Windows",
   "category.firmware": "BIOS/UEFI",
   "category.conditions": "Conditions on this PC",
+  "category.game_mw3": "Call of Duty: Modern Warfare III",
+  "category.game_hots": "Heroes of the Storm",
   "category.cleanup": "Cleanup"
 }

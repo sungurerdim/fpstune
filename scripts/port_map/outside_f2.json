@@ -2,13 +2,6 @@
   "stream": "outside_f2",
   "ids": [
     {"id": "game:vrr", "state": "moved", "to": 129},
-    {"id": "gpu-amd:anti_lag", "state": "moved", "to": 129},
-    {"id": "gpu-amd:chill", "state": "moved", "to": 129},
-    {"id": "gpu-amd:enhanced_sync", "state": "moved", "to": 129},
-    {"id": "gpu-amd:frtc", "state": "moved", "to": 129},
-    {"id": "gpu-amd:radeon_boost", "state": "moved", "to": 129},
-    {"id": "gpu-amd:shader_cache", "state": "moved", "to": 129},
-    {"id": "gpu-amd:vsync", "state": "moved", "to": 129},
     {"id": "gpu-hardware:gpu_assignment", "state": "moved", "to": 129},
     {"id": "gpu-hardware:resizable_bar", "state": "moved", "to": 129},
     {"id": "gpu-nvidia:aniso_sample_opt", "state": "moved", "to": 129},

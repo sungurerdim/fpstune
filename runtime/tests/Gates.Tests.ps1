@@ -780,6 +780,38 @@ Describe 'SR1 a game-file source belongs to a game folder and names no machine' 
     }
 }
 
+Describe 'RK1 an advanced risk carries a risk note in en and tr' {
+    It 'reports the committed fixture (advanced, no riskNote)' {
+        Assert-Finding (Invoke-Gate -Root (New-GateRoot -Overlay 'rk1')) 'RK1' 'no_note.json'
+    }
+
+    It 'reports a riskNote of <Case>' -ForEach @(
+        @{ Case = 'en only'; Note = [pscustomobject]@{ en = 'It can cost throughput.' } }
+        @{ Case = 'tr only'; Note = [pscustomobject]@{ tr = 'Aktarim hizini dusurebilir.' } }
+        @{ Case = 'a blank tr'; Note = [pscustomobject]@{ en = 'It can cost throughput.'; tr = ' ' } }
+        @{ Case = 'a plain string'; Note = 'It can cost throughput.' }
+    ) {
+        $root = New-GateRoot -Overlay 'rk1'
+        Edit-GateJson $root 'tweaks/test/no_note.json' { param($d) Set-Field $d 'riskNote' $Note }
+        Assert-Finding (Invoke-Gate -Root $root) 'RK1' 'no_note.json'
+    }
+
+    It 'allows an advanced risk with a note in both languages' {
+        $root = New-GateRoot -Overlay 'rk1'
+        Edit-GateJson $root 'tweaks/test/no_note.json' {
+            param($d)
+            Set-Field $d 'riskNote' ([pscustomobject]@{ en = 'It can cost throughput.'; tr = 'Aktarim hizini dusurebilir.' })
+        }
+        Assert-Clean (Invoke-Gate -Root $root)
+    }
+
+    It 'asks no note of a <Risk> risk' -ForEach @(@{ Risk = 'safe' }, @{ Risk = 'low' }, @{ Risk = 'moderate' }) {
+        $root = New-GateRoot -Overlay 'rk1'
+        Edit-GateJson $root 'tweaks/test/no_note.json' { param($d) $d.risk = $Risk }
+        Assert-Clean (Invoke-Gate -Root $root)
+    }
+}
+
 Describe 'gate.ps1 command line' {
     It 'exits 0 and prints only the row count on the clean catalogue' {
         $result = Invoke-GateProcess -Root (New-GateRoot)

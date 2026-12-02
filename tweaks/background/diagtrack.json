@@ -1,0 +1,36 @@
+{
+  "kind": "tweak",
+  "title": {
+    "en": "Stop the Windows diagnostic data service",
+    "tr": "Windows tanılama verisi hizmetini durdur"
+  },
+  "why": {
+    "en": "This service collects usage and diagnostic data and uploads it to Microsoft on its own schedule, which can fall in the middle of a match. Disabled, the collection and the uploads stop.",
+    "tr": "Bu hizmet kullanım ve tanılama verisi toplar ve bunu kendi zamanlamasıyla Microsoft'a yükler; bu bir maçın ortasına denk gelebilir. Devre dışıyken toplama ve yüklemeler durur."
+  },
+  "fixed": {
+    "en": "The diagnostic data service is disabled, so it no longer collects or uploads data in the background.",
+    "tr": "Tanılama verisi hizmeti devre dışı, bu yüzden artık arka planda veri toplamıyor ve yüklemiyor."
+  },
+  "risk": "moderate",
+  "riskNote": {
+    "en": "Windows Insider preview builds and the Feedback Hub need this service. Take the change back before you use either.",
+    "tr": "Windows Insider önizleme derlemeleri ve Geri Bildirim Merkezi bu hizmete ihtiyaç duyar. İkisinden birini kullanmadan önce değişikliği geri alın."
+  },
+  "sources": [
+    "https://learn.microsoft.com/en-us/windows/iot/iot-enterprise/optimize/services",
+    "https://learn.microsoft.com/en-us/windows-server/remote/remote-desktop-services/remote-desktop-services-vdi-optimize-configuration"
+  ],
+  "gain": [
+    "privacy",
+    "network"
+  ],
+  "restart": "none",
+  "applicable": "[bool](Test-Path -LiteralPath 'HKLM:\\SYSTEM\\CurrentControlSet\\Services\\DiagTrack')",
+  "detect": "[int](Get-ItemProperty -Path 'HKLM:\\SYSTEM\\CurrentControlSet\\Services\\DiagTrack' -Name Start -ErrorAction Stop).Start",
+  "target": {
+    "value": 4
+  },
+  "apply": "Set-Service -Name DiagTrack -StartupType Disabled -ErrorAction Stop; Stop-Service -Name DiagTrack -Force -ErrorAction SilentlyContinue",
+  "revert": "Set-Service -Name DiagTrack -StartupType Automatic -ErrorAction Stop; Start-Service -Name DiagTrack -ErrorAction SilentlyContinue"
+}

@@ -1,0 +1,32 @@
+{
+  "kind": "tweak",
+  "title": {
+    "en": "Restore the SysMain service",
+    "tr": "SysMain hizmetini yeniden etkinleştir"
+  },
+  "why": {
+    "en": "This service runs memory compression, which keeps idle data in memory instead of writing it to the disk. Another tool can turn it off, and then a game that runs short of memory waits on the disk.",
+    "tr": "Bu hizmet, boştaki veriyi diske yazmak yerine bellekte tutan bellek sıkıştırmasını çalıştırır. Başka bir araç onu kapatabilir; o zaman belleği daralan bir oyun diski bekler."
+  },
+  "fixed": {
+    "en": "The SysMain service starts with Windows again, so memory compression can run.",
+    "tr": "SysMain hizmeti yeniden Windows ile birlikte başlıyor, böylece bellek sıkıştırması çalışabiliyor."
+  },
+  "risk": "low",
+  "sources": [
+    "https://learn.microsoft.com/en-us/windows/iot/iot-enterprise/optimize/services",
+    "https://learn.microsoft.com/en-us/powershell/module/mmagent/enable-mmagent"
+  ],
+  "gain": [
+    "ram",
+    "latency"
+  ],
+  "restart": "none",
+  "guard": true,
+  "applicable": "[bool](Test-Path -LiteralPath 'HKLM:\\SYSTEM\\CurrentControlSet\\Services\\SysMain')",
+  "detect": "[int](Get-ItemProperty -Path 'HKLM:\\SYSTEM\\CurrentControlSet\\Services\\SysMain' -Name Start -ErrorAction Stop).Start -eq 2",
+  "target": {
+    "value": true
+  },
+  "apply": "Set-Service -Name SysMain -StartupType Automatic -ErrorAction Stop; Start-Service -Name SysMain -ErrorAction SilentlyContinue"
+}

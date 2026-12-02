@@ -44,11 +44,20 @@ BeforeDiscovery {
         'compound-array-form'        = 'compound is one name, not a list of rows'
         'unknown-top-level-id'       = 'id is derived from the path, not a field'
         'unknown-top-level-scope'    = 'unknown top-level property'
+        'guard-false-without-revert' = 'only guard: true lets a tweak omit revert'
+        'manual-with-guard'          = 'guard belongs to a tweak'
+        'needs-unknown'              = 'needs only allows native'
     }
     $script:invalidCases = @(foreach ($key in $rules.Keys) {
             @{ Name = $key; Rule = $rules[$key]; Path = Join-Path $fixtureRoot "invalid/$key.json" }
         })
     $script:schemaPath = Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) 'schema/tweak.schema.json'
+
+    # Every shipped row: the schema binds the catalogue, not only the fixtures.
+    $tweaksRoot = Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) 'tweaks'
+    $script:shippedCases = @(Get-ChildItem -LiteralPath $tweaksRoot -Filter '*.json' -Recurse -File | Sort-Object FullName | ForEach-Object {
+            @{ Name = "$($_.Directory.Name)/$($_.Name)"; Path = $_.FullName }
+        })
 }
 
 BeforeAll {
@@ -88,5 +97,10 @@ Describe 'Tweak schema' {
         Test-Path -LiteralPath $Path | Should -BeTrue
         $r = Invoke-SchemaCheck $Path
         $r.Result | Should -Be 'False' -Because $r.Detail
+    }
+
+    It 'accepts the shipped row tweaks/<Name>' -Skip:$script:skipReason -ForEach $script:shippedCases {
+        $r = Invoke-SchemaCheck $Path
+        $r.Result | Should -Be 'True' -Because $r.Detail
     }
 }

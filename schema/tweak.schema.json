@@ -36,6 +36,17 @@
         "enum": ["fps", "latency", "thermal", "ram", "disk", "network", "security", "privacy", "experience"]
       }
     },
+    "guard": {
+      "description": "true when apply restores the domain's own default (Product Goal 2 and 6): such a tweak has no other state to go back to, so it may omit revert.",
+      "type": "boolean"
+    },
+    "needs": {
+      "description": "Runtime capabilities the row's commands need. native: the in-memory native API invoker (D-24).",
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": { "enum": ["native"] }
+    },
     "applicable": { "$ref": "#/$defs/command" },
     "instances": { "$ref": "#/$defs/command" },
     "detect": { "$ref": "#/$defs/command" },
@@ -68,9 +79,17 @@
     {
       "if": { "properties": { "kind": { "const": "tweak" } }, "required": ["kind"] },
       "then": {
-        "required": ["fixed", "detect", "target", "apply", "revert"],
+        "required": ["fixed", "detect", "target", "apply"],
         "not": { "required": ["steps"] }
       }
+    },
+    {
+      "if": {
+        "properties": { "kind": { "const": "tweak" } },
+        "required": ["kind"],
+        "not": { "properties": { "guard": { "const": true } }, "required": ["guard"] }
+      },
+      "then": { "required": ["revert"] }
     },
     {
       "if": { "properties": { "kind": { "const": "manual" } }, "required": ["kind"] },
@@ -82,7 +101,8 @@
             { "required": ["revert"] },
             { "required": ["target"] },
             { "required": ["fixed"] },
-            { "required": ["restart"] }
+            { "required": ["restart"] },
+            { "required": ["guard"] }
           ]
         }
       }

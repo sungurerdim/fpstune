@@ -48,6 +48,14 @@ BeforeAll {
         }
         -1
     }
+    # The last line printed before the report question (a blank line leads it in),
+    # or the last event when that question was not asked.
+    function script:Get-ClosingEnd {
+        $question = @(Format-FpsWrapped -Text (Format-One 'main.copyPrompt' $script:s.'main.copyWord') -Width 78)
+        $at = $script:events.IndexOf("LINE $($question[0])")
+        if ($at -lt 0) { return $script:events[-1] }
+        $script:events[$at - 2]
+    }
     function script:Find-Event([string]$Like) {
         for ($n = 0; $n -lt $script:events.Count; $n++) { if ($script:events[$n] -clike $Like) { return $n } }
         -1
@@ -70,7 +78,9 @@ Describe 'Invoke-FpsMain' {
         Mock Get-FpsState { $script:events.Add("DETECT $Language"); $script:states }
         Mock Get-FpsRestoreCapability { $script:capability }
         Mock Write-FpsLine { foreach ($l in @($Lines)) { $script:events.Add("LINE $l") } }
-        Mock Read-Host { $script:events.Add("PROMPT $Prompt"); $script:answers.Dequeue() }
+        # A question no test queued an answer for is answered with Enter.
+        Mock Read-Host { $script:events.Add("PROMPT $Prompt"); if ($script:answers.Count -gt 0) { $script:answers.Dequeue() } else { '' } }
+        Mock Copy-FpsReport { }
         # Apply as the contract has it: each row is reported through -OnRow as it finishes.
         Mock Invoke-FpsApply {
             $ids = @($Rows | ForEach-Object { $_.RowId }) -join ','
@@ -167,11 +177,11 @@ Describe 'Invoke-FpsMain' {
             @($split.Advanced | ForEach-Object { $_.Id }) | Should -Be @('a:adv', 'a:odd', 'a:none')
         }
 
-        It 'without advanced rows there is one prompt' {
+        It 'without advanced rows there is one prompt before the changes' {
             $script:states = @((New-State 'a:low'), (New-State 'a:mod' 'will-fix' 'moderate'))
             $script:answers.Enqueue('')
             Invoke-FpsMain
-            (Get-Prompts).Count | Should -Be 1
+            (Get-Prompts).Count | Should -Be 2 -Because 'the fix question, then the report question'
             @(Get-Applied).Count | Should -Be 1
         }
 
@@ -179,7 +189,7 @@ Describe 'Invoke-FpsMain' {
             $script:states = @((New-State 'a:low'), (New-State 'a:adv' 'will-fix' 'advanced' 'NOTE-OF-ADV'))
             $script:answers.Enqueue(''); $script:answers.Enqueue($_)
             Invoke-FpsMain
-            (Get-Prompts).Count | Should -Be 2
+            (Get-Prompts).Count | Should -Be 3 -Because 'the fix question, the advanced question, then the report question'
             Get-Applied | Should -Be @('APPLY a:low lang=en allow=False')
             $script:events | Should -Contain ('LINE ' + $script:s.'main.advancedSkipped')
         }
@@ -308,7 +318,7 @@ Describe 'Invoke-FpsMain' {
                 $next | Should -BeGreaterThan $at -Because "'$like' comes next; screen was:`n$($script:events -join "`n")"
                 $at = $next
             }
-            $script:events[-1] | Should -BeExactly ('LINE ' + $script:s.'closing.undoNoSite')
+            (Get-ClosingEnd) | Should -BeExactly ('LINE ' + $script:s.'closing.undoNoSite')
         }
 
         It 'the closing counts by gain kind only the settings that were fixed' {
@@ -348,11 +358,19 @@ Describe 'Invoke-FpsMain' {
             $screen.Contains('RAW-EXCEPTION-TEXT') | Should -BeFalse
         }
 
-        It 'a per-device row is named with its device' {
+        It 'a fixed per-device row prints its device, then its fixed sentence' {
             $script:states = @((New-State 'net:rss' 'will-fix' 'low' '' 'Ethernet 2'))
             $script:answers.Enqueue('')
             Invoke-FpsMain
-            (Find-Event 'LINE  `[1/1`] ok * Title of net:rss - Ethernet 2') | Should -BeGreaterThan -1
+            (Find-Event 'LINE  `[1/1`] ok * Ethernet 2: Fixed net:rss.') | Should -BeGreaterThan -1
+        }
+
+        It 'a per-device row that was not fixed is named with its device' {
+            $script:states = @((New-State 'net:rss' 'will-fix' 'low' '' 'Ethernet 2'))
+            $script:failing['net:rss@inst-1'] = 'apply-error'
+            $script:answers.Enqueue('')
+            Invoke-FpsMain
+            (Find-Event 'LINE  `[1/1`] NOT FIXED * Title of net:rss - Ethernet 2') | Should -BeGreaterThan -1
         }
 
         It 'the closing covers both Apply calls and carries the restart need' {
@@ -387,7 +405,7 @@ Describe 'Invoke-FpsMain' {
             finally { $script:FpsReleaseTag = ''; $script:FpsSiteUrl = '' }
             $script:events[0] | Should -BeLikeExactly 'LINE fpstune v9.8.7 *https://example.invalid/fpstune'
             $script:events | Should -Contain ('LINE ' + @(Format-FpsWrapped -Text $script:s.'closing.undo')[0])
-            $script:events[-1] | Should -BeExactly ('LINE ' + (Format-One 'closing.site' 'https://example.invalid/fpstune'))
+            (Get-ClosingEnd) | Should -BeExactly ('LINE ' + (Format-One 'closing.site' 'https://example.invalid/fpstune'))
         }
 
         It 'says once that another account approved the elevation, only when it did (<_>)' -ForEach @($true, $false) {
@@ -430,7 +448,7 @@ Describe 'Invoke-FpsMain' {
             $steps | Should -BeGreaterThan (Find-Event ('LINE ' + (Format-One $Before 1, 0)))
             $script:events[$steps - 1] | Should -BeExactly ('LINE ' + (Format-One 'summary.manualHeading' 1))
             $script:events[$steps + 1] | Should -BeExactly 'LINE  - Title of a:manual'
-            $script:events[-1] | Should -BeExactly ('LINE     ' + $script:s.manualNoSteps)
+            (Get-ClosingEnd) | Should -BeExactly ('LINE     ' + $script:s.manualNoSteps)
             @($script:events | Where-Object { $_ -ceq ('LINE     ' + $script:s.manualNoSteps) }).Count | Should -Be 1 -Because 'the summary lists a manual setting by title only'
         }
 
@@ -440,6 +458,84 @@ Describe 'Invoke-FpsMain' {
             Invoke-FpsMain
             Should -Invoke Get-FpsState -Times 1 -Exactly -ParameterFilter { [bool]$OtherUser -eq $Other }
         }
+    }
+}
+
+Describe 'the report copy at the end of a run (#130 U3)' {
+    BeforeEach {
+        $script:events = New-Object 'Collections.Generic.List[string]'
+        $script:answers = New-Object 'Collections.Generic.Queue[string]'
+        $script:s = Get-FpsStrings -Language en
+        $script:copied = $null
+        $script:copyThrows = $false
+        $script:failing = @{}
+        $one = New-State 'a:one'; $one.Entry.Data | Add-Member -NotePropertyName revert -NotePropertyValue 'REVERT-COMMAND-OF-ONE'
+        $two = New-State 'net:two' 'will-fix' 'low' '' 'Ethernet 2'; $two.Entry.Data | Add-Member -NotePropertyName revert -NotePropertyValue 'REVERT-COMMAND-OF-TWO $Instance'
+        $bad = New-State 'a:bad'; $bad.Entry.Data | Add-Member -NotePropertyName revert -NotePropertyValue 'REVERT-COMMAND-OF-BAD'
+        $script:states = @($one, $two, $bad, (New-State 'a:unread' 'unreadable'))
+        $script:failing['a:bad'] = 'not-verified'
+        Mock Get-FpsLanguage { 'en' }
+        Mock Test-FpsOtherUser { $false }
+        Mock Get-FpsState { $script:states }
+        Mock Get-FpsRestoreCapability { 'enabled' }
+        Mock Write-FpsLine { foreach ($l in @($Lines)) { $script:events.Add("LINE $l") } }
+        Mock Read-Host { $script:events.Add("PROMPT $Prompt"); $script:answers.Dequeue() }
+        Mock Copy-FpsReport { if ($script:copyThrows) { throw 'clipboard is busy' }; $script:copied = @($Lines) }
+        Mock Invoke-FpsApply {
+            $out = foreach ($state in $Rows) {
+                $reason = $script:failing[$state.RowId]
+                $item = [pscustomobject]@{ RowId = $state.RowId; Status = $(if ($reason) { 'failed' } else { 'fixed' }); Message = "Fixed $($state.Id)."; Reason = $reason; Current = $null; Detail = 'RAW-EXCEPTION-TEXT' }
+                & $OnRow $item
+                $item
+            }
+            [pscustomobject]@{ Stopped = $false; RestorePointState = 'created'; RebootNeeded = $true; Rows = @($out) }
+        }
+        function script:Find-Copy {
+            $wrapped = @(Format-FpsWrapped -Text ([string]::Format($script:s.'main.copyPrompt', $script:s.'main.copyWord')) -Width 78)
+            $script:events.IndexOf("PROMPT $($wrapped[-1])")
+        }
+    }
+
+    It 'asks after the closing lines, and its word copies a report that holds every changed setting and its revert text (<_>)' -ForEach @('c', ' C ') {
+        $script:answers.Enqueue(''); $script:answers.Enqueue($_)
+        Invoke-FpsMain
+        (Find-Copy) | Should -BeGreaterThan ($script:events.IndexOf('LINE ' + [string]::Format($script:s.'closing.done', 2, 1)))
+        Should -Invoke Copy-FpsReport -Times 1 -Exactly
+        $text = $script:copied -join "`n"
+        foreach ($need in 'Title of a:one (a:one)', 'REVERT-COMMAND-OF-ONE', 'Title of net:two - Ethernet 2 (net:two)', 'REVERT-COMMAND-OF-TWO $Instance', 'inst-1', 'Title of a:bad (a:bad)', '[not-verified]', '(a:unread)', $script:s.applyReboot) {
+            $text.Contains($need) | Should -BeTrue -Because $need
+        }
+        $text.Contains('REVERT-COMMAND-OF-BAD') | Should -BeFalse -Because 'a setting that was not changed has nothing to undo'
+        $text.Contains('RAW-EXCEPTION-TEXT') | Should -BeFalse
+        $script:events[-1] | Should -BeExactly ('LINE ' + $script:s.'main.copied')
+    }
+
+    It 'copies nothing on any other answer (<_>)' -ForEach @('', 'n', 'copy') {
+        $script:answers.Enqueue(''); $script:answers.Enqueue($_)
+        Invoke-FpsMain
+        (Find-Copy) | Should -BeGreaterThan -1
+        Should -Invoke Copy-FpsReport -Times 0 -Exactly
+    }
+
+    It 'says so when the clipboard refuses, and does not stop the run' {
+        $script:copyThrows = $true
+        $script:answers.Enqueue(''); $script:answers.Enqueue('c')
+        { Invoke-FpsMain } | Should -Not -Throw
+        $script:events[-1] | Should -BeExactly ('LINE ' + $script:s.'main.copyFailed')
+    }
+
+    It 'does not ask when nothing was applied (<Name>)' -ForEach @(@{ Name = 'cancelled'; Answer = 'n' }, @{ Name = 'nothing to fix'; Answer = $null }) {
+        if ($null -eq $Answer) { $script:states = @(New-State 'a:right' 'already-right') } else { $script:answers.Enqueue($Answer) }
+        Invoke-FpsMain
+        (Find-Copy) | Should -Be -1
+        Should -Invoke Copy-FpsReport -Times 0 -Exactly
+    }
+
+    It 'writes no file: the report goes to the clipboard only' {
+        $ast = [Management.Automation.Language.Parser]::ParseFile((Join-Path $script:runtimeRoot 'Main.ps1'), [ref]$null, [ref]$null)
+        $body = $ast.Find({ param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -ceq 'Copy-FpsReport' }, $true)
+        $body | Should -Not -BeNullOrEmpty
+        @($body.FindAll({ param($n) $n -is [Management.Automation.Language.CommandAst] }, $true) | ForEach-Object { $_.GetCommandName() }) | Should -Be @('Set-Clipboard')
     }
 }
 

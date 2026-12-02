@@ -976,9 +976,9 @@ $state = @($global:FpsE2E.Keys | Sort-Object | ForEach-Object { "$_=$($global:Fp
         foreach ($name in 'fix_a', 'fix_b', 'fix_c', 'adapter', 'advanced', 'manual') {
             $row[$name] = Read-E2EJson (Join-Path $PSScriptRoot "fixtures/e2e/tweaks/sample/$name.json")
         }
-        $r = Invoke-E2E $lang @('', $s.'main.advancedWord')
+        $r = Invoke-E2E $lang @('', $s.'main.advancedWord', '')
         $lines = @($r.Lines)
-        $r.Left | Should -Be 0 -Because 'both questions were asked'
+        $r.Left | Should -Be 0 -Because 'all three questions were asked: fix, advanced, copy the report'
         $r.State | Should -BeExactly 'adapter:{4D36E972-0001}=1;advanced=1;fix_a=1;fix_b=1' -Because 'fix_c writes nothing, by design of the fixture'
 
         foreach ($line in $lines) { $line.Length | Should -BeLessOrEqual 80 -Because $line }
@@ -999,7 +999,7 @@ $state = @($global:FpsE2E.Keys | Sort-Object | ForEach-Object { "$_=$($global:Fp
             "$((Format-E2E $s.applyPrompt 4).Substring(0, 40))*"
             $s.'progress.restoreTaking'
             $s.'progress.restoreDone'
-            " ``[1/4``] $($s.statusFixed) * $($row.adapter.title.$lang) - Ethernet 2"
+            " ``[1/4``] $($s.statusFixed) * Ethernet 2: $($row.adapter.fixed.$lang.Substring(0, 20))*"
             " ``[2/4``] $($s.statusFixed) * $($row.fix_a.fixed.$lang)"
             " ``[3/4``] $($s.statusFixed) * $($row.fix_b.fixed.$lang)"
             " ``[4/4``] $($s.statusFailed) * $($row.fix_c.title.$lang.Substring(0, 30))*"
@@ -1014,6 +1014,8 @@ $state = @($global:FpsE2E.Keys | Sort-Object | ForEach-Object { "$_=$($global:Fp
             (Format-E2E $s.'summary.manualHeading' 1)
             " - $($row.manual.title.$lang)"
             "    3. $($row.manual.steps.$lang[2])"
+            "$((Format-E2E $s.'main.copyPrompt' $s.'main.copyWord').Substring(0, 40))*"
+            '*: '
         )
         $at = -1
         foreach ($like in $expected) {
@@ -1022,7 +1024,7 @@ $state = @($global:FpsE2E.Keys | Sort-Object | ForEach-Object { "$_=$($global:Fp
             $next | Should -BeGreaterThan $at -Because "'$like' comes after line $at of:`n$($lines -join "`n")"
             $at = $next
         }
-        $at | Should -Be ($lines.Count - 1) -Because 'the steps of the manual setting come last'
+        $at | Should -Be ($lines.Count - 1) -Because 'the report question is the last thing on the screen'
     }
 
     It 'typing anything at the first question changes nothing' {

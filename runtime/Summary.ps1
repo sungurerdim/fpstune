@@ -125,12 +125,18 @@ function Get-FpsRowName {
     param([Parameter(Mandatory)]$Row, [ValidateSet('en', 'tr')][string]$Language = 'en')
     $name = Get-FpsLocalText -Pair (Get-FpsEntryField -State $Row -Name 'title') -Language $Language
     if (-not $name) { $name = [string]$Row.Id }
+    $label = Get-FpsRowLabel -Row $Row
+    if ($label) { $name = "$name - $label" }
+    $name
+}
+
+function Get-FpsRowLabel {
+    # The device label of a per-device state, or nothing. A label equal to the
+    # instance id is no label: Detect uses the id when a device reports none.
+    param([Parameter(Mandatory)]$Row)
     $label = $Row.PSObject.Properties['Label']
     $instance = $Row.PSObject.Properties['Instance']
-    if ($label -and $label.Value -and -not ($instance -and [string]$label.Value -ceq [string]$instance.Value)) {
-        $name = "$name - $($label.Value)"
-    }
-    $name
+    if ($label -and $label.Value -and -not ($instance -and [string]$label.Value -ceq [string]$instance.Value)) { [string]$label.Value }
 }
 
 function Get-FpsRowGame {
@@ -551,4 +557,79 @@ function Format-FpsClosing {
         Format-FpsWrapped -Text $undo
     }
     if ($SiteUrl) { Format-FpsWrapped -Text ([string]::Format($inv, $s.'closing.site', $SiteUrl)) }
+}
+
+function Format-FpsReport {
+    <#
+    .SYNOPSIS
+      The run as plain text for the clipboard (#130 U3). Pure: returns lines.
+    .DESCRIPTION
+      Totals, then every changed setting by name and id with the command that
+      undoes it, then what was not fixed and what was skipped with the reason
+      sentence and its code, then the settings that could not be read. Lines
+      are not wrapped: a command must stay in one piece. It carries no value
+      that was read from the PC and no error text; the one machine fact is
+      the device id a per-device undo command takes as $Instance.
+    .PARAMETER Results
+      One per setting Apply was handed: State (the detect state), Status
+      (fixed, failed, skipped) and Reason (a code, or nothing).
+    .PARAMETER Unreadable
+      The states detect could not read.
+    #>
+    param(
+        [AllowEmptyCollection()][object[]]$Results = @(),
+        [AllowEmptyCollection()][object[]]$Unreadable = @(),
+        [AllowEmptyString()][string]$Version = '',
+        [switch]$RebootNeeded,
+        [ValidateSet('en', 'tr')][string]$Language = 'en'
+    )
+    $s = Get-FpsStrings -Language $Language
+    $inv = [Globalization.CultureInfo]::InvariantCulture
+    $by = @{ fixed = @(); failed = @(); skipped = @() }
+    foreach ($result in @($Results | Where-Object { $null -ne $_ })) { $by[[string]$result.Status] += $result }
+    $name = { param($State) "$(Get-FpsRowName -Row $State -Language $Language) ($($State.Id))" }
+
+    $product = 'fpstune'
+    if ($Version) { $product = "$product $Version" }
+    [string]::Format($inv, $s.'report.heading', $product)
+    $done = if ($by.skipped.Count -gt 0) { $s.'closing.doneSkipped' } else { $s.'closing.done' }
+    [string]::Format($inv, $done, $by.fixed.Count, $by.failed.Count, $by.skipped.Count)
+    if ($RebootNeeded) { [string]$s.applyReboot }
+
+    if ($by.fixed.Count -gt 0) {
+        ''
+        [string]::Format($inv, $s.'report.fixed', $by.fixed.Count)
+        foreach ($result in $by.fixed) {
+            $state = $result.State
+            $data = $state.Entry.Data
+            " - $(& $name $state)"
+            if ([string]$data.kind -ceq 'cleanup') { "   $($s.'report.cleanupNoUndo')" }
+            elseif ($data.PSObject.Properties['revert'] -and $data.revert) {
+                if ($null -ne $state.Instance) { '   ' + [string]::Format($inv, $s.'report.instance', [string]$state.Instance) }
+                '   ' + [string]::Format($inv, $s.'report.undo', [string]$data.revert)
+            }
+            else { "   $($s.'apply.reason.no-revert')" }
+        }
+    }
+    foreach ($status in 'failed', 'skipped') {
+        if ($by[$status].Count -eq 0) { continue }
+        ''
+        [string]::Format($inv, $s."report.$status", $by[$status].Count)
+        foreach ($result in $by[$status]) {
+            $line = " - $(& $name $result.State)"
+            if ($result.Reason) {
+                $text = $s.PSObject.Properties["apply.reason.$($result.Reason)"]
+                $line += ':'
+                if ($text -and $text.Value) { $line += " $($text.Value)" }
+                $line += " [$($result.Reason)]"
+            }
+            $line
+        }
+    }
+    $Unreadable = @($Unreadable | Where-Object { $null -ne $_ })
+    if ($Unreadable.Count -gt 0) {
+        ''
+        [string]::Format($inv, $s.'report.unreadable', $Unreadable.Count)
+        foreach ($state in $Unreadable) { " - $(& $name $state)" }
+    }
 }

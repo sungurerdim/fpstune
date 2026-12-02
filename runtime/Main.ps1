@@ -129,11 +129,17 @@ function Invoke-FpsMainApply {
         }
         $p.Index++
         $state = $p.States[[string]$Row.RowId]
+        # Fixed: the setting's own sentence, after its device when it has one.
+        # Anything else: its name, and the reason under it.
         $text = [string]$Row.Message
         $detail = ''
-        if ($Row.Status -cne 'fixed' -or -not $text -or $state.Label) {
+        if ($Row.Status -cne 'fixed' -or -not $text) {
             $text = Get-FpsRowName -Row $state -Language $p.Language
             if ($Row.Status -cne 'fixed') { $detail = [string]$Row.Message }
+        }
+        else {
+            $label = Get-FpsRowLabel -Row $state
+            if ($label) { $text = "${label}: $text" }
         }
         Write-FpsLine (Format-FpsProgressLine -Index $p.Index -Total $p.Total -Status $Row.Status -Text $text -Detail $detail -Language $p.Language)
     }
@@ -164,13 +170,20 @@ function Invoke-FpsMainApply {
     if ($result.RestorePointState -ceq 'unavailable') { $Run.NoPoint = $true }
     $Run.Applied = $true
     foreach ($item in @($result.Rows)) {
+        $state = $names[[string]$item.RowId]
         $Run.Counts[[string]$item.Status]++
-        if ($item.Status -ceq 'fixed') { $Run.FixedRows += $names[[string]$item.RowId] }
-        if ($item.Status -ceq 'failed') {
-            $Run.FailedNames += "$(Get-FpsRowName -Row $names[[string]$item.RowId] -Language $Language) ($($item.RowId))"
-        }
+        $Run.Results += [pscustomobject]@{ State = $state; Status = [string]$item.Status; Reason = [string]$item.Reason }
+        if ($item.Status -ceq 'fixed') { $Run.FixedRows += $state }
+        # The catalogue id, for a bug report; never the device id.
+        if ($item.Status -ceq 'failed') { $Run.FailedNames += "$(Get-FpsRowName -Row $state -Language $Language) ($($state.Id))" }
     }
     if ($result.RebootNeeded) { $Run.RebootNeeded = $true }
+}
+
+function Copy-FpsReport {
+    # The one place the report leaves the screen: the clipboard, never a file.
+    param([string[]]$Lines)
+    Set-Clipboard -Value ($Lines -join "`r`n") -ErrorAction Stop
 }
 
 function Invoke-FpsMain {
@@ -178,6 +191,9 @@ function Invoke-FpsMain {
     .SYNOPSIS
       The whole run: the settings, then the offer to measure a game.
     .DESCRIPTION
+      After a run that applied something, one question offers to copy the
+      report (Format-FpsReport: what changed, with the command that undoes
+      each change) to the clipboard.
       The doctor (#131) is offered once, as the last question, however the
       settings part ended, and only by a bundle that carries it. Its word
       starts Invoke-FpsDoctor; any other answer ends the run.
@@ -187,9 +203,22 @@ function Invoke-FpsMain {
     # Last, so the list of what was changed is not pushed off the screen by them.
     $steps = @(Format-FpsManualSteps -Rows @($settings.States) -Language $language)
     if ($steps.Count -gt 0) { Write-FpsLine $steps }
+    $s = Get-FpsStrings -Language $language
+    $inv = [Globalization.CultureInfo]::InvariantCulture
+    if ($settings.Run.Applied) {
+        $word = [string]$s.'main.copyWord'
+        # 78: Read-Host adds a colon and a space.
+        $answer = Read-FpsAnswer -Lines (@('') + @(Format-FpsWrapped -Text ([string]::Format($inv, $s.'main.copyPrompt', $word)) -Width 78))
+        if ([string]::Equals($answer.Trim(), $word, [StringComparison]::OrdinalIgnoreCase)) {
+            $unreadable = @($settings.States | Where-Object { $_.Class -ceq 'unreadable' })
+            $report = @(Format-FpsReport -Results $settings.Run.Results -Unreadable $unreadable -Version $script:FpsReleaseTag -RebootNeeded:$settings.Run.RebootNeeded -Language $language)
+            try { Copy-FpsReport -Lines $report; Write-FpsLine $s.'main.copied' }
+            catch { Write-FpsLine (Format-FpsWrapped -Text $s.'main.copyFailed') }
+        }
+    }
     if (-not (Test-FpsDoctorOffered)) { return }
     $answer = Read-FpsAnswer -Lines (Format-FpsDoctorOffer -Language $language)
-    $word = [string](Get-FpsStrings -Language $language).'doctor.word'
+    $word = [string]$s.'doctor.word'
     if ([string]::Equals($answer.Trim(), $word, [StringComparison]::OrdinalIgnoreCase)) { Invoke-FpsDoctor }
 }
 
@@ -212,7 +241,7 @@ function Invoke-FpsMainSettings {
 
     # What the Apply calls of this run did, for the closing lines.
     $run = @{
-        Applied = $false; RebootNeeded = $false; FailedNames = @(); FixedRows = @()
+        Applied = $false; RebootNeeded = $false; FailedNames = @(); FixedRows = @(); Results = @()
         Counts = @{ fixed = 0; failed = 0; skipped = 0 }
         NoPointOk = $false; NoPoint = $false; PointSaid = $false
     }
@@ -397,7 +426,7 @@ function Invoke-FpsDoctor {
     $fpsDoctorFix = @{
         States = @{}; Language = $language; Strings = $s; Word = $word; Restore = ''
         Run = @{
-            Applied = $false; RebootNeeded = $false; FailedNames = @(); FixedRows = @()
+            Applied = $false; RebootNeeded = $false; FailedNames = @(); FixedRows = @(); Results = @()
             Counts = @{ fixed = 0; failed = 0; skipped = 0 }
             NoPointOk = $false; NoPoint = $false; PointSaid = $false
         }

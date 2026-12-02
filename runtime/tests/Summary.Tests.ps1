@@ -370,6 +370,75 @@ Describe 'Format-FpsClosing' {
     }
 }
 
+Describe 'Format-FpsReport (the text that is copied, #130 U3)' {
+    BeforeAll {
+        function script:New-Result([string]$Id, [string]$Status, [string]$Reason, $Data, $Label) {
+            $entry = [pscustomobject]@{ Id = $Id; Data = $Data }
+            $state = New-Row $Id 'will-fix' $(if ($Label) { '{6F9A2C1E-0000-0000-0000-000000000001}' }) $entry
+            $state.Label = $Label
+            $state.Error = 'RAW error text of detect'
+            [pscustomobject]@{ State = $state; Status = $Status; Reason = $Reason; Detail = 'RAW-EXCEPTION' }
+        }
+        $t = { param($en, $tr) [pscustomobject]@{ en = $en; tr = $tr } }
+        $script:reportResults = @(
+            (New-Result 'power:boost' 'fixed' '' ([pscustomobject]@{ kind = 'tweak'; title = (& $t 'Restore boost' 'Geri al'); revert = 'Set-ItemProperty -Path HKLM:\X -Name Boost -Value 2 -Type DWord' }))
+            (New-Result 'adapters:eee' 'fixed' '' ([pscustomobject]@{ kind = 'tweak'; title = (& $t 'Turn off EEE' 'Kapat'); revert = 'Reset-NetAdapterAdvancedProperty -Name $Instance -RegistryKeyword EEE' }) 'Ethernet 2')
+            (New-Result 'network:guard' 'fixed' '' ([pscustomobject]@{ kind = 'tweak'; guard = $true; title = (& $t 'Restore Teredo' 'Teredo') }))
+            (New-Result 'cleanup:temp' 'fixed' '' ([pscustomobject]@{ kind = 'cleanup'; title = (& $t 'Remove temp files' 'Sil') }))
+            (New-Result 'power:bad' 'failed' 'not-verified' ([pscustomobject]@{ kind = 'tweak'; title = (& $t 'Turn off throttling' 'Kis'); revert = 'REVERT-OF-A-ROW-THAT-DID-NOT-CHANGE' }))
+            (New-Result 'game_mw4:x' 'skipped' 'game-running' ([pscustomobject]@{ kind = 'tweak'; title = (& $t 'Lower shadows' 'Golge'); revert = 'REVERT-OF-A-SKIPPED-ROW' }))
+        )
+        $script:reportUnreadable = @((New-Result 'audio:enh' 'x' '' ([pscustomobject]@{ kind = 'tweak'; title = (& $t 'Turn off enhancements' 'Ses') })).State)
+    }
+    It 'holds the revert command of every changed setting, verbatim and on one line (<_>)' -ForEach 'en', 'tr' {
+        $lines = @(Format-FpsReport -Results $script:reportResults -Language $_)
+        foreach ($result in @($script:reportResults | Where-Object { $_.Status -ceq 'fixed' -and $_.State.Entry.Data.PSObject.Properties['revert'] })) {
+            @($lines | Where-Object { $_.EndsWith([string]$result.State.Entry.Data.revert, [StringComparison]::Ordinal) }).Count | Should -Be 1 -Because $result.State.Id
+        }
+    }
+    It 'names each changed setting with its device and its id, and the device id a per-device command needs' {
+        $en = Read-Strings 'en'
+        $lines = @(Format-FpsReport -Results $script:reportResults -Language en)
+        $lines | Should -Contain ([string]::Format($en.'report.fixed', 4))
+        $at = [Array]::IndexOf($lines, ' - Turn off EEE - Ethernet 2 (adapters:eee)')
+        $at | Should -BeGreaterThan 0
+        $lines[$at + 1] | Should -BeExactly ('   ' + [string]::Format($en.'report.instance', '{6F9A2C1E-0000-0000-0000-000000000001}'))
+        $lines[$at + 2] | Should -BeExactly ('   ' + [string]::Format($en.'report.undo', 'Reset-NetAdapterAdvancedProperty -Name $Instance -RegistryKeyword EEE'))
+    }
+    It 'says there is nothing to undo for a guard, and that a cleanup cannot be undone' {
+        $en = Read-Strings 'en'
+        $lines = @(Format-FpsReport -Results $script:reportResults -Language en)
+        $lines[[Array]::IndexOf($lines, ' - Restore Teredo (network:guard)') + 1] | Should -BeExactly ('   ' + $en.'apply.reason.no-revert')
+        $lines[[Array]::IndexOf($lines, ' - Remove temp files (cleanup:temp)') + 1] | Should -BeExactly ('   ' + $en.'report.cleanupNoUndo')
+    }
+    It 'lists what was not fixed and what was skipped with the reason sentence and its code, and no revert of theirs' {
+        $en = Read-Strings 'en'
+        $lines = @(Format-FpsReport -Results $script:reportResults -Language en)
+        $lines | Should -Contain ([string]::Format($en.'report.failed', 1))
+        $lines | Should -Contain " - Turn off throttling (power:bad): $($en.'apply.reason.not-verified') [not-verified]"
+        $lines | Should -Contain ([string]::Format($en.'report.skipped', 1))
+        $lines | Should -Contain " - Lower shadows (game_mw4:x): $($en.'apply.reason.game-running') [game-running]"
+        (Get-Text $lines) | Should -Not -MatchExactly 'REVERT-OF'
+    }
+    It 'starts with the release, the totals and the restart need, and lists the unreadable ones by id' {
+        $en = Read-Strings 'en'
+        $lines = @(Format-FpsReport -Results $script:reportResults -Unreadable $script:reportUnreadable -Version 'v1.2.3' -RebootNeeded -Language en)
+        $lines[0] | Should -BeExactly ([string]::Format($en.'report.heading', 'fpstune v1.2.3'))
+        $lines[1] | Should -BeExactly 'Done: 4 fixed, 1 not fixed, 1 skipped.'
+        $lines[2] | Should -BeExactly $en.applyReboot
+        $lines | Should -Contain ([string]::Format($en.'report.unreadable', 1))
+        $lines | Should -Contain ' - Turn off enhancements (audio:enh)'
+    }
+    It 'never carries raw error text, and leaves out a section at 0' {
+        $text = Get-Text (Format-FpsReport -Results @($script:reportResults[0]) -Unreadable @() -Language en)
+        $text | Should -Not -MatchExactly 'RAW'
+        $text | Should -Not -MatchExactly 'NOT FIXED|SKIPPED|COULD NOT READ'
+    }
+    It 'is Turkish under tr' {
+        (Get-Text (Format-FpsReport -Results $script:reportResults -Language tr)) | Should -Not -MatchExactly 'Done|NOT FIXED|Restore boost'
+    }
+}
+
 Describe 'Preflight: a running game or launcher (#113)' {
     BeforeAll {
         $steam = [pscustomobject]@{ Id = 'background:steam_x'; Data = [pscustomobject]@{ kind = 'tweak'; game = 'steam'; title = [pscustomobject]@{ en = 'Steam x'; tr = 'Steam x' } } }

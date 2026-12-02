@@ -25,6 +25,7 @@
     "ram"
   ],
   "restart": "none",
+  "applicable": "[string](Get-ItemProperty -Path 'HKLM:\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion' -ErrorAction Stop).EditionID -cnotmatch '^Core'",
   "detect": "$p = Get-ItemProperty -Path 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\AppPrivacy' -ErrorAction SilentlyContinue; if ($null -eq $p -or $null -eq $p.LetAppsRunInBackground) { 0 } else { [int]$p.LetAppsRunInBackground }",
   "target": {
     "value": 2

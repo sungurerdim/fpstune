@@ -14,14 +14,15 @@
   },
   "risk": "low",
   "sources": [
-    "https://learn.microsoft.com/en-us/powershell/module/nettcpip/set-netipv6protocol"
+    "https://learn.microsoft.com/en-us/powershell/module/nettcpip/set-netipv6protocol",
+    "https://learn.microsoft.com/en-us/windows/win32/fwp/wmi/nettcpipprov/msft-netipv6protocol"
   ],
   "gain": [
     "privacy"
   ],
   "restart": "none",
   "guard": true,
-  "detect": "[string](Get-NetIPv6Protocol -ErrorAction Stop).RandomizeIdentifiers -ceq 'Enabled'",
+  "detect": "$s = @(Get-CimInstance -Namespace 'root\\StandardCimv2' -ClassName MSFT_NetIPv6Protocol -ErrorAction Stop); if ($s.Count -ne 1) { throw 'The IPv6 settings could not be read.' }; [int]$s[0].RandomizeIdentifiers -eq 1",
   "target": {
     "value": true
   },

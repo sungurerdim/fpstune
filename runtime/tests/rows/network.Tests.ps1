@@ -2,32 +2,43 @@
 BeforeAll {
     . (Join-Path $PSScriptRoot 'RowTest.ps1')
 
-    function script:New-TeredoPc([string]$Type) {
-        New-FpsTestPc -State @{ Type = $Type } -Commands @{
-            'Get-NetTeredoConfiguration' = { [pscustomobject]@{ Type = $FpsPc.State.Type } }
-            'Set-NetTeredoConfiguration' = { param($Type) $FpsPc.State.Type = $Type }
+    # One class of root\StandardCimv2 as Get-CimInstance returns it: numbers, never words.
+    # $FpsPc.State.Cim: @{ '<class>' = @(<hashtable of properties>, ...) }.
+    $script:cim = {
+        param($Namespace, $ClassName)
+        if ($Namespace -cne 'root\StandardCimv2') { throw "Unexpected namespace $Namespace" }
+        if (-not $FpsPc.State.Cim.ContainsKey($ClassName)) { throw "Unexpected class $ClassName" }
+        foreach ($item in @($FpsPc.State.Cim[$ClassName])) { [pscustomobject]$item }
+    }
+
+    # $Type: MSFT_NetTeredoConfiguration.Type (0 default, 2 client, 4 disabled); $null: no configuration.
+    function script:New-TeredoPc($Type) {
+        $items = @()
+        if ($null -ne $Type) { $items = @(@{ Type = [uint32]$Type }) }
+        New-FpsTestPc -State @{ Cim = @{ MSFT_NetTeredoConfiguration = $items } } -Commands @{
+            'Get-CimInstance'            = $script:cim
+            'Set-NetTeredoConfiguration' = { param($Type) if ($Type -cne 'Default') { throw "Unexpected type $Type" }; $FpsPc.State.Cim.MSFT_NetTeredoConfiguration[0].Type = [uint32]0 }
         }
     }
 }
 
 Describe 'network:teredo (guard)' {
     It 'turns a disabled Teredo back to the Windows default' {
-        $r = Test-FpsRow 'network:teredo' (New-TeredoPc 'Disabled')
+        $r = Test-FpsRow 'network:teredo' (New-TeredoPc 4)
         $r.Before | Should -Be 'will-fix'
         $r.Writes | Should -Be @('call Set-NetTeredoConfiguration -Type Default')
         $r.After | Should -Be 'already-right'
         $r.Reverted | Should -Be 'skipped'
     }
 
-    It 'leaves <Type> alone' -ForEach @(@{ Type = 'Default' }, @{ Type = 'Client' }) {
+    It 'leaves <Type> alone' -ForEach @(@{ Type = 0 }, @{ Type = 2 }, @{ Type = 6 }) {
         $r = Test-FpsRow 'network:teredo' (New-TeredoPc $Type)
         $r.Before | Should -Be 'already-right'
         $r.Writes.Count | Should -Be 0
     }
 
     It 'does not apply where Teredo has no configuration' {
-        $pc = New-FpsTestPc -Commands @{ 'Get-NetTeredoConfiguration' = { }; 'Set-NetTeredoConfiguration' = { } }
-        (Test-FpsRow 'network:teredo' $pc).Before | Should -Be 'not-applicable'
+        (Test-FpsRow 'network:teredo' (New-TeredoPc $null)).Before | Should -Be 'not-applicable'
     }
 }
 
@@ -37,7 +48,8 @@ Describe 'network:wifi_adapter (guard, per adapter)' {
         function script:New-WifiPc([hashtable[]]$Nics) {
             New-FpsTestPc -State @{ Nics = $Nics } -Commands @{
                 'Get-NetAdapter'    = { $FpsPc.State.Nics | ForEach-Object { [pscustomobject]@{ Name = $_.Name; PnPDeviceID = $_.Id; NdisPhysicalMedium = $_.Medium; InterfaceAdminStatus = $_.Admin; Virtual = [bool]$_.Virtual; HardwareInterface = -not $_.Virtual } } }
-                'Enable-NetAdapter' = { param($Name) @($FpsPc.State.Nics | Where-Object { $_.Name -ceq $Name })[0].Admin = 1 }
+                # -Name is a wildcard pattern, as on Windows.
+                'Enable-NetAdapter' = { param($Name) foreach ($nic in @($FpsPc.State.Nics | Where-Object { $_.Name -clike $Name })) { $nic.Admin = 1 } }
             }
         }
     }
@@ -58,6 +70,28 @@ Describe 'network:wifi_adapter (guard, per adapter)' {
         $r[1].Writes.Count | Should -Be 0
     }
 
+    It 'turns on the adapter named <Name> and no other' -ForEach @(@{ Name = 'Wi-Fi [5 GHz]' }, @{ Name = 'Wi-Fi*' }) {
+        $pc = New-WifiPc @(
+            @{ Name = $Name; Id = 'PCI\VEN_8086&DEV_2725\1'; Medium = 9; Admin = 2 }
+            @{ Name = 'Wi-Fi 2'; Id = 'ROOT\VWIFI\0'; Medium = 9; Admin = 2; Virtual = $true })
+        $r = Test-FpsRow 'network:wifi_adapter' $pc
+        $r.Writes | Should -Be @("call Enable-NetAdapter -Name $([WildcardPattern]::Escape($Name)) -Confirm False")
+        $r.After | Should -Be 'already-right'
+        $pc.State.Nics[1].Admin | Should -Be 2
+    }
+
+    It 'is unreadable, never right, when the adapter is gone before the reading' {
+        $pc = New-WifiPc @(@{ Name = 'Wi-Fi'; Id = 'USB\VID_0BDA&PID_8812\2'; Medium = 9; Admin = 1 })
+        $pc.State.Calls = 0
+        $pc.Commands['Get-NetAdapter'] = {
+            $FpsPc.State.Calls++
+            if ($FpsPc.State.Calls -eq 1) { [pscustomobject]@{ Name = 'Wi-Fi'; PnPDeviceID = 'USB\VID_0BDA&PID_8812\2'; NdisPhysicalMedium = 9; InterfaceAdminStatus = 1; Virtual = $false; HardwareInterface = $true } }
+        }
+        $r = Test-FpsRow 'network:wifi_adapter' $pc
+        $r.Before | Should -Be 'unreadable'
+        $r.Writes.Count | Should -Be 0
+    }
+
     It 'does not apply without a hardware Wi-Fi adapter' {
         $pc = New-WifiPc @(
             @{ Name = 'Ethernet'; Id = 'PCI\VEN_10EC&DEV_8125\3'; Medium = 14; Admin = 1 }
@@ -68,12 +102,18 @@ Describe 'network:wifi_adapter (guard, per adapter)' {
 
 Describe 'network: TCP template guards' {
     BeforeAll {
-        function script:New-TcpPc([string]$AutoTuning = 'Normal', [string]$Provider = 'CUBIC') {
-            New-FpsTestPc -State @{ AutoTuning = $AutoTuning; Provider = $Provider } -Commands @{
-                'Get-NetTCPSetting' = { param($SettingName) if ($SettingName -cne 'Internet') { throw "Unexpected template $SettingName" }; [pscustomobject]@{ AutoTuningLevelLocal = $FpsPc.State.AutoTuning; CongestionProvider = $FpsPc.State.Provider } }
+        # $AutoTuning: MSFT_NetTCPSetting.AutoTuningLevelLocal of the Internet template
+        # (0 disabled, 1 highly restricted, 2 restricted, 3 normal, 4 experimental).
+        # $Templates: the template names the class returns.
+        function script:New-TcpPc([int]$AutoTuning = 3, [string]$Provider = 'CUBIC', [string[]]$Templates = @('Datacenter', 'Internet')) {
+            $items = @($Templates | ForEach-Object { @{ SettingName = $_; AutoTuningLevelLocal = [byte]0 } })
+            foreach ($item in $items) { if ($item.SettingName -ceq 'Internet') { $item.AutoTuningLevelLocal = [byte]$AutoTuning } }
+            New-FpsTestPc -State @{ Cim = @{ MSFT_NetTCPSetting = $items }; Provider = $Provider } -Commands @{
+                'Get-CimInstance'   = $script:cim
+                'Get-NetTCPSetting' = { param($SettingName) if ($SettingName -cne 'Internet') { throw "Unexpected template $SettingName" }; [pscustomobject]@{ AutoTuningLevelLocal = 'word'; CongestionProvider = $FpsPc.State.Provider } }
             } -Tools @{ 'netsh.exe' = {
                     $line = $args -join ' '
-                    if ($line -ceq 'interface tcp set global autotuninglevel=normal') { $FpsPc.State.AutoTuning = 'Normal' }
+                    if ($line -ceq 'interface tcp set global autotuninglevel=normal') { foreach ($item in $FpsPc.State.Cim.MSFT_NetTCPSetting) { if ($item.SettingName -ceq 'Internet') { $item.AutoTuningLevelLocal = [byte]3 } } }
                     elseif ($line -ceq 'interface tcp set supplemental template=internet congestionprovider=cubic') { $FpsPc.State.Provider = 'CUBIC' }
                     else { $global:LASTEXITCODE = 1 }
                 }
@@ -81,7 +121,7 @@ Describe 'network: TCP template guards' {
         }
     }
 
-    It 'tcp_auto_tuning: puts <Level> back to Normal' -ForEach @(@{ Level = 'Disabled' }, @{ Level = 'HighlyRestricted' }, @{ Level = 'Experimental' }) {
+    It 'tcp_auto_tuning: puts level <Level> back to normal' -ForEach @(@{ Level = 0 }, @{ Level = 1 }, @{ Level = 2 }, @{ Level = 4 }) {
         $r = Test-FpsRow 'network:tcp_auto_tuning' (New-TcpPc -AutoTuning $Level)
         $r.Before | Should -Be 'will-fix'
         $r.Writes | Should -Be @('tool netsh.exe interface tcp set global autotuninglevel=normal')
@@ -95,8 +135,12 @@ Describe 'network: TCP template guards' {
         $r.Writes.Count | Should -Be 0
     }
 
+    It 'tcp_auto_tuning: is unreadable without the Internet template' {
+        (Test-FpsRow 'network:tcp_auto_tuning' (New-TcpPc -Templates @('Datacenter'))).Before | Should -Be 'unreadable'
+    }
+
     It 'tcp_auto_tuning: fails when netsh refuses' {
-        $pc = New-TcpPc -AutoTuning 'Disabled'
+        $pc = New-TcpPc -AutoTuning 0
         $pc.Tools['netsh.exe'] = { $global:LASTEXITCODE = 1 }
         (Test-FpsRow 'network:tcp_auto_tuning' $pc).Applied | Should -Be 'failed'
     }
@@ -118,32 +162,44 @@ Describe 'network: TCP template guards' {
 
 Describe 'network: global offload guards' {
     BeforeAll {
-        function script:New-OffloadPc([string]$Rss = 'Enabled', [string]$Rsc = 'Enabled') {
-            New-FpsTestPc -State @{ Rss = $Rss; Rsc = $Rsc } -Commands @{
-                'Get-NetOffloadGlobalSetting' = { [pscustomobject]@{ ReceiveSideScaling = $FpsPc.State.Rss; ReceiveSegmentCoalescing = $FpsPc.State.Rsc } }
-                'Set-NetOffloadGlobalSetting' = { param($ReceiveSideScaling, $ReceiveSegmentCoalescing) if ($ReceiveSideScaling) { $FpsPc.State.Rss = $ReceiveSideScaling }; if ($ReceiveSegmentCoalescing) { $FpsPc.State.Rsc = $ReceiveSegmentCoalescing } }
+        # MSFT_NetOffloadGlobalSetting: 0 disabled, 1 enabled. $Missing: the class returns nothing.
+        function script:New-OffloadPc([int]$Rss = 1, [int]$Rsc = 1, [switch]$Missing) {
+            $items = @(@{ ReceiveSideScaling = [byte]$Rss; ReceiveSegmentCoalescing = [byte]$Rsc })
+            if ($Missing) { $items = @() }
+            New-FpsTestPc -State @{ Cim = @{ MSFT_NetOffloadGlobalSetting = $items } } -Commands @{
+                'Get-CimInstance'             = $script:cim
+                'Set-NetOffloadGlobalSetting' = {
+                    param($ReceiveSideScaling, $ReceiveSegmentCoalescing)
+                    $now = $FpsPc.State.Cim.MSFT_NetOffloadGlobalSetting[0]
+                    if ($ReceiveSideScaling -ceq 'Enabled') { $now.ReceiveSideScaling = [byte]1 }
+                    if ($ReceiveSegmentCoalescing -ceq 'Enabled') { $now.ReceiveSegmentCoalescing = [byte]1 }
+                }
             }
         }
     }
 
     It 'receive_side_scaling: turns it back on and touches nothing else' {
-        $pc = New-OffloadPc -Rss 'Disabled' -Rsc 'Disabled'
+        $pc = New-OffloadPc -Rss 0 -Rsc 0
         $r = Test-FpsRow 'network:receive_side_scaling' $pc
         $r.Before | Should -Be 'will-fix'
         $r.Writes | Should -Be @('call Set-NetOffloadGlobalSetting -ReceiveSideScaling Enabled')
         $r.After | Should -Be 'already-right'
         $r.Reverted | Should -Be 'skipped'
-        $pc.State.Rsc | Should -Be 'Disabled'
+        $pc.State.Cim.MSFT_NetOffloadGlobalSetting[0].ReceiveSegmentCoalescing | Should -Be 0
     }
 
     It 'receive_segment_coalescing: turns it back on and touches nothing else' {
-        $pc = New-OffloadPc -Rss 'Disabled' -Rsc 'Disabled'
+        $pc = New-OffloadPc -Rss 0 -Rsc 0
         $r = Test-FpsRow 'network:receive_segment_coalescing' $pc
         $r.Before | Should -Be 'will-fix'
         $r.Writes | Should -Be @('call Set-NetOffloadGlobalSetting -ReceiveSegmentCoalescing Enabled')
         $r.After | Should -Be 'already-right'
         $r.Reverted | Should -Be 'skipped'
-        $pc.State.Rss | Should -Be 'Disabled'
+        $pc.State.Cim.MSFT_NetOffloadGlobalSetting[0].ReceiveSideScaling | Should -Be 0
+    }
+
+    It '<Row>: is unreadable when the class returns nothing' -ForEach @(@{ Row = 'receive_side_scaling' }, @{ Row = 'receive_segment_coalescing' }) {
+        (Test-FpsRow "network:$Row" (New-OffloadPc -Missing)).Before | Should -Be 'unreadable'
     }
 
     It '<Row>: leaves an enabled setting alone' -ForEach @(@{ Row = 'receive_side_scaling' }, @{ Row = 'receive_segment_coalescing' }) {
@@ -224,16 +280,19 @@ Describe 'network:qos_bandwidth (guard)' {
 
 Describe 'network:ipv6_random_identifiers (guard)' {
     BeforeAll {
-        function script:New-Ipv6Pc([string]$Randomize) {
-            New-FpsTestPc -State @{ Randomize = $Randomize } -Commands @{
-                'Get-NetIPv6Protocol' = { [pscustomobject]@{ RandomizeIdentifiers = $FpsPc.State.Randomize } }
-                'Set-NetIPv6Protocol' = { param($RandomizeIdentifiers) $FpsPc.State.Randomize = $RandomizeIdentifiers }
+        # MSFT_NetIPv6Protocol.RandomizeIdentifiers: 0 disabled, 1 enabled; $null: the class returns nothing.
+        function script:New-Ipv6Pc($Randomize) {
+            $items = @()
+            if ($null -ne $Randomize) { $items = @(@{ RandomizeIdentifiers = [byte]$Randomize }) }
+            New-FpsTestPc -State @{ Cim = @{ MSFT_NetIPv6Protocol = $items } } -Commands @{
+                'Get-CimInstance'     = $script:cim
+                'Set-NetIPv6Protocol' = { param($RandomizeIdentifiers) if ($RandomizeIdentifiers -ceq 'Enabled') { $FpsPc.State.Cim.MSFT_NetIPv6Protocol[0].RandomizeIdentifiers = [byte]1 } }
             }
         }
     }
 
     It 'turns random identifiers back on' {
-        $r = Test-FpsRow 'network:ipv6_random_identifiers' (New-Ipv6Pc 'Disabled')
+        $r = Test-FpsRow 'network:ipv6_random_identifiers' (New-Ipv6Pc 0)
         $r.Before | Should -Be 'will-fix'
         $r.Writes | Should -Be @('call Set-NetIPv6Protocol -RandomizeIdentifiers Enabled')
         $r.After | Should -Be 'already-right'
@@ -241,8 +300,12 @@ Describe 'network:ipv6_random_identifiers (guard)' {
     }
 
     It 'leaves enabled random identifiers alone' {
-        $r = Test-FpsRow 'network:ipv6_random_identifiers' (New-Ipv6Pc 'Enabled')
+        $r = Test-FpsRow 'network:ipv6_random_identifiers' (New-Ipv6Pc 1)
         $r.Before | Should -Be 'already-right'
         $r.Writes.Count | Should -Be 0
+    }
+
+    It 'is unreadable when the class returns nothing' {
+        (Test-FpsRow 'network:ipv6_random_identifiers' (New-Ipv6Pc $null)).Before | Should -Be 'unreadable'
     }
 }

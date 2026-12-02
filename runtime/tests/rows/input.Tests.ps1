@@ -25,6 +25,12 @@ Describe 'input:mouse_acceleration (three values, one concept)' {
         (Test-FpsRow 'input:mouse_acceleration' $pc).Before | Should -Be 'already-right'
     }
 
+    It 'builds no text with the format operator, which follows the Windows language' {
+        foreach ($file in Get-ChildItem -LiteralPath (Join-Path $script:FpsRowRepo 'tweaks/input') -Filter '*.json') {
+            (Get-Content -LiteralPath $file.FullName -Raw) | Should -Not -Match "['\)] -f "
+        }
+    }
+
     It 'is left to its user when another account approved the elevation' {
         $pc = New-FpsTestPc -Registry @{ $script:mouse = @{ MouseSpeed = '1'; MouseThreshold1 = '6'; MouseThreshold2 = '10' } }
         $r = Test-FpsRow 'input:mouse_acceleration' $pc -OtherUser

@@ -21,10 +21,10 @@
   ],
   "restart": "none",
   "guard": true,
-  "instances": "foreach ($a in @(Get-NetAdapter -Physical -ErrorAction Stop)) { $p = @(Get-NetAdapterAdvancedProperty -Name $a.Name -ErrorAction SilentlyContinue | Where-Object { @('ChannelWidth24') -contains [string]$_.RegistryKeyword }); $p = $p[0]; if ($null -ne $p -and [string]$p.DefaultRegistryValue -ne '') { [pscustomobject]@{ id = $a.PnPDeviceID; label = $a.Name } } }",
-  "detect": "$a = Get-NetAdapter -Physical -ErrorAction Stop | Where-Object { $_.PnPDeviceID -ceq $Instance }; $p = @(Get-NetAdapterAdvancedProperty -Name $a.Name -ErrorAction SilentlyContinue | Where-Object { @('ChannelWidth24') -contains [string]$_.RegistryKeyword }); $p = $p[0]; [string]@($p.RegistryValue)[0]",
+  "instances": "foreach ($a in @(Get-NetAdapter -Physical -ErrorAction Stop)) { $p = @(Get-NetAdapterAdvancedProperty -Name ([WildcardPattern]::Escape($a.Name)) -ErrorAction SilentlyContinue | Where-Object { @('ChannelWidth24') -contains [string]$_.RegistryKeyword }); $p = $p[0]; if ($null -ne $p -and [string]$p.DefaultRegistryValue -ne '') { [pscustomobject]@{ id = $a.PnPDeviceID; label = $a.Name } } }",
+  "detect": "$a = Get-NetAdapter -Physical -ErrorAction Stop | Where-Object { $_.PnPDeviceID -ceq $Instance }; $p = @(Get-NetAdapterAdvancedProperty -Name ([WildcardPattern]::Escape($a.Name)) -ErrorAction SilentlyContinue | Where-Object { @('ChannelWidth24') -contains [string]$_.RegistryKeyword }); $p = $p[0]; [string]@($p.RegistryValue)[0]",
   "target": {
-    "command": "$a = Get-NetAdapter -Physical -ErrorAction Stop | Where-Object { $_.PnPDeviceID -ceq $Instance }; $p = @(Get-NetAdapterAdvancedProperty -Name $a.Name -ErrorAction SilentlyContinue | Where-Object { @('ChannelWidth24') -contains [string]$_.RegistryKeyword }); $p = $p[0]; [string]$p.DefaultRegistryValue"
+    "command": "$a = Get-NetAdapter -Physical -ErrorAction Stop | Where-Object { $_.PnPDeviceID -ceq $Instance }; $p = @(Get-NetAdapterAdvancedProperty -Name ([WildcardPattern]::Escape($a.Name)) -ErrorAction SilentlyContinue | Where-Object { @('ChannelWidth24') -contains [string]$_.RegistryKeyword }); $p = $p[0]; [string]$p.DefaultRegistryValue"
   },
-  "apply": "$a = Get-NetAdapter -Physical -ErrorAction Stop | Where-Object { $_.PnPDeviceID -ceq $Instance }; $p = @(Get-NetAdapterAdvancedProperty -Name $a.Name -ErrorAction SilentlyContinue | Where-Object { @('ChannelWidth24') -contains [string]$_.RegistryKeyword }); $p = $p[0]; Reset-NetAdapterAdvancedProperty -InputObject $p -ErrorAction Stop"
+  "apply": "$a = Get-NetAdapter -Physical -ErrorAction Stop | Where-Object { $_.PnPDeviceID -ceq $Instance }; $p = @(Get-NetAdapterAdvancedProperty -Name ([WildcardPattern]::Escape($a.Name)) -ErrorAction SilentlyContinue | Where-Object { @('ChannelWidth24') -contains [string]$_.RegistryKeyword }); $p = $p[0]; Reset-NetAdapterAdvancedProperty -InputObject $p -ErrorAction Stop"
 }

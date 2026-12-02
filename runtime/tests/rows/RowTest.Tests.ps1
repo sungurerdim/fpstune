@@ -60,7 +60,7 @@ Describe 'Row test helper: the registry table' {
 
 Describe 'Row test helper: Test-FpsRow' {
     It 'stops on a cmdlet the test does not fake' {
-        { Test-FpsRow 'network:teredo' (New-FpsTestPc) } | Should -Throw '*calls Get-NetTeredoConfiguration, which this test does not fake*'
+        { Test-FpsRow 'network:teredo' (New-FpsTestPc) } | Should -Throw '*calls Get-CimInstance, which this test does not fake*'
     }
 
     It 'runs a file-list cleanup row inside a folder of the test and restores the environment' {

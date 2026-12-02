@@ -16,7 +16,11 @@ BeforeAll {
             }
             'Get-NetAdapterAdvancedProperty'   = {
                 param($Name, $RegistryKeyword, $ErrorAction)
-                $nic = @($FpsPc.State.Nics | Where-Object { $_.Name -ceq $Name })[0]
+                # -Name is a wildcard pattern, as on Windows: a row must escape the name it passes.
+                $found = @($FpsPc.State.Nics | Where-Object { $_.Name -clike $Name })
+                if ($found.Count -ne 1) { if ($ErrorAction -ne 'SilentlyContinue') { throw "$($found.Count) adapters match $Name." }; return }
+                $nic = $found[0]
+                $Name = $nic.Name
                 $keys = @($nic.Props.Keys | Sort-Object)
                 if ($RegistryKeyword) { $keys = @($keys | Where-Object { $_ -eq $RegistryKeyword }) }
                 if ($RegistryKeyword -and $keys.Count -eq 0 -and $ErrorAction -ne 'SilentlyContinue') { throw "No keyword $RegistryKeyword on $Name." }
@@ -30,8 +34,10 @@ BeforeAll {
             }
             'Set-NetAdapterAdvancedProperty'   = {
                 param($InputObject, $Name, $RegistryKeyword, $RegistryValue)
-                if ($InputObject) { $Name = $InputObject.Name; $RegistryKeyword = $InputObject.RegistryKeyword }
-                @($FpsPc.State.Nics | Where-Object { $_.Name -ceq $Name })[0].Props[$RegistryKeyword].Value = [string]@($RegistryValue)[0]
+                if ($InputObject) { $Name = [WildcardPattern]::Escape($InputObject.Name); $RegistryKeyword = $InputObject.RegistryKeyword }
+                $found = @($FpsPc.State.Nics | Where-Object { $_.Name -clike $Name })
+                if ($found.Count -ne 1) { throw "$($found.Count) adapters match $Name." }
+                $found[0].Props[$RegistryKeyword].Value = [string]@($RegistryValue)[0]
             }
             'Reset-NetAdapterAdvancedProperty' = {
                 param($InputObject)
@@ -46,6 +52,42 @@ BeforeAll {
 
     $script:set = 'call Set-NetAdapterAdvancedProperty -InputObject <object> -RegistryValue'
     $script:reset = 'call Reset-NetAdapterAdvancedProperty -InputObject <object>'
+}
+
+Describe 'adapters: an adapter name that holds wildcard characters' {
+    It 'no row passes a bare adapter name to a NetAdapter cmdlet' {
+        $bare = foreach ($file in Get-ChildItem -LiteralPath (Join-Path $script:FpsRowRepo 'tweaks') -Recurse -Filter '*.json') {
+            if ((Get-Content -LiteralPath $file.FullName -Raw) -cmatch 'NetAdapter[A-Za-z]* -Name \$') { $file.Name }
+        }
+        $bare | Should -BeNullOrEmpty
+    }
+
+    It 'rss_queues: reads and writes the adapter named <Name> and no other' -ForEach @(@{ Name = 'Ethernet [2]' }, @{ Name = 'LAN*' }, @{ Name = 'LAN ?' }) {
+        $queues = @{ Value = 1; Valid = @('1', '2', '4'); Default = '1' }
+        $pc = New-NicPc @(
+            @{ Name = $Name; Id = 'PCI\VEN_8086&DEV_15F3\1'; Props = @{ '*NumRssQueues' = $queues } }
+            @{ Name = 'LAN 2'; Id = 'PCI\VEN_10EC&DEV_8125\2'; Props = @{ '*NumRssQueues' = @{ Value = 2; Valid = @('1', '2', '4'); Default = '4' } } })
+        $r = @(Test-FpsRow 'adapters:rss_queues' $pc)
+        $r.Count | Should -Be 2
+        $r[0].Label | Should -Be $Name
+        $r[0].Before | Should -Be 'will-fix'
+        $r[0].Writes | Should -Be @("call Set-NetAdapterAdvancedProperty -Name $([WildcardPattern]::Escape($Name)) -RegistryKeyword *NumRssQueues -RegistryValue 2")
+        $r[0].After | Should -Be 'already-right'
+        $r[0].Final | Should -Be 'will-fix'
+        $r[1].Before | Should -Be 'already-right'
+        $r[1].Writes.Count | Should -Be 0
+    }
+
+    It 'eee: reads and writes the adapter named <Name> and no other' -ForEach @(@{ Name = 'Ethernet [2]' }, @{ Name = 'LAN*' }) {
+        $pc = New-NicPc @(
+            @{ Name = $Name; Id = 'PCI\VEN_10EC&DEV_8125\1'; Props = @{ 'EEE' = @{ Value = 1; Valid = @('0', '1'); Default = '1' } } }
+            @{ Name = 'LAN 2'; Id = 'PCI\VEN_8086&DEV_15F3\2'; Props = @{ '*EEE' = @{ Value = 0; Valid = @('0', '1'); Default = '1' } } })
+        $r = @(Test-FpsRow 'adapters:eee' $pc)
+        $r.Count | Should -Be 2
+        $r[0].Before | Should -Be 'will-fix'
+        $r[0].After | Should -Be 'already-right'
+        $r[1].Before | Should -Be 'already-right'
+    }
 }
 
 Describe 'adapters:rss_queues' {

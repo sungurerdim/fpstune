@@ -28,9 +28,9 @@
   "restart": "none",
   "guard": true,
   "instances": "Get-NetAdapter -ErrorAction Stop | Where-Object { [int]$_.NdisPhysicalMedium -eq 9 -and -not $_.Virtual -and $_.HardwareInterface } | ForEach-Object { [pscustomobject]@{ id = $_.PnPDeviceID; label = $_.Name } }",
-  "detect": "$a = Get-NetAdapter -ErrorAction Stop | Where-Object { $_.PnPDeviceID -ceq $Instance }; [int]$a.InterfaceAdminStatus -ne 2",
+  "detect": "$a = Get-NetAdapter -ErrorAction Stop | Where-Object { $_.PnPDeviceID -ceq $Instance }; if ($null -eq $a) { throw 'The adapter is no longer present.' }; [int]$a.InterfaceAdminStatus -ne 2",
   "target": {
     "value": true
   },
-  "apply": "$a = Get-NetAdapter -ErrorAction Stop | Where-Object { $_.PnPDeviceID -ceq $Instance }; Enable-NetAdapter -Name $a.Name -Confirm:$false -ErrorAction Stop"
+  "apply": "$a = Get-NetAdapter -ErrorAction Stop | Where-Object { $_.PnPDeviceID -ceq $Instance }; Enable-NetAdapter -Name ([WildcardPattern]::Escape($a.Name)) -Confirm:$false -ErrorAction Stop"
 }

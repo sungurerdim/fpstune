@@ -22,16 +22,30 @@ BeforeAll {
         [byte[]]@($words | ForEach-Object { $_ -band 255; $_ -shr 8 })
     }
 
-    function script:New-Volume([string]$Letter, [string]$Guid, [string]$Type = 'Fixed') {
-        [pscustomobject]@{ DriveLetter = [char]$Letter; UniqueId = "\\?\Volume{$Guid}\"; DriveType = $Type }
+    # Type is the number MSFT_Volume.DriveType holds (3 fixed, 2 removable). The word the
+    # Storage module shows for it is made up here, so a row that reads the word fails.
+    function script:New-Volume([string]$Letter, [string]$Guid, [int]$Type = 3) {
+        [pscustomobject]@{ DriveLetter = [char]$Letter; UniqueId = "\\?\Volume{$Guid}\"; ObjectId = "volume-$Guid"; DriveType = 'word'; TypeNumber = $Type }
     }
 
-    # Disks: @{ Media = 'SSD'; Spindle = 0; Volumes = @(...) }. DaysAgo: volume GUID -> days since its last optimization.
+    # Disks: @{ Media = 4; Spindle = 0; Volumes = @(...) }, Media as MSFT_PhysicalDisk.MediaType
+    # holds it (4 SSD, 3 HDD, 0 unspecified). DaysAgo: volume GUID -> days since its last optimization.
     function script:New-RetrimPc([object[]]$Disks, [hashtable]$DaysAgo = @{}) {
         $registry = @{ $script:stats = @{} }
         foreach ($guid in $DaysAgo.Keys) { $registry["$($script:stats)\Volume{$guid}"] = @{ LastRunTime = (New-RunTime (Get-Date).AddDays(-$DaysAgo[$guid])) } }
         New-FpsTestPc -Registry $registry -State @{ Disks = $Disks } -Commands @{
-            'Get-PhysicalDisk' = { foreach ($d in $FpsPc.State.Disks) { [pscustomobject]@{ MediaType = $d.Media; SpindleSpeed = $d.Spindle; Volumes = $d.Volumes } } }
+            'Get-CimInstance'  = {
+                param($Namespace, $ClassName)
+                if ($Namespace -cne 'root\Microsoft\Windows\Storage') { throw "Unexpected namespace $Namespace" }
+                $n = 0
+                foreach ($d in $FpsPc.State.Disks) {
+                    $n++
+                    if ($ClassName -ceq 'MSFT_PhysicalDisk') { [pscustomobject]@{ ObjectId = "disk-$n"; MediaType = [uint16]$d.Media; SpindleSpeed = [uint32]$d.Spindle } }
+                    elseif ($ClassName -ceq 'MSFT_Volume') { foreach ($v in $d.Volumes) { [pscustomobject]@{ ObjectId = $v.ObjectId; DriveType = [uint32]$v.TypeNumber } } }
+                    else { throw "Unexpected class $ClassName" }
+                }
+            }
+            'Get-PhysicalDisk' = { $n = 0; foreach ($d in $FpsPc.State.Disks) { $n++; [pscustomobject]@{ ObjectId = "disk-$n"; MediaType = 'word'; SpindleSpeed = $d.Spindle; Volumes = $d.Volumes } } }
             'Get-Disk'         = { foreach ($d in $input) { $d } }
             'Get-Partition'    = { foreach ($d in $input) { foreach ($v in $d.Volumes) { [pscustomobject]@{ DriveLetter = $v.DriveLetter; Volume = $v } } } }
             'Get-Volume'       = {
@@ -95,7 +109,7 @@ Describe 'storage:ssd_retrim (per SSD volume)' {
     }
 
     It 'retrims a volume Windows has not optimized for three weeks' {
-        $pc = New-RetrimPc @(@{ Media = 'SSD'; Spindle = 0; Volumes = @($script:c) }) @{ '11111111-1111-1111-1111-111111111111' = 21 }
+        $pc = New-RetrimPc @(@{ Media = 4; Spindle = 0; Volumes = @($script:c) }) @{ '11111111-1111-1111-1111-111111111111' = 21 }
         $r = Test-FpsRow 'storage:ssd_retrim' $pc
         $r.Instance | Should -Be $script:c.UniqueId
         $r.Label | Should -Be 'C:'
@@ -106,13 +120,13 @@ Describe 'storage:ssd_retrim (per SSD volume)' {
     }
 
     It 'retrims a volume that has no record at all' {
-        $r = Test-FpsRow 'storage:ssd_retrim' (New-RetrimPc @(@{ Media = 'SSD'; Spindle = 0; Volumes = @($script:c) }))
+        $r = Test-FpsRow 'storage:ssd_retrim' (New-RetrimPc @(@{ Media = 4; Spindle = 0; Volumes = @($script:c) }))
         $r.Before | Should -Be 'will-fix'
         $r.After | Should -Be 'already-right'
     }
 
     It 'leaves a volume optimized this week alone' {
-        $pc = New-RetrimPc @(@{ Media = 'SSD'; Spindle = 0; Volumes = @($script:c) }) @{ '11111111-1111-1111-1111-111111111111' = 3 }
+        $pc = New-RetrimPc @(@{ Media = 4; Spindle = 0; Volumes = @($script:c) }) @{ '11111111-1111-1111-1111-111111111111' = 3 }
         $r = Test-FpsRow 'storage:ssd_retrim' $pc
         $r.Before | Should -Be 'already-right'
         $r.Writes.Count | Should -Be 0
@@ -121,9 +135,9 @@ Describe 'storage:ssd_retrim (per SSD volume)' {
     It 'reads each SSD volume on its own and skips the hard disk' {
         $hdd = New-Volume 'E' '33333333-3333-3333-3333-333333333333'
         $pc = New-RetrimPc @(
-            @{ Media = 'SSD'; Spindle = 0; Volumes = @($script:c) }
-            @{ Media = 'Unspecified'; Spindle = 0; Volumes = @($script:d) }
-            @{ Media = 'HDD'; Spindle = 7200; Volumes = @($hdd) }
+            @{ Media = 4; Spindle = 0; Volumes = @($script:c) }
+            @{ Media = 0; Spindle = 0; Volumes = @($script:d) }
+            @{ Media = 3; Spindle = 7200; Volumes = @($hdd) }
         ) @{ '11111111-1111-1111-1111-111111111111' = 2; '22222222-2222-2222-2222-222222222222' = 30 }
         $r = @(Test-FpsRow 'storage:ssd_retrim' $pc)
         $r.Count | Should -Be 2
@@ -131,8 +145,8 @@ Describe 'storage:ssd_retrim (per SSD volume)' {
     }
 
     It 'is not applicable without an internal SSD volume (<Media>, <Type>)' -ForEach @(
-        @{ Media = 'HDD'; Spindle = 5400; Type = 'Fixed' }
-        @{ Media = 'SSD'; Spindle = 0; Type = 'Removable' }
+        @{ Media = 3; Spindle = 5400; Type = 3 }
+        @{ Media = 4; Spindle = 0; Type = 2 }
     ) {
         $volume = New-Volume 'F' '44444444-4444-4444-4444-444444444444' $Type
         $pc = New-RetrimPc @(@{ Media = $Media; Spindle = $Spindle; Volumes = @($volume) })

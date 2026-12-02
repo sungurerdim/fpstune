@@ -69,6 +69,7 @@ BeforeAll {
         'VSync@0;151;7764 = disabled // one of disabled, 100%, 50%, 33%, 25%'
     )
     $script:mw4Profile = @(
+        'ADSSensitivity@1;152;35888 = 1.000000 // 0.100000 to 4.000000',
         'ADSTimingSensitivity@1;102;35888 = interpolated // one of immediately, interpolated, delayed',
         'CinematicVolume@0;106;35888 = 1.000000 // 0.000000 to 1.000000',
         'MouseAcceleration@1;122;35888 = 0.000000 // 0.000000 to 10.000000',
@@ -153,6 +154,7 @@ Describe 'game_mw4 rows' {
     BeforeDiscovery {
         $script:mw4Cases = @(
         @{ Row = 'absolute_target_resolution'; Files = 'g'; Keys = @('AbsoluteTargetResolution@0'); Guard = $true; Start = '720P'; Target = 'none'; Stock = 'none' },
+        @{ Row = 'ads_sensitivity'; Files = 'p'; Keys = @('ADSSensitivity@1'); Guard = $true; Start = '0.850000'; Target = '1.000000'; Stock = '1.000000' },
         @{ Row = 'ads_timing_sensitivity'; Files = 'p'; Keys = @('ADSTimingSensitivity@1'); Guard = $false; Start = 'interpolated'; Target = 'immediately'; Stock = 'interpolated' },
         @{ Row = 'anisotropic'; Files = 'g'; Keys = @('TextureFilter@0'); Guard = $false; Start = 'aniso 8x'; Target = 'aniso 2x'; Stock = 'aniso 8x' },
         @{ Row = 'aspect_ratio'; Files = 'g'; Keys = @('AspectRatio@0'); Guard = $true; Start = '5:4'; Target = 'auto'; Stock = 'auto' },
@@ -416,5 +418,64 @@ Describe 'game_mw4: vsync' {
     It 'takes the layer from the frame pacing table: the driver holds V-Sync for every vendor' {
         . (Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) 'FramePacing.ps1')
         foreach ($vendor in 'nvidia', 'amd', 'intel') { (Get-FpsFramePacing -Vendor $vendor -Panels @()).VSync | Should -BeExactly 'driver' }
+    }
+}
+
+Describe 'game_mw4 aim rows (#129 M2)' {
+    It '<Row>: is a manual step, shown only where the game has a profile' -ForEach @(
+        @{ Row = 'focus_behavior' }
+        @{ Row = 'change_zoom_activation' }
+    ) {
+        $pc = New-Mw4Pc
+        (Test-FpsRow "game_mw4:$Row" $pc).Before | Should -Be 'manual'
+        $pc.Log.Count | Should -Be 0
+        (Test-FpsRow "game_mw4:$Row" (New-Mw4Pc -NoGame)).Before | Should -Be 'not-applicable'
+    }
+
+    It '<Row>: changes how aiming feels, so it is offered apart with its cost' -ForEach @(
+        @{ Row = 'ads_sensitivity' }
+        @{ Row = 'ads_timing_sensitivity' }
+    ) {
+        $file = [IO.Path]::Combine((Split-Path -Parent (Split-Path -Parent (Split-Path -Parent $PSScriptRoot))), 'tweaks', 'game_mw4', "$Row.json")
+        $json = [IO.File]::ReadAllText($file, $script:mw4Utf8) | ConvertFrom-Json
+        $json.risk | Should -BeExactly 'advanced'
+        @($json.sources | Where-Object { $_ -is [string] }).Count | Should -BeGreaterOrEqual 2
+    }
+}
+
+# The table the aim rows of MW4 and MW3 rest on (unit M1): a value counts only
+# with pages from two different sites.
+Describe 'aim source table (#129 M1)' {
+    BeforeAll {
+        $tweaks = Join-Path (Split-Path -Parent (Split-Path -Parent (Split-Path -Parent $PSScriptRoot))) 'tweaks'
+        $script:aimTweaks = $tweaks
+        $script:aimValues = @()
+        $inValues = $false
+        foreach ($line in [IO.File]::ReadAllText((Join-Path $tweaks 'aim_sources.md'), $script:mw4Utf8).Split("`n")) {
+            if ($line.StartsWith('## ', [StringComparison]::Ordinal)) { $inValues = ($line.Trim() -ceq '## Values'); continue }
+            if (-not $inValues -or -not $line.StartsWith('| MW', [StringComparison]::Ordinal)) { continue }
+            $cells = @($line.Trim().Trim('|').Split('|') | ForEach-Object { $_.Trim() })
+            $sites = @([regex]::Matches($cells[6], 'https://([^/\s]+)/') | ForEach-Object { $_.Groups[1].Value -creplace '^www\.', '' } | Select-Object -Unique)
+            $script:aimValues += [pscustomobject]@{ Name = ($cells[0] + ' ' + $cells[1] + ' = ' + $cells[2]); Cells = $cells.Count; Sites = $sites; Row = $cells[5] }
+        }
+    }
+
+    It 'holds the values of both games' {
+        $script:aimValues.Count | Should -BeGreaterOrEqual 10
+        @($script:aimValues | Where-Object { $_.Cells -ne 7 }).Name | Should -BeNullOrEmpty
+        @($script:aimValues | Where-Object { $_.Name.StartsWith('MW3 ', [StringComparison]::Ordinal) }).Count | Should -BeGreaterThan 0
+    }
+
+    It 'has no value with pages from fewer than two sites' {
+        @($script:aimValues | Where-Object { $_.Sites.Count -lt 2 }).Name | Should -BeNullOrEmpty
+    }
+
+    It 'names only rows that exist' {
+        $named = @($script:aimValues | ForEach-Object { [regex]::Match($_.Row, '`(game_mw[34]):([a-z0-9_]+)`') } | Where-Object { $_.Success })
+        $named.Count | Should -BeGreaterThan 0
+        foreach ($m in $named) {
+            $file = [IO.Path]::Combine($script:aimTweaks, $m.Groups[1].Value, $m.Groups[2].Value + '.json')
+            (Test-Path -LiteralPath $file) | Should -BeTrue -Because $m.Value
+        }
     }
 }

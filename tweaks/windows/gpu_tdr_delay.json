@@ -1,0 +1,29 @@
+{
+  "kind": "tweak",
+  "guard": true,
+  "title": {
+    "en": "Restore the Windows default graphics driver timeout",
+    "tr": "Grafik sürücüsü zaman aşımını Windows varsayılanına döndür"
+  },
+  "why": {
+    "en": "Another tool can change how long Windows waits for a stalled graphics driver, so a real hang freezes the screen for longer before the driver is reset. Microsoft says end users should not change this value.",
+    "tr": "Başka bir araç, Windows'un takılan grafik sürücüsünü ne kadar bekleyeceğini değiştirebilir; böylece gerçek bir takılmada sürücü sıfırlanana kadar ekran daha uzun süre donar. Microsoft, son kullanıcıların bu değeri değiştirmemesini söylüyor."
+  },
+  "fixed": {
+    "en": "The graphics driver timeout is back to the Windows default, so a stalled driver is reset as quickly as Windows intends.",
+    "tr": "Grafik sürücüsü zaman aşımı Windows varsayılanına döndü, bu yüzden takılan sürücü Windows'un öngördüğü hızda sıfırlanıyor."
+  },
+  "risk": "low",
+  "sources": [
+    "https://learn.microsoft.com/en-us/windows-hardware/drivers/display/tdr-registry-keys"
+  ],
+  "gain": [
+    "experience"
+  ],
+  "restart": "reboot",
+  "detect": "$p = Get-ItemProperty -Path 'HKLM:\\SYSTEM\\CurrentControlSet\\Control\\GraphicsDrivers' -Name TdrDelay -ErrorAction SilentlyContinue; if ($null -eq $p) { 2 } else { [int]$p.TdrDelay }",
+  "target": {
+    "value": 2
+  },
+  "apply": "Remove-ItemProperty -Path 'HKLM:\\SYSTEM\\CurrentControlSet\\Control\\GraphicsDrivers' -Name TdrDelay -ErrorAction Stop"
+}

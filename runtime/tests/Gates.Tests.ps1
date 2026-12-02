@@ -164,7 +164,7 @@ Describe 'LN1 native exe output never feeds detect/applicable/target/instances' 
 
     It 'reports detect = <Command>' -ForEach @(
         @{ Command = '$s = & netsh.exe interface teredo show state; [string]$s.Count' }
-        @{ Command = '"$(powercfg /getactivescheme)".Length.ToString()' }
+        @{ Command = '[string]"$(powercfg /getactivescheme)".Length' }
     ) {
         $root = New-GateRoot -Overlay 'ln1' -Remove @('tweaks/windows/piped.json', 'tweaks/windows/expression.json', 'tweaks/windows/instances.json')
         Edit-GateJson $root 'tweaks/windows/assigned.json' { param($d) Set-Field $d 'detect' $Command }
@@ -187,7 +187,7 @@ Describe 'LN2 human-text properties are never compared or parsed' {
         @{ Field = 'detect'; Command = '(Get-WinEvent -LogName System -MaxEvents 1).Message -replace ''\s'', ''''' }
         @{ Field = 'detect'; Command = '[string]((Get-WinEvent -LogName System -MaxEvents 1).Message | Select-String -Pattern ''error'' -Quiet)' }
         @{ Field = 'detect'; Command = '[string](Select-String -InputObject (Get-CimInstance -ClassName Win32_OperatingSystem).Caption -Pattern ''Pro'' -Quiet)' }
-        @{ Field = 'apply'; Command = '$a = Get-NetAdapter | Where-Object { $_.InterfaceDescription -match ''Realtek'' }; Set-NetAdapterRss -Name $a.Name -Enabled $true' }
+        @{ Field = 'apply'; Command = '$a = Get-NetAdapter | Where-Object { $_.InterfaceDescription -match ''Realtek'' }; Set-NetAdapterRss -Name ([WildcardPattern]::Escape($a.Name)) -Enabled $true' }
     ) {
         $root = New-GateRoot -Overlay 'ln2'
         Edit-GateJson $root 'tweaks/windows/text_compare.json' {
@@ -665,7 +665,7 @@ Describe 'LN2 a human-text property is never selected by name' {
         @{ Field = 'detect'; Command = '[string]@(Get-CimInstance -ClassName Win32_NetworkAdapter | % -MemberName ''Description'')[0]' }
         @{ Field = 'applicable'; Command = '[bool](Get-WinEvent -LogName System -MaxEvents 1 | select -expand Message)' }
         @{ Field = 'instances'; Command = 'Get-NetAdapter -Physical | Select-Object @{ n = ''id''; e = { $_.InterfaceGuid } }, InterfaceDescription' }
-        @{ Field = 'apply'; Command = '$n = Get-NetAdapter | Sort-Object InterfaceDescription | Select-Object -First 1; Set-NetAdapterRss -Name $n.Name -Enabled $true' }
+        @{ Field = 'apply'; Command = '$n = Get-NetAdapter | Sort-Object InterfaceDescription | Select-Object -First 1; Set-NetAdapterRss -Name ([WildcardPattern]::Escape($n.Name)) -Enabled $true' }
     ) {
         $root = New-GateRoot -Overlay 'ln2'
         Edit-GateJson $root 'tweaks/windows/text_compare.json' {

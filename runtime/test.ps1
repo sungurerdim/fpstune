@@ -74,10 +74,24 @@ $config.Output.Verbosity = 'Normal'
 if ($Tag) { $config.Filter.Tag = $Tag }
 if ($ExcludeTag) { $config.Filter.ExcludeTag = $ExcludeTag }
 
-$result = Invoke-Pester -Configuration $config
-
-# Failed tests plus failed blocks/containers (discovery or setup errors) so a
-# broken test file can never read as green.
-$failed = [int]$result.FailedCount + [int]$result.FailedBlocksCount + [int]$result.FailedContainersCount
-Write-Host "Failed: $failed"
-exit $failed
+# A test that throws PipelineStoppedException stops this script too: no line
+# after Invoke-Pester runs and the process would end with exit code 0. The
+# finally block still runs, so the verdict is given there. A run without a
+# result object counts as one failure.
+$result = $null
+try {
+    $result = Invoke-Pester -Configuration $config
+}
+finally {
+    if ($null -eq $result) {
+        [Console]::Error.WriteLine('The run stopped before Pester reported a result.')
+        $failed = 1
+    }
+    else {
+        # Failed tests plus failed blocks/containers (discovery or setup errors) so a
+        # broken test file can never read as green.
+        $failed = [int]$result.FailedCount + [int]$result.FailedBlocksCount + [int]$result.FailedContainersCount
+    }
+    Write-Host "Failed: $failed"
+    exit $failed
+}

@@ -11,6 +11,19 @@
 #       case-sensitively
 #   LN5 a read field runs no Invoke-Expression and no command whose name is
 #       not a literal
+#   LN6 a read field compares no enum or display text: a property compared
+#       to a quoted word is an identifier from the list at LN6 below, or is
+#       cast to a number first; a row with no documented number says why in
+#       gateNote.LN6
+#   LN7 an adapter's .Name goes to -Name of a *-NetAdapter* cmdlet only
+#       through [WildcardPattern]::Escape()
+#   LN8 no command formats or parses by the thread culture: no -f, no
+#       .ToString() without an argument, no Get-Date -Format, no [datetime]
+#       cast of text, no .ToLower()/.ToUpper(), no Parse/TryParse without a
+#       culture
+#   ED1 a row whose apply writes under HKLM:\SOFTWARE\Policies\ reads
+#       EditionID in applicable, or says in gateNote.ED1 why the policy
+#       works on Home
 #   RD1 a read field makes no registry or file write
 #   C4  Turkish letters only in tr fields and runtime/strings/tr.json
 #   C8  one registry write per tweak unless a compound is named
@@ -1055,6 +1068,12 @@ function Invoke-GateRules {
                     if ($field -eq 'apply') { $registryWrites = Get-RegistryWriteCount $ast }
                 }
 
+                # LN6, LN7, LN8, ED1
+                foreach ($reason in @(Get-EnumTextFindings $data)) { Add-Finding 'LN6' $file $reason }
+                foreach ($reason in @(Get-WildcardNameFindings $data)) { Add-Finding 'LN7' $file $reason }
+                foreach ($reason in @(Get-CultureCallFindings $data)) { Add-Finding 'LN8' $file $reason }
+                foreach ($reason in @(Get-EditionFindings $data)) { Add-Finding 'ED1' $file $reason }
+
                 # CL1
                 if ($isCleanup) {
                     foreach ($item in @(Get-CopyTexts $data)) {
@@ -1202,4 +1221,289 @@ function Invoke-GateRules {
     }
     finally { [Threading.Thread]::CurrentThread.CurrentCulture = $culture }
     [pscustomobject]@{ Findings = $findings.ToArray(); Rows = $rows.Count }
+}
+
+# ---- LN6, LN7, LN8, ED1: every Windows language and edition -------------------
+# LN6: properties whose text is an identifier, the same on every Windows
+# language. A property that is not listed here is taken for display or enum
+# text. Add one only with the reason its text is not localized.
+$script:identifierProps = @(
+    @('EditionID', 'the edition identifier in the registry (Core, Professional)'),
+    @('PnPDeviceID', 'the bus path of a device'),
+    @('InstanceId', 'the bus path of a device'),
+    @('DeviceID', 'the bus path of a device'),
+    @('RegistryKeyword', 'the name of a driver registry value'),
+    @('RegistryValue', 'the data of a driver registry value'),
+    @('FeatureName', 'the package name of an optional feature'),
+    @('DestinationPrefix', 'an address prefix'),
+    @('Extension', 'a file name extension'),
+    @('Name', 'the name of a service, registry value, process or file (not of an adapter or device, see below)'),
+    @('Service', 'a service name'),
+    @('TaskPath', 'the folder of a scheduled task'),
+    @('TaskName', 'the name of a scheduled task'),
+    @('SchemeGuid', 'a GUID'),
+    @('Guid', 'a GUID'),
+    @('PSChildName', 'the name of a registry key or file (power:old_fps_balanced_plan reads plan GUIDs from it)'),
+    @('FullyQualifiedErrorId', 'an error id thrown by runtime/GameConfig.ps1 itself (game rows)'),
+    @('SettingName', 'the key of a TCP template, the same word its -SettingName parameter takes (network:tcp_auto_tuning)'),
+    @('Program', 'a firewall filter path or the keyword Any, the same word its -Program parameter takes (network:mw3_firewall_rules)')
+)
+# Name is display text when the command reads an adapter or a device.
+$script:displayNameSourceRe = 'NetAdapter|PnpDevice|Win32_PnP|Win32_NetworkAdapter|Win32_VideoController|Win32_SoundDevice'
+$script:enumCompareRe = '^[ic]?(eq|ne|contains|notcontains|in|notin|match|notmatch|like|notlike)$'
+$script:numberTypeRe = '^(system\.)?(int|int16|int32|int64|long|uint16|uint32|uint64|byte|sbyte|short|single|float|double|decimal|bool|boolean)$'
+# LN8: the types whose Parse and TryParse read text by the thread culture.
+$script:parseTypeRe = '^(system\.)?(int|int16|int32|int64|long|uint16|uint32|uint64|byte|sbyte|short|single|float|double|decimal|bigint|numerics\.biginteger|datetime|datetimeoffset|timespan)$'
+$script:dateTypeRe = '^(system\.)?(datetime|datetimeoffset)$'
+# ED1: the machine policy branch, in the provider, reg.exe and long spellings.
+$script:policyKeyRe = New-Object Text.RegularExpressions.Regex('(HKLM:?|HKEY_LOCAL_MACHINE)\\+SOFTWARE\\+Policies\\', ([Text.RegularExpressions.RegexOptions]'IgnoreCase, CultureInvariant'))
+
+# The parsed command fields of a row (Field, Text, Ast); a field that does not
+# parse is LN3's finding and is left out.
+function Get-ParsedFields($Data, [string[]]$Fields) {
+    foreach ($item in @(Get-CommandFields $Data)) {
+        if ($Fields -and $Fields -cnotcontains $item.Field) { continue }
+        $parsed = Read-Script $item.Text
+        if ($parsed.Errors.Count -eq 0) { [pscustomobject]@{ Field = $item.Field; Text = $item.Text; Ast = $parsed.Ast } }
+    }
+}
+
+# gateNote.<rule> of a row: the reason, '' when it is there but too short to be
+# one, $null when the row has none.
+function Get-GateNote($Data, [string]$Rule) {
+    $notes = $Data.PSObject.Properties['gateNote']
+    if (-not $notes -or $notes.Value -isnot [pscustomobject] -or -not $notes.Value.PSObject.Properties[$Rule]) { return $null }
+    $reason = $notes.Value.PSObject.Properties[$Rule].Value
+    if ($reason -is [string] -and $reason.Trim().Length -ge 20) { return $reason.Trim() }
+    ''
+}
+
+# Findings of one rule after the row's gateNote: a reason excuses them; a note
+# with nothing to excuse, or with no reason, is a finding itself.
+function Select-NotedFindings($Data, [string]$Rule, [string[]]$Reasons) {
+    $note = Get-GateNote $Data $Rule
+    if ($null -eq $note) { return $Reasons }
+    if ($note.Length -eq 0) { return @($Reasons) + "gateNote.$Rule gives no reason (at least 20 characters)" }
+    if (@($Reasons).Count -eq 0) { return @("gateNote.$Rule is set, but the row has nothing for it to excuse; remove it") }
+    @()
+}
+
+# The one expression inside parentheses or a one-element pipeline, else $null.
+function Get-SingleExpression($Node) {
+    while ($true) {
+        if ($Node -is [Management.Automation.Language.ParenExpressionAst]) { $Node = $Node.Pipeline; continue }
+        if ($Node -is [Management.Automation.Language.PipelineAst]) {
+            $elements = @($Node.PipelineElements)
+            if ($elements.Count -ne 1 -or $elements[0] -isnot [Management.Automation.Language.CommandExpressionAst]) { return $null }
+            $Node = $elements[0].Expression
+            continue
+        }
+        return $Node
+    }
+}
+
+# LN6: the property an operand reads: its name, '$_' for the pipeline value,
+# or $null (not a property, cast to a number first, or a registry value read
+# in place).
+function Get-ComparedProperty($Node) {
+    while ($true) {
+        $Node = Get-SingleExpression $Node
+        if ($null -eq $Node) { return $null }
+        if ($Node -is [Management.Automation.Language.ConvertExpressionAst]) {
+            if ($Node.Type.TypeName.Name.ToLowerInvariant() -cmatch $numberTypeRe) { return $null }
+            $Node = $Node.Child
+            continue
+        }
+        if ($Node -is [Management.Automation.Language.IndexExpressionAst]) { $Node = $Node.Target; continue }
+        if ($Node -is [Management.Automation.Language.InvokeMemberExpressionAst]) {
+            if ($Node.Static -or $Node.Member -isnot [Management.Automation.Language.StringConstantExpressionAst] -or $keepTextMethods -notcontains $Node.Member.Value) { return $null }
+            $Node = $Node.Expression
+            continue
+        }
+        if ($Node -is [Management.Automation.Language.MemberExpressionAst]) {
+            if ($Node.Static -or $Node.Member -isnot [Management.Automation.Language.StringConstantExpressionAst]) { return $null }
+            # (Get-ItemProperty ...).X is registry data read in place, not display text.
+            if ($Node.Expression -is [Management.Automation.Language.ParenExpressionAst] -and $Node.Expression.Pipeline -is [Management.Automation.Language.PipelineAst]) {
+                $source = @($Node.Expression.Pipeline.PipelineElements)
+                if ($source.Count -eq 1 -and $source[0] -is [Management.Automation.Language.CommandAst] -and (Get-LowerName $source[0]) -cmatch '^(get-itemproperty|gp)$') { return $null }
+            }
+            return $Node.Member.Value
+        }
+        if ($Node -is [Management.Automation.Language.VariableExpressionAst] -and '_', 'PSItem' -contains $Node.VariablePath.UserPath) { return '$_' }
+        return $null
+    }
+}
+
+# LN6: the first quoted word of an operand (a string in quotes that holds a
+# letter; in a pattern, a class such as \d is not a letter), or $null.
+function Get-QuotedWord($Node, [bool]$Pattern) {
+    $single = Get-SingleExpression $Node
+    if ($single) { $Node = $single }
+    $strings = @()
+    if ($Node -is [Management.Automation.Language.StringConstantExpressionAst] -or $Node -is [Management.Automation.Language.ExpandableStringExpressionAst]) { $strings = @($Node) }
+    elseif ($Node -is [Management.Automation.Language.ArrayLiteralAst] -or $Node -is [Management.Automation.Language.ArrayExpressionAst]) {
+        $strings = @(Find-Ast $Node ([Management.Automation.Language.StringConstantExpressionAst]))
+    }
+    foreach ($string in $strings) {
+        if ($string -is [Management.Automation.Language.StringConstantExpressionAst] -and $string.StringConstantType -eq [Management.Automation.Language.StringConstantType]::BareWord) { continue }
+        $value = [string]$string.Value
+        $letters = $value
+        if ($Pattern) { $letters = $value -creplace '\\[A-Za-z]', '' }
+        if ($letters -cmatch '[A-Za-z]') { return $value }
+    }
+    $null
+}
+
+function Test-IdentifierProperty([string]$Name, [string]$FieldText) {
+    foreach ($pair in $identifierProps) {
+        if (-not [string]::Equals($pair[0], $Name, [StringComparison]::OrdinalIgnoreCase)) { continue }
+        if ([string]::Equals($Name, 'Name', [StringComparison]::OrdinalIgnoreCase) -and $FieldText -cmatch $displayNameSourceRe) { return $false }
+        return $true
+    }
+    $false
+}
+
+# LN6: the reasons the read fields of a row compare enum or display text.
+function Get-EnumTextFindings($Data) {
+    $reasons = New-Object Collections.Generic.List[string]
+    foreach ($item in @(Get-ParsedFields $Data @('applicable', 'instances', 'detect', 'volume', 'target.command'))) {
+        $hits = New-Object Collections.Generic.List[object]
+        foreach ($binary in (Find-Ast $item.Ast ([Management.Automation.Language.BinaryExpressionAst]))) {
+            $operator = $binary.Operator.ToString().ToLowerInvariant()
+            if ($operator -cnotmatch $enumCompareRe) { continue }
+            $pattern = $operator -cmatch 'match$'
+            foreach ($sides in @(@($binary.Left, $binary.Right), @($binary.Right, $binary.Left))) {
+                $property = Get-ComparedProperty $sides[0]
+                $word = Get-QuotedWord $sides[1] $pattern
+                if ($property -and $null -ne $word) { $hits.Add(@($property, $word, "-$operator")) }
+            }
+        }
+        foreach ($command in (Find-Ast $item.Ast ([Management.Automation.Language.CommandAst]))) {
+            if ((Get-LowerName $command) -cnotmatch '^(where-object|where|\?)$') { continue }
+            $elements = @($command.CommandElements)
+            if ($elements.Count -lt 4 -or $elements[1] -isnot [Management.Automation.Language.StringConstantExpressionAst]) { continue }
+            for ($i = 2; $i -lt $elements.Count - 1; $i++) {
+                if ($elements[$i] -isnot [Management.Automation.Language.CommandParameterAst]) { continue }
+                $operator = $elements[$i].ParameterName.ToLowerInvariant()
+                if ($operator -cnotmatch $enumCompareRe) { continue }
+                $word = Get-QuotedWord $elements[$i + 1] ($operator -cmatch 'match$')
+                if ($null -ne $word) { $hits.Add(@($elements[1].Value, $word, "-$operator")) }
+            }
+        }
+        foreach ($switch in (Find-Ast $item.Ast ([Management.Automation.Language.SwitchStatementAst]))) {
+            $property = Get-ComparedProperty $switch.Condition
+            if (-not $property) { continue }
+            foreach ($clause in @($switch.Clauses)) {
+                $word = Get-QuotedWord $clause.Item1 $false
+                if ($null -ne $word) { $hits.Add(@($property, $word, 'switch')) }
+            }
+        }
+        foreach ($hit in $hits) {
+            # A human-text property is LN2's finding.
+            if ($humanProps -contains $hit[0]) { continue }
+            if ($hit[0] -ceq '$_') {
+                $reasons.Add("$($item.Field) compares the pipeline value to the word '$($hit[1])' ($($hit[2])), and the gate cannot see which property it is; read a number and cast it with [int]")
+            }
+            elseif (-not (Test-IdentifierProperty $hit[0] $item.Text)) {
+                $reasons.Add("$($item.Field) compares $($hit[0]) to the word '$($hit[1])' ($($hit[2])); that text may differ by Windows language. Read the numeric property and cast it with [int], or list $($hit[0]) as an identifier with its reason")
+            }
+        }
+    }
+    Select-NotedFindings $Data 'LN6' @($reasons | Select-Object -Unique)
+}
+
+# LN7: the reasons a command hands an adapter's own name to a wildcard parameter.
+function Get-WildcardNameFindings($Data) {
+    $reasons = New-Object Collections.Generic.List[string]
+    foreach ($item in @(Get-ParsedFields $Data @())) {
+        foreach ($command in (Find-Ast $item.Ast ([Management.Automation.Language.CommandAst]))) {
+            if ((Get-LowerName $command) -cnotmatch '^[a-z]+-netadapter') { continue }
+            $elements = @($command.CommandElements)
+            for ($i = 1; $i -lt $elements.Count; $i++) {
+                if ($elements[$i] -isnot [Management.Automation.Language.CommandParameterAst] -or $elements[$i].ParameterName.ToLowerInvariant() -cne 'name') { continue }
+                $argument = $elements[$i].Argument
+                if (-not $argument -and $i + 1 -lt $elements.Count) { $argument = $elements[$i + 1] }
+                if (-not $argument) { continue }
+                foreach ($member in (Find-Ast $argument ([Management.Automation.Language.MemberExpressionAst]))) {
+                    if ($member -is [Management.Automation.Language.InvokeMemberExpressionAst] -or $member.Static) { continue }
+                    if ($member.Member -isnot [Management.Automation.Language.StringConstantExpressionAst] -or $member.Member.Value.ToLowerInvariant() -cne 'name') { continue }
+                    $escaped = $false
+                    for ($up = $member.Parent; $null -ne $up -and -not [object]::ReferenceEquals($up, $command); $up = $up.Parent) {
+                        if ($up -is [Management.Automation.Language.InvokeMemberExpressionAst] -and $up.Static -and
+                            $up.Expression -is [Management.Automation.Language.TypeExpressionAst] -and
+                            $up.Expression.TypeName.Name.ToLowerInvariant() -cmatch '^((system\.)?management\.automation\.)?wildcardpattern$' -and
+                            $up.Member -is [Management.Automation.Language.StringConstantExpressionAst] -and $up.Member.Value.ToLowerInvariant() -ceq 'escape') { $escaped = $true }
+                    }
+                    if (-not $escaped) {
+                        $reasons.Add("$($item.Field) passes $($member.Extent.Text) to -Name of $($command.GetCommandName()), which reads [ ] * ? in a name as a pattern; pass ([WildcardPattern]::Escape($($member.Extent.Text)))")
+                    }
+                }
+            }
+        }
+    }
+    @($reasons | Select-Object -Unique)
+}
+
+# ED1: a machine policy can depend on the edition; the row says for which it works.
+function Get-EditionFindings($Data) {
+    $reasons = @()
+    $apply = $Data.PSObject.Properties['apply']
+    $writesPolicy = $apply -and $apply.Value -is [string] -and $policyKeyRe.IsMatch($apply.Value)
+    $applicable = $Data.PSObject.Properties['applicable']
+    $readsEdition = $applicable -and $applicable.Value -is [string] -and $applicable.Value -cmatch '\bEditionID\b'
+    if ($writesPolicy -and -not $readsEdition) {
+        $reasons = @('apply writes under HKLM:\SOFTWARE\Policies\ and applicable does not read EditionID. A policy can be ignored on Home: check the edition, or give the reason it works on Home in gateNote.ED1')
+    }
+    Select-NotedFindings $Data 'ED1' $reasons
+}
+
+# LN8: the reasons a command formats or parses by the thread culture.
+function Get-CultureCallFindings($Data) {
+    $reasons = New-Object Collections.Generic.List[string]
+    foreach ($item in @(Get-ParsedFields $Data @())) {
+        $field = $item.Field
+        foreach ($binary in (Find-Ast $item.Ast ([Management.Automation.Language.BinaryExpressionAst]))) {
+            if ($binary.Operator -eq [Management.Automation.Language.TokenKind]::Format) { $reasons.Add("$field uses -f, which formats numbers and dates by the thread culture; join text with + or cast with [string]") }
+            if ($binary.Operator -eq [Management.Automation.Language.TokenKind]::As -and $binary.Right -is [Management.Automation.Language.TypeExpressionAst] -and
+                $binary.Right.TypeName.Name.ToLowerInvariant() -cmatch $dateTypeRe) { $reasons.Add("$field reads a date from text with -as; build the date from its numbers") }
+        }
+        foreach ($call in (Find-Ast $item.Ast ([Management.Automation.Language.InvokeMemberExpressionAst]))) {
+            if ($call.Member -isnot [Management.Automation.Language.StringConstantExpressionAst]) { continue }
+            $method = $call.Member.Value.ToLowerInvariant()
+            $arguments = @($call.Arguments | Where-Object { $null -ne $_ })
+            if ($call.Static) {
+                if ($method -cnotmatch '^(try)?parse(exact)?$' -or $call.Expression -isnot [Management.Automation.Language.TypeExpressionAst]) { continue }
+                if ($call.Expression.TypeName.Name.ToLowerInvariant() -cnotmatch $parseTypeRe) { continue }
+                $culture = $false
+                foreach ($argument in $arguments) { if ($argument.Extent.Text.IndexOf('Culture', [StringComparison]::OrdinalIgnoreCase) -ge 0) { $culture = $true } }
+                if (-not $culture) { $reasons.Add("$field calls $($call.Expression.Extent.Text)::$($call.Member.Value) without a culture, so it reads text by the thread culture; pass [Globalization.CultureInfo]::InvariantCulture") }
+                continue
+            }
+            if ($arguments.Count -gt 0) { continue }
+            if ($method -ceq 'tolower' -or $method -ceq 'toupper') { $reasons.Add("$field calls .$($call.Member.Value)(), which folds case by the thread culture; use .$($call.Member.Value)Invariant()") }
+            elseif ($method -ceq 'tostring') {
+                $receiver = Get-SingleExpression $call.Expression
+                $isText = $receiver -is [Management.Automation.Language.StringConstantExpressionAst] -or $receiver -is [Management.Automation.Language.ExpandableStringExpressionAst] -or
+                    ($receiver -is [Management.Automation.Language.ConvertExpressionAst] -and $receiver.Type.TypeName.Name.ToLowerInvariant() -cmatch '^(system\.)?string$')
+                if (-not $isText) { $reasons.Add("$field calls .ToString() with no argument, which formats a number or date by the thread culture; cast with [string]") }
+            }
+        }
+        foreach ($command in (Find-Ast $item.Ast ([Management.Automation.Language.CommandAst]))) {
+            if ((Get-LowerName $command) -cne 'get-date') { continue }
+            foreach ($element in $command.CommandElements) {
+                if ($element -isnot [Management.Automation.Language.CommandParameterAst]) { continue }
+                $name = $element.ParameterName.ToLowerInvariant()
+                if ('format'.StartsWith($name, [StringComparison]::Ordinal) -or ($name.Length -ge 2 -and 'uformat'.StartsWith($name, [StringComparison]::Ordinal))) {
+                    $reasons.Add("$field calls Get-Date -$($element.ParameterName), which writes month and day names in the thread culture; read the numeric parts of the date")
+                }
+            }
+        }
+        foreach ($convert in (Find-Ast $item.Ast ([Management.Automation.Language.ConvertExpressionAst]))) {
+            if ($convert.Type.TypeName.Name.ToLowerInvariant() -cnotmatch $dateTypeRe) { continue }
+            $child = Get-SingleExpression $convert.Child
+            if ($child -is [Management.Automation.Language.ConstantExpressionAst] -and $child -isnot [Management.Automation.Language.StringConstantExpressionAst]) { continue }
+            $reasons.Add("$field casts $($convert.Child.Extent.Text) to $($convert.Type.Extent.Text); build the date from its numbers, not from text")
+        }
+    }
+    @($reasons | Select-Object -Unique)
 }

@@ -406,4 +406,19 @@ Describe 'adapters:wifi_transmit_power' {
         $pc = New-NicPc @(@{ Name = 'Wi-Fi'; Id = 'PCI\VEN_14C3&DEV_0616\1'; Medium = 9; Props = @{ 'RoamAggressiveness' = @{ Value = 2; Valid = @('0', '1', '2'); Default = '2' } } })
         (Test-FpsRow 'adapters:wifi_transmit_power' $pc).Before | Should -Be 'not-applicable'
     }
+
+    It 'reads negative values of the driver''s list the same under a culture with another minus sign' {
+        # The driver writes '-1' whatever the Windows language; a culture whose
+        # negative sign is not '-' must not make the list read as empty (gate LN8).
+        $pc = New-NicPc @(@{ Name = 'Wi-Fi'; Id = 'PCI\VEN_8086&DEV_2725\1'; Medium = 9; Props = @{ 'IbssTxPower' = @{ Value = -2; Valid = @('-2', '-1'); Default = '-1' } } })
+        $before = [Threading.Thread]::CurrentThread.CurrentCulture
+        $other = $before.Clone()
+        $other.NumberFormat.NegativeSign = '~'
+        [Threading.Thread]::CurrentThread.CurrentCulture = $other
+        try { $r = @(Test-FpsRow 'adapters:wifi_transmit_power' $pc) }
+        finally { [Threading.Thread]::CurrentThread.CurrentCulture = $before }
+        $r.Count | Should -Be 1
+        $r[0].Before | Should -Be 'will-fix'
+        $r[0].Target | Should -Be '-1'
+    }
 }

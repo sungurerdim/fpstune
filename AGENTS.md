@@ -54,8 +54,20 @@ Affected: ...`), Scope, To do (`task — verify: check → signal`), Verificatio
 - Read `[CultureInfo]::CurrentCulture`; in 5.1 `Get-Culture` ignores a later thread culture.
 - Never parse the human-language output of a Windows tool (gates LN1, LN2). Numeric enums,
   GUIDs, registry values and cmdlet objects only: the same row must work on every language.
+- Every row works on every Windows 11 language and edition, and four gate rules hold it.
+  LN6: a read field compares a property to a quoted word only when the property is on the
+  identifier list in `runtime/GateRules.ps1` or is cast to a number. LN7: an adapter's
+  `.Name` reaches `-Name` only through `[WildcardPattern]::Escape()`. LN8: no `-f`, no
+  `.ToString()` without an argument, no `Get-Date -Format`, no `[datetime]` cast of text,
+  no `.ToLower()`/`.ToUpper()`, no `Parse`/`TryParse` without a culture. ED1: a row that
+  writes under `HKLM:\SOFTWARE\Policies\` reads `EditionID` in `applicable`. A row that
+  cannot satisfy LN6 or ED1 says why in its `gateNote` field (schema); the gate fails a
+  note with nothing to excuse.
 - The tool leaves no file of its own (gate FS1). A game's own config file, written only by
   `runtime/GameConfig.ps1`, and the Windows restore point are the two things it writes.
+  One exception, D-36: the doctor may download one pinned PresentMon release
+  (`runtime/doctor/PresentMon.ps1`), only after the user agrees at each first use, into a
+  temp folder it removes when it ends. The main one line never downloads anything.
 - The owner's PC is tr-TR. A test that is green only under en-US is red.
 - A rule is enforced by a gate rule or a test, not by prose; each is seen red once first.
 
@@ -228,6 +240,19 @@ runtime/
   Journal.ps1     this run's record, in memory; never a setting value.
   Main.ps1        the flow: detect, summary, Enter, advanced question, closing.
   GameConfig.ps1  the one reader and writer of a game's own config file.
+  Native.ps1      the one in-memory caller of a system library export (D-24); a
+                  lazy module, loaded only for a row that says needs: native.
+  Wlan.ps1        the Wi-Fi link in wlanapi.dll's numbers (signal, cipher, band),
+                  through Native.ps1; never the text of netsh.
+  VendorGate.ps1  Test-FpsRenderingVendor: which vendor's GPU games render on,
+                  from driver and memory, never a model list.
+  Nvidia.ps1      reads, writes and restores one NVIDIA driver setting of the
+                  global profile, through Native.ps1.
+  FramePacing.ps1 VRR panels and the frame cap derived from the panel's own
+                  refresh rate (D-8).
+  doctor/         the measuring half (#131): Sampler.ps1 is the shared core;
+                  Throttle, Gpu, Network, Process and Health are one signal each;
+                  PresentMon.ps1 reads frame times and is the D-36 download.
   GateRules.ps1   every gate rule and its list; gate.ps1 is the command line.
   run.ps1         bootstrap template: preflight, elevation, download, hash check.
   test.ps1        the one Pester entry.

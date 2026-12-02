@@ -1,0 +1,30 @@
+{
+  "kind": "tweak",
+  "title": {
+    "en": "Restore the display's own resolution in Modern Warfare 4",
+    "tr": "Modern Warfare 4'te ekranın kendi çözünürlüğüne dön"
+  },
+  "why": {
+    "en": "A fixed render size makes the game ignore the display it runs on. The picture is then stretched to fit, and a distant enemy turns into a smear.",
+    "tr": "Sabit bir çizim boyutu, oyunun üzerinde çalıştığı ekranı yok saymasına yol açar. Görüntü ekrana sığdırılmak için gerilir ve uzaktaki düşman bulanık bir lekeye döner."
+  },
+  "fixed": {
+    "en": "The game draws for the display it is on again.",
+    "tr": "Oyun yeniden üzerinde çalıştığı ekrana göre çizim yapıyor."
+  },
+  "risk": "low",
+  "sources": [
+    {
+      "gameFile": "players/s.*.cod26.txt",
+      "quote": "AbsoluteTargetResolution@0"
+    }
+  ],
+  "gain": ["experience"],
+  "restart": "none",
+  "guard": true,
+  "perUser": true,
+  "applicable": "@(foreach ($f in @(Get-FpsMw4File -Kind global)) { foreach ($k in @('AbsoluteTargetResolution@0')) { try { Get-FpsGameValue -Path $f -Format line -Key $k } catch { } } }).Count -gt 0",
+  "detect": "$v = @(@(foreach ($f in @(Get-FpsMw4File -Kind global)) { foreach ($k in @('AbsoluteTargetResolution@0')) { try { Get-FpsGameValue -Path $f -Format line -Key $k } catch { } } }) | Select-Object -Unique); if ($v.Count -eq 0) { throw 'The key was not read.' }; if ($v.Count -eq 1) { [string]$v[0] } else { 'mixed' }",
+  "target": { "value": "none" },
+  "apply": "foreach ($f in @(Get-FpsMw4File -Kind global)) { foreach ($k in @('AbsoluteTargetResolution@0')) { $has = $true; try { [void](Get-FpsGameValue -Path $f -Format line -Key $k) } catch { $has = $false }; if ($has) { [void](Set-FpsGameValue -Path $f -Format line -Key $k -Value ([string]$Target) -Game mw4) } } }"
+}

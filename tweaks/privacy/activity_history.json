@@ -1,0 +1,34 @@
+{
+  "kind": "tweak",
+  "title": {
+    "en": "Stop Windows from collecting activity history",
+    "tr": "Windows'un etkinlik geçmişi toplamasını durdur"
+  },
+  "why": {
+    "en": "Windows keeps a record of the apps and files you open and can sync it to your Microsoft account. Turning it off ends that background collecting.",
+    "tr": "Windows açtığınız uygulama ve dosyaların kaydını tutar ve bunu Microsoft hesabınızla eşitleyebilir. Kapatmak bu arka plan toplama işini sona erdirir."
+  },
+  "fixed": {
+    "en": "Windows no longer collects or syncs activity history on this PC.",
+    "tr": "Windows artık bu bilgisayarda etkinlik geçmişi toplamıyor ve eşitlemiyor."
+  },
+  "risk": "low",
+  "riskNote": {
+    "en": "Windows Settings then shows this option as managed by your organization.",
+    "tr": "Windows Ayarları bundan sonra bu seçeneği kuruluşunuz tarafından yönetiliyor olarak gösterir."
+  },
+  "sources": [
+    "https://learn.microsoft.com/en-us/windows/client-management/mdm/policy-csp-privacy#enableactivityfeed"
+  ],
+  "gain": [
+    "privacy"
+  ],
+  "restart": "none",
+  "applicable": "[string](Get-ItemProperty -Path 'HKLM:\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion' -ErrorAction Stop).EditionID -cnotmatch '^Core'",
+  "detect": "$p = Get-ItemProperty -Path 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\System' -ErrorAction SilentlyContinue; if ($null -eq $p -or $null -eq $p.EnableActivityFeed) { 1 } else { [int]$p.EnableActivityFeed }",
+  "target": {
+    "value": 0
+  },
+  "apply": "$k = 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\System'; if (-not (Test-Path -LiteralPath $k)) { New-Item -Path $k -Force | Out-Null }; Set-ItemProperty -LiteralPath $k -Name EnableActivityFeed -Value ([int]$Target) -Type DWord -ErrorAction Stop",
+  "revert": "Remove-ItemProperty -Path 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\System' -Name EnableActivityFeed -ErrorAction SilentlyContinue"
+}

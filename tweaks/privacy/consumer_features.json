@@ -1,0 +1,30 @@
+{
+  "kind": "tweak",
+  "title": {
+    "en": "Turn off suggested apps and offers from Microsoft",
+    "tr": "Microsoft'un önerdiği uygulama ve teklifleri kapat"
+  },
+  "why": {
+    "en": "Windows can add suggested apps to Start and install promoted apps on its own. Turning this off keeps apps you did not ask for off the PC.",
+    "tr": "Windows, Başlat menüsüne önerilen uygulamalar ekleyebilir ve tanıtılan uygulamaları kendiliğinden kurabilir. Bunu kapatmak, istemediğiniz uygulamaları bilgisayardan uzak tutar."
+  },
+  "fixed": {
+    "en": "Windows no longer adds suggested or promoted apps to this PC.",
+    "tr": "Windows artık bu bilgisayara önerilen ya da tanıtılan uygulamalar eklemiyor."
+  },
+  "risk": "low",
+  "sources": [
+    "https://learn.microsoft.com/en-us/windows/client-management/mdm/policy-csp-experience#allowwindowsconsumerfeatures"
+  ],
+  "gain": [
+    "privacy"
+  ],
+  "restart": "none",
+  "applicable": "[string](Get-ItemProperty -Path 'HKLM:\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion' -ErrorAction Stop).EditionID -cmatch '^(Enterprise|Education|IoTEnterprise)'",
+  "detect": "$p = Get-ItemProperty -Path 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\CloudContent' -ErrorAction SilentlyContinue; if ($null -eq $p -or $null -eq $p.DisableWindowsConsumerFeatures) { 0 } else { [int]$p.DisableWindowsConsumerFeatures }",
+  "target": {
+    "value": 1
+  },
+  "apply": "$k = 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\CloudContent'; if (-not (Test-Path -LiteralPath $k)) { New-Item -Path $k -Force | Out-Null }; Set-ItemProperty -LiteralPath $k -Name DisableWindowsConsumerFeatures -Value ([int]$Target) -Type DWord -ErrorAction Stop",
+  "revert": "Remove-ItemProperty -Path 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\CloudContent' -Name DisableWindowsConsumerFeatures -ErrorAction SilentlyContinue"
+}

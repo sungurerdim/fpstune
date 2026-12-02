@@ -1,0 +1,35 @@
+{
+  "kind": "tweak",
+  "title": {
+    "en": "Turn off the advertising ID",
+    "tr": "Reklam kimliğini kapat"
+  },
+  "why": {
+    "en": "Windows gives each account an ID that apps can read to follow one person across apps for ads. With it off, no app on this PC can read it.",
+    "tr": "Windows her hesaba, uygulamaların reklam için bir kişiyi uygulamalar arasında izlemekte kullanabildiği bir kimlik verir. Kapalıyken bu bilgisayardaki hiçbir uygulama onu okuyamaz."
+  },
+  "fixed": {
+    "en": "The advertising ID is now off for every account on this PC.",
+    "tr": "Reklam kimliği artık bu bilgisayardaki her hesap için kapalı."
+  },
+  "risk": "low",
+  "riskNote": {
+    "en": "Windows Settings then shows this option as managed by your organization.",
+    "tr": "Windows Ayarları bundan sonra bu seçeneği kuruluşunuz tarafından yönetiliyor olarak gösterir."
+  },
+  "sources": [
+    "https://learn.microsoft.com/en-us/windows/client-management/mdm/policy-csp-privacy#disableadvertisingid",
+    "https://learn.microsoft.com/en-us/windows/privacy/manage-connections-from-windows-operating-system-components-to-microsoft-services"
+  ],
+  "gain": [
+    "privacy"
+  ],
+  "restart": "none",
+  "applicable": "[string](Get-ItemProperty -Path 'HKLM:\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion' -ErrorAction Stop).EditionID -cnotmatch '^Core'",
+  "detect": "$p = Get-ItemProperty -Path 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\AdvertisingInfo' -ErrorAction SilentlyContinue; if ($null -eq $p -or $null -eq $p.DisabledByGroupPolicy) { 0 } else { [int]$p.DisabledByGroupPolicy }",
+  "target": {
+    "value": 1
+  },
+  "apply": "$k = 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\AdvertisingInfo'; if (-not (Test-Path -LiteralPath $k)) { New-Item -Path $k -Force | Out-Null }; Set-ItemProperty -LiteralPath $k -Name DisabledByGroupPolicy -Value ([int]$Target) -Type DWord -ErrorAction Stop",
+  "revert": "Remove-ItemProperty -Path 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\AdvertisingInfo' -Name DisabledByGroupPolicy -ErrorAction SilentlyContinue"
+}

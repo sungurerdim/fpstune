@@ -1,0 +1,35 @@
+{
+  "kind": "tweak",
+  "title": {
+    "en": "Turn off web results in Windows Search",
+    "tr": "Windows Arama'da web sonuçlarını kapat"
+  },
+  "why": {
+    "en": "What you type into Start search is also sent to the web to fetch online results. With this off, search stays on this PC.",
+    "tr": "Başlat aramasına yazdıklarınız, çevrimiçi sonuç getirmek için web'e de gönderilir. Kapalıyken arama bu bilgisayarda kalır."
+  },
+  "fixed": {
+    "en": "Windows Search now shows results from this PC only.",
+    "tr": "Windows Arama artık yalnızca bu bilgisayardaki sonuçları gösteriyor."
+  },
+  "risk": "advanced",
+  "riskNote": {
+    "en": "Start search stops showing web results and answers; only apps, files and settings on this PC are found.",
+    "tr": "Başlat araması web sonuçlarını ve yanıtlarını göstermeyi bırakır; yalnızca bu bilgisayardaki uygulamalar, dosyalar ve ayarlar bulunur."
+  },
+  "sources": [
+    "https://learn.microsoft.com/en-us/windows/client-management/mdm/policy-csp-search#donotusewebresults",
+    "https://learn.microsoft.com/en-us/windows/privacy/manage-connections-from-windows-operating-system-components-to-microsoft-services"
+  ],
+  "gain": [
+    "privacy"
+  ],
+  "restart": "none",
+  "applicable": "[string](Get-ItemProperty -Path 'HKLM:\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion' -ErrorAction Stop).EditionID -cmatch '^(Enterprise|Education|IoTEnterprise)'",
+  "detect": "$p = Get-ItemProperty -Path 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\Windows Search' -ErrorAction SilentlyContinue; if ($null -eq $p -or $null -eq $p.ConnectedSearchUseWeb) { 1 } else { [int]$p.ConnectedSearchUseWeb }",
+  "target": {
+    "value": 0
+  },
+  "apply": "$k = 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\Windows Search'; if (-not (Test-Path -LiteralPath $k)) { New-Item -Path $k -Force | Out-Null }; Set-ItemProperty -LiteralPath $k -Name ConnectedSearchUseWeb -Value ([int]$Target) -Type DWord -ErrorAction Stop",
+  "revert": "Remove-ItemProperty -Path 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\Windows Search' -Name ConnectedSearchUseWeb -ErrorAction SilentlyContinue"
+}

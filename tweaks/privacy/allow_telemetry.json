@@ -1,0 +1,34 @@
+{
+  "kind": "tweak",
+  "title": {
+    "en": "Limit Windows diagnostic data to the required level",
+    "tr": "Windows tanılama verisini gerekli düzeyle sınırla"
+  },
+  "why": {
+    "en": "Windows can send optional diagnostic data about how the PC and its apps are used to Microsoft. This holds it at the required level, whatever is chosen in Settings.",
+    "tr": "Windows, bilgisayarın ve uygulamaların nasıl kullanıldığına dair isteğe bağlı tanılama verilerini Microsoft'a gönderebilir. Bu ayar, Ayarlar'da ne seçilirse seçilsin veriyi gerekli düzeyde tutar."
+  },
+  "fixed": {
+    "en": "Windows now sends only the required diagnostic data.",
+    "tr": "Windows artık yalnızca gerekli tanılama verisini gönderiyor."
+  },
+  "risk": "low",
+  "riskNote": {
+    "en": "Windows Settings then shows this option as managed by your organization.",
+    "tr": "Windows Ayarları bundan sonra bu seçeneği kuruluşunuz tarafından yönetiliyor olarak gösterir."
+  },
+  "sources": [
+    "https://learn.microsoft.com/en-us/windows/client-management/mdm/policy-csp-system#allowtelemetry"
+  ],
+  "gain": [
+    "privacy"
+  ],
+  "restart": "none",
+  "applicable": "[string](Get-ItemProperty -Path 'HKLM:\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion' -ErrorAction Stop).EditionID -cnotmatch '^Core'",
+  "detect": "$p = Get-ItemProperty -Path 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\DataCollection' -ErrorAction SilentlyContinue; $null -ne $p -and $null -ne $p.AllowTelemetry -and [int]$p.AllowTelemetry -le 1",
+  "target": {
+    "value": true
+  },
+  "apply": "$k = 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\DataCollection'; if (-not (Test-Path -LiteralPath $k)) { New-Item -Path $k -Force | Out-Null }; Set-ItemProperty -LiteralPath $k -Name AllowTelemetry -Value 1 -Type DWord -ErrorAction Stop",
+  "revert": "Remove-ItemProperty -Path 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\DataCollection' -Name AllowTelemetry -ErrorAction SilentlyContinue"
+}

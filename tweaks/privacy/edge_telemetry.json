@@ -1,0 +1,30 @@
+{
+  "kind": "tweak",
+  "title": {
+    "en": "Limit the diagnostic data Edge sends",
+    "tr": "Edge'in gönderdiği tanılama verisini sınırla"
+  },
+  "why": {
+    "en": "Edge can send optional data about how you browse to Microsoft; this keeps it to the required data only. Edge then shows the setting as managed by your organization.",
+    "tr": "Edge, tarayıcıyı nasıl kullandığınıza dair isteğe bağlı verileri Microsoft'a gönderebilir; bu ayar onu yalnızca gerekli veriyle sınırlar. Edge bundan sonra ayarı kuruluşunuz tarafından yönetiliyor olarak gösterir."
+  },
+  "fixed": {
+    "en": "Edge now sends only the required diagnostic data.",
+    "tr": "Edge artık yalnızca gerekli tanılama verisini gönderiyor."
+  },
+  "risk": "low",
+  "sources": [
+    "https://learn.microsoft.com/en-us/deployedge/microsoft-edge-browser-policies/diagnosticdata"
+  ],
+  "gain": [
+    "privacy"
+  ],
+  "restart": "none",
+  "applicable": "[bool](Test-Path -LiteralPath 'HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\App Paths\\msedge.exe')",
+  "detect": "$p = Get-ItemProperty -Path 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Edge' -ErrorAction SilentlyContinue; $null -ne $p -and $null -ne $p.DiagnosticData -and [int]$p.DiagnosticData -le 1",
+  "target": {
+    "value": true
+  },
+  "apply": "$k = 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Edge'; if (-not (Test-Path -LiteralPath $k)) { New-Item -Path $k -Force | Out-Null }; Set-ItemProperty -LiteralPath $k -Name DiagnosticData -Value 1 -Type DWord -ErrorAction Stop",
+  "revert": "Remove-ItemProperty -Path 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Edge' -Name DiagnosticData -ErrorAction SilentlyContinue"
+}

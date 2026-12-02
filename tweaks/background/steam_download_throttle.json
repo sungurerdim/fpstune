@@ -1,0 +1,34 @@
+{
+  "kind": "tweak",
+  "title": {
+    "en": "Remove the Steam download speed cap",
+    "tr": "Steam indirme hızı sınırını kaldır"
+  },
+  "why": {
+    "en": "Steam downloads at the full speed of the line unless a cap is set. A cap left behind makes every game update take longer than the line allows.",
+    "tr": "Steam, bir sınır ayarlanmadıkça hattın tam hızıyla indirir. Geride kalmış bir sınır, her oyun güncellemesinin hattın izin verdiğinden uzun sürmesine yol açar."
+  },
+  "fixed": {
+    "en": "Steam downloads at the full speed of the line again.",
+    "tr": "Steam yeniden hattın tam hızıyla indiriyor."
+  },
+  "risk": "low",
+  "riskNote": {
+    "en": "If you set this cap yourself to leave room for other devices on the same line, set it again in the Steam download settings.",
+    "tr": "Bu sınırı aynı hattaki diğer cihazlara yer bırakmak için kendiniz koyduysanız, Steam indirme ayarlarından yeniden ayarlayın."
+  },
+  "sources": [
+    "https://help.steampowered.com/en/faqs/view/163C-7C89-406E-2F63"
+  ],
+  "gain": [
+    "network"
+  ],
+  "restart": "none",
+  "guard": true,
+  "applicable": "$s = @(Get-FpsSteamLibrary)[0]; if (-not $s) { $false } else { $f = Join-Path -Path (Join-Path -Path $s -ChildPath 'config') -ChildPath 'config.vdf'; try { $null -ne (Get-FpsGameValue -Path $f -Format keyvalues -Key @('InstallConfigStore', 'Software', 'Valve', 'Steam', 'DownloadThrottleKbps')) } catch { $m = [string]$_.Exception.Message; if ($m -clike 'key-missing*' -or $m -clike 'file-missing*') { $false } else { throw } } }",
+  "detect": "$s = @(Get-FpsSteamLibrary)[0]; $f = Join-Path -Path (Join-Path -Path $s -ChildPath 'config') -ChildPath 'config.vdf'; $v = [string](Get-FpsGameValue -Path $f -Format keyvalues -Key @('InstallConfigStore', 'Software', 'Valve', 'Steam', 'DownloadThrottleKbps')); ($v -cne '0' -and $v -cne '-1')",
+  "target": {
+    "value": false
+  },
+  "apply": "$s = @(Get-FpsSteamLibrary)[0]; $f = Join-Path -Path (Join-Path -Path $s -ChildPath 'config') -ChildPath 'config.vdf'; Set-FpsGameValue -Path $f -Format keyvalues -Key @('InstallConfigStore', 'Software', 'Valve', 'Steam', 'DownloadThrottleKbps') -Value '0' -Game 'steam' -InstallDir $s | Out-Null"
+}

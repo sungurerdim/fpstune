@@ -1,0 +1,13 @@
+{
+  "stream": "launcher",
+  "ids": [
+    {"id": "launcher:bnet:download_limit", "state": "dropped", "reason": "The key is Client.Install.DownloadLimitNextPatchInBps: the cap on pre-release (next patch) content. Blizzard's own page says that cap is on by default (https://support.blizzard.com/en/article/43662), so 0 is not the client's default and a guard at 0 would not be a guard; uncapping background pre-downloads can compete with a match (Product Goal 3). The key for the cap on current updates is not on record."},
+    {"id": "launcher:bnet:hardware_accel", "state": "dropped", "reason": "Experimental in the old tree; its source page could not be read and no Blizzard page states a gain for games. The cost (a slower launcher window) is visible, and the client's default is the harmless state, so no guard."},
+    {"id": "launcher:steam:broadcast", "state": "dropped", "reason": "A no-op unless the user starts a broadcast (the old row's own warning says so); no guards for no-ops (Product Goal 6). The key path in localconfig.vdf is not on record: the old reader matched the name anywhere in the file."},
+    {"id": "launcher:steam:cef_gpu", "state": "dropped", "reason": "The only source was an issue thread of another tool; no Valve page says Steam reads the BrowserFlags value. Experimental, with a visible cost to the Steam window. A guard that removes the value is open until a source shows Steam reads it."},
+    {"id": "launcher:steam:download_throttle", "state": "ported", "row": "background:steam_download_throttle"},
+    {"id": "launcher:steam:downloads_during_gameplay", "state": "ported", "row": "background:steam_downloads_during_gameplay"},
+    {"id": "launcher:steam:shader_precache", "state": "dropped", "reason": "The old row guarded Steam's own default (on). The key path in localconfig.vdf is not on record (the old reader matched the name anywhere, its test file was made up), so no row can name it, and a manual row would ask every Steam user to check a default."},
+    {"id": "launcher:steam:streaming_throttle", "state": "dropped", "reason": "The old row read the key as a Remote Play bandwidth cap and turned it off; the Steam setting of that name throttles downloads while a stream runs, so off removes a protection (Product Goal 3). The Valve page could not be read to settle the meaning, so no guard either."}
+  ]
+}

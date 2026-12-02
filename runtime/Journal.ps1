@@ -18,16 +18,16 @@ function Add-FpsJournalEntry {
     .SYNOPSIS
       Adds one entry: Id, Phase, Outcome, DurationMs, Reason.
     .PARAMETER Phase
-      restore-point, apply or verify.
+      restore-point, apply, verify or revert.
     .PARAMETER Outcome
-      ok or failed.
+      ok, failed or skipped.
     #>
     [CmdletBinding()]
     param(
         [Parameter(Mandatory)]$Journal,
         [Parameter(Mandatory)][string]$Id,
-        [Parameter(Mandatory)][ValidateSet('restore-point', 'apply', 'verify')][string]$Phase,
-        [Parameter(Mandatory)][ValidateSet('ok', 'failed')][string]$Outcome,
+        [Parameter(Mandatory)][ValidateSet('restore-point', 'apply', 'verify', 'revert')][string]$Phase,
+        [Parameter(Mandatory)][ValidateSet('ok', 'failed', 'skipped')][string]$Outcome,
         [long]$DurationMs = 0,
         [string]$Reason
     )

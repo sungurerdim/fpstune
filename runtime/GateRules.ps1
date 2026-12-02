@@ -62,7 +62,10 @@
 #       in-memory call words only in runtime/Native.ps1
 #   NX1 apply and revert call a native tool only by its full
 #       "$env:SystemRoot\System32\<name>.exe" path; a cleanup row may also call
-#       a tool it found with Get-Command when its applicable looks it up too
+#       a tool it found with Get-Command when its applicable looks it up too.
+#       A runtime script (runtime/*.ps1, runtime/doctor/*.ps1) that calls
+#       Start-Process names the file by a path it built, never by a bare word
+#       or a constant text: the search path decides what such a name starts
 #   EX1 a tool's "done" exit code is declared in okExit, never mapped to 0
 #       inside a command; okExit sits only on a row whose apply or revert
 #       starts a native tool
@@ -507,6 +510,39 @@ function Test-TrustedTool($Node, $Trusted) {
     $false
 }
 
+# NX1: the node that names the file of a Start-Process call (-FilePath, any
+# unambiguous prefix of it, or the first positional argument), or nothing.
+function Get-StartProcessFile($Command) {
+    $elements = @($Command.CommandElements)
+    for ($i = 1; $i -lt $elements.Count; $i++) {
+        $element = $elements[$i]
+        if ($element -is [Management.Automation.Language.CommandParameterAst]) {
+            if ('filepath'.StartsWith($element.ParameterName.ToLowerInvariant(), [StringComparison]::Ordinal)) {
+                if ($element.Argument) { return $element.Argument }
+                if ($i + 1 -lt $elements.Count) { return $elements[$i + 1] }
+                return
+            }
+            continue
+        }
+        if ($i -eq 1) { return $element }
+    }
+}
+
+# NX1 in a runtime script: the Start-Process calls whose file is a bare word or
+# a constant text, or is not named at all.
+function Get-BareStartFindings($Ast) {
+    $reasons = New-Object Collections.Generic.List[string]
+    foreach ($command in (Find-Ast $Ast ([Management.Automation.Language.CommandAst]))) {
+        $name = $command.GetCommandName()
+        if (-not $name -or $name.ToLowerInvariant() -cnotmatch '^(start-process|saps|start)$') { continue }
+        $file = Get-StartProcessFile $command
+        if ($null -eq $file -or $file -is [Management.Automation.Language.StringConstantExpressionAst]) {
+            $reasons.Add("Start-Process names its file by a bare name ($($command.Extent.Text)); build the full path from the system directory and pass it as -FilePath")
+        }
+    }
+    @($reasons | Select-Object -Unique)
+}
+
 # NX1: the reasons an apply or revert command starts a native tool some other way.
 function Get-NativeCallFindings($Ast, [bool]$ToolLookup) {
     $reasons = New-Object Collections.Generic.List[string]
@@ -529,17 +565,7 @@ function Get-NativeCallFindings($Ast, [bool]$ToolLookup) {
         }
         if (Test-Native $name) { $reasons.Add("calls the native tool '$name' by a bare name or a fixed path; $how"); continue }
         if ($name.ToLowerInvariant() -cnotmatch '^(start-process|saps|start)$') { continue }
-        $file = $null
-        for ($i = 1; $i -lt $elements.Count -and $null -eq $file; $i++) {
-            $element = $elements[$i]
-            if ($element -is [Management.Automation.Language.CommandParameterAst]) {
-                if ('filepath'.StartsWith($element.ParameterName.ToLowerInvariant(), [StringComparison]::Ordinal)) {
-                    if ($element.Argument) { $file = $element.Argument } elseif ($i + 1 -lt $elements.Count) { $file = $elements[$i + 1] }
-                }
-                continue
-            }
-            if ($i -eq 1) { $file = $element }
-        }
+        $file = Get-StartProcessFile $command
         if ($null -eq $file -or -not (Test-TrustedTool $file $trusted)) { $reasons.Add("Start-Process does not name its file as a full System32 path; pass -FilePath `"`$env:SystemRoot\System32\<name>.exe`"") }
     }
     @($reasons | Select-Object -Unique)
@@ -1174,6 +1200,7 @@ function Invoke-GateRules {
                 $ast = $parsed.Ast
 
                 foreach ($reason in @(Get-CaseFoldFindings $ast)) { Add-Finding 'LN4' $file $reason }
+                foreach ($reason in @(Get-BareStartFindings $ast)) { Add-Finding 'NX1' $file $reason }
 
                 # runtime/gate.ps1 and runtime/test.ps1 are dev files: exempt from FS1 by path.
                 # runtime/GameConfig.ps1 is the one module that rewrites a game's own

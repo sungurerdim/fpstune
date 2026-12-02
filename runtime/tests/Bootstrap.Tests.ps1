@@ -24,7 +24,9 @@
 #     not Windows PowerShell 5.1, the process is 32-bit, or the Windows build
 #     is below 22000. Get-FpsHostFacts is the only reader of the host.
 #   - Enables TLS 1.2.
-#   - Test-FpsElevated is $false: Start-Process powershell -Verb RunAs with the
+#   - Test-FpsElevated is $false: Start-Process -Verb RunAs of powershell.exe
+#     by its full path under the system directory Windows reports
+#     (Get-FpsSystemDirectory; never a bare name, U5r), with the
 #     same one-liner (... | iex), then return; nothing is downloaded. The
 #     command first sets $env:FPSTUNE_USER_SID to the SID of the user who
 #     started it, so the elevated process can tell another account approved.
@@ -51,6 +53,8 @@ BeforeAll {
     function script:Test-FpsElevated { throw 'stub: elevation must be mocked' }
     function script:Get-FpsHostFacts { throw 'stub: the host facts must be mocked' }
     function script:Get-FpsUserSid { throw 'stub: the user SID must be mocked' }
+    function script:Get-FpsSystemDirectory { throw 'stub: the system directory must be mocked' }
+    $script:testSystem = 'C:\Windows\System32'
     $script:testSid = 'S-1-5-21-1111111111-2222222222-3333333333-1001'
 
     # A host the preflight accepts; a test overrides single facts.
@@ -609,6 +613,8 @@ Describe 'run.ps1 bootstrap' {
         Mock Get-FpsHostFacts { New-HostFacts }
         $sid = $script:testSid
         Mock Get-FpsUserSid ({ $sid }.GetNewClosure())
+        $system = $script:testSystem
+        Mock Get-FpsSystemDirectory ({ $system }.GetNewClosure())
         Mock Invoke-WebRequest { throw 'network is mocked' }
         $script:savedProtocol = [Net.ServicePointManager]::SecurityProtocol
     }
@@ -655,6 +661,35 @@ Describe 'run.ps1 bootstrap' {
         Should -Invoke Invoke-RestMethod -Times 0 -Exactly
         Should -Invoke Invoke-WebRequest -Times 0 -Exactly
         @(Get-ChildItem -LiteralPath $r.Cwd -Force).Count | Should -Be 0
+    }
+
+    It 'starts powershell.exe by its full path under the system directory, never by a bare name (U5r)' {
+        Mock Test-FpsElevated { $false }
+        Mock Start-Process { }
+        $null = Invoke-FilledRun (New-FilledRun ('0' * 64))
+        Should -Invoke Start-Process -Times 1 -Exactly -ParameterFilter {
+            $FilePath -ceq ($script:testSystem + '\WindowsPowerShell\v1.0\powershell.exe')
+        }
+    }
+
+    It 'starts nothing when the system directory cannot be read (<Name>)' -ForEach @(
+        @{ Name = 'empty'; Answer = '' }, @{ Name = 'nothing'; Answer = $null }
+    ) {
+        $system = $Answer
+        Mock Get-FpsSystemDirectory ({ $system }.GetNewClosure())
+        Mock Test-FpsElevated { $false }
+        Mock Start-Process { }
+        Mock Get-FpsBundleBytes { throw 'must not download before elevation' }
+        $r = Invoke-FilledRun (New-FilledRun ('0' * 64))
+        Should -Invoke Start-Process -Times 0 -Exactly
+        Should -Invoke Get-FpsBundleBytes -Times 0 -Exactly
+        $r.ExitCode | Should -Not -Be 0
+    }
+
+    It 'reads the system directory from Windows, not from the environment or the search path' {
+        $text = Get-RunFunctionText 'Get-FpsSystemDirectory'
+        $text | Should -Match ([regex]::Escape('[Environment]::SystemDirectory'))
+        $text | Should -Not -Match '\$env:'
     }
 
     It 'the re-launch runs this same release: its address is the run.ps1 asset of the pinned tag' {

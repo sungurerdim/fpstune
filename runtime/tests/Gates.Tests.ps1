@@ -1298,6 +1298,46 @@ Describe 'NX1 a native tool is called by its full System32 path' {
             Assert-Finding (Invoke-ToolCleanupGate '[bool](Get-Command docker -ErrorAction SilentlyContinue)' 'docker system prune -f') 'NX1' 'tool.json'
         }
     }
+
+    # The runtime's own scripts start a program too (run.ps1 starts the elevated
+    # shell, U5r): by a path the script built, never by a name that the search
+    # path or the current folder could answer with another file.
+    Context 'a runtime script starts a program by a built path' {
+        BeforeAll {
+            function script:Invoke-StarterGate([string]$Call, [string]$Relative = 'runtime/Starter.ps1') {
+                $text = "# Gate fixture: a runtime file that starts a program.`r`nfunction Start-FixtureShell {`r`n    `$shell = [Environment]::SystemDirectory + '\WindowsPowerShell\v1.0\powershell.exe'`r`n    $Call`r`n}`r`n"
+                Invoke-Gate -Root (New-GateRoot -Files @{ $Relative = $text })
+            }
+        }
+
+        It 'reports <Call>' -ForEach @(
+            @{ Call = 'Start-Process -FilePath powershell -Verb RunAs -ArgumentList @(''-NoProfile'')' }
+            @{ Call = 'Start-Process powershell.exe -Verb RunAs' }
+            @{ Call = 'Start-Process -Verb RunAs -FilePath ''powershell.exe''' }
+            @{ Call = 'Start-Process -FilePath "cmd.exe"' }
+            @{ Call = 'saps powershell' }
+            @{ Call = 'Start-Process -Verb RunAs' }
+        ) {
+            Assert-Finding (Invoke-StarterGate $Call) 'NX1' 'Starter.ps1'
+        }
+
+        It 'reports it in a doctor file too' {
+            Assert-Finding (Invoke-StarterGate 'Start-Process -FilePath powershell' 'runtime/doctor/Starter.ps1') 'NX1' 'Starter.ps1'
+        }
+
+        It 'allows <Call>' -ForEach @(
+            @{ Call = 'Start-Process -FilePath $shell -Verb RunAs -ArgumentList @(''-NoProfile'')' }
+            @{ Call = 'Start-Process $shell' }
+            @{ Call = 'Start-Process -FilePath "$env:SystemRoot\System32\powercfg.exe"' }
+        ) {
+            Assert-Clean (Invoke-StarterGate $Call)
+        }
+
+        It 'is clean on this repository''s run.ps1' {
+            $text = [IO.File]::ReadAllText((Join-Path (Split-Path -Parent $PSScriptRoot) 'run.ps1'), $script:utf8)
+            Assert-Clean (Invoke-Gate -Root (New-GateRoot -Files @{ 'runtime/run.ps1' = $text }))
+        }
+    }
 }
 
 Describe 'PU1 a row on the user''s own state is marked perUser' {

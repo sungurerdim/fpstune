@@ -1,0 +1,34 @@
+{
+  "kind": "tweak",
+  "title": {
+    "en": "Restore the driver default for NVIDIA power management",
+    "tr": "NVIDIA güç yönetimini sürücü varsayılanına döndür"
+  },
+  "why": {
+    "en": "Prefer maximum performance keeps the graphics card at full clock speed even at an idle desktop. It adds no frames in a game and costs heat and fan noise all session.",
+    "tr": "En yüksek performansı tercih et seçeneği ekran kartını boş masaüstünde bile tam hızda tutar. Oyunda kare kazandırmaz, oturum boyunca ısıya ve fan gürültüsüne yol açar."
+  },
+  "fixed": {
+    "en": "NVIDIA power management is back to the driver default.",
+    "tr": "NVIDIA güç yönetimi sürücü varsayılanına döndü."
+  },
+  "risk": "low",
+  "sources": [
+    "https://github.com/NVIDIA/nvapi/blob/51e5aae4bc40c3ccd3fb7d4dfd94256e7bfc496e/NvApiDriverSettings.h",
+    "https://www.nvidia.com/content/Control-Panel-Help/vLatest/en-gb/mergedProjects/nv3dENG/Manage_3D_Settings_(reference).htm"
+  ],
+  "gain": [
+    "thermal"
+  ],
+  "restart": "none",
+  "guard": true,
+  "needs": [
+    "native"
+  ],
+  "applicable": "Test-FpsRenderingVendor -Vendor 'nvidia'",
+  "detect": "Test-FpsNvidiaSetting -Id 0x1057EB71 -Default 0x00000005 -Value 0x00000001 -Changed",
+  "target": {
+    "value": false
+  },
+  "apply": "Restore-FpsNvidiaSetting -Id 0x1057EB71"
+}

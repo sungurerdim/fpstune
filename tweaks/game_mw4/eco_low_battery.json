@@ -1,0 +1,30 @@
+{
+  "kind": "tweak",
+  "title": {
+    "en": "Turn off the low battery saver in Modern Warfare 4",
+    "tr": "Modern Warfare 4'te düşük pil tasarrufunu kapat"
+  },
+  "why": {
+    "en": "On a laptop the game can lower its settings by itself when the battery runs down. That happens in the middle of a match and without a word.",
+    "tr": "Dizüstünde oyun, pil azaldığında ayarlarını kendi kendine düşürebilir. Bu, maçın ortasında ve hiçbir uyarı olmadan olur."
+  },
+  "fixed": {
+    "en": "The game no longer lowers its settings when the battery runs down.",
+    "tr": "Oyun artık pil azaldığında ayarlarını düşürmüyor."
+  },
+  "risk": "low",
+  "sources": [
+    {
+      "gameFile": "players/s.*.cod26.txt",
+      "quote": "UserEcoLowBatteryModeUI@0"
+    }
+  ],
+  "gain": ["fps"],
+  "restart": "none",
+  "guard": true,
+  "perUser": true,
+  "applicable": "(@(foreach ($f in @(Get-FpsMw4File -Kind global)) { foreach ($k in @('UserEcoLowBatteryModeUI@0')) { try { Get-FpsGameValue -Path $f -Format line -Key $k } catch { } } }).Count -gt 0) -and (@(Get-CimInstance -ClassName Win32_Battery -ErrorAction SilentlyContinue).Count -gt 0)",
+  "detect": "$v = @(@(foreach ($f in @(Get-FpsMw4File -Kind global)) { foreach ($k in @('UserEcoLowBatteryModeUI@0')) { try { Get-FpsGameValue -Path $f -Format line -Key $k } catch { } } }) | Select-Object -Unique); if ($v.Count -eq 0) { throw 'The key was not read.' }; if ($v.Count -eq 1) { [string]$v[0] } else { 'mixed' }",
+  "target": { "value": "false" },
+  "apply": "foreach ($f in @(Get-FpsMw4File -Kind global)) { foreach ($k in @('UserEcoLowBatteryModeUI@0')) { $has = $true; try { [void](Get-FpsGameValue -Path $f -Format line -Key $k) } catch { $has = $false }; if ($has) { [void](Set-FpsGameValue -Path $f -Format line -Key $k -Value ([string]$Target) -Game mw4) } } }"
+}

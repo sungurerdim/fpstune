@@ -28,7 +28,15 @@ BeforeAll {
         'CapFps@0;105;7764 = true',
         'CinematicVolume@0;106;7764 = 1.000000 // 0.000000 to 1.000000',
         'DofEnable@0;107;7764 = Script // one of Off, On, Script',
-        'DLSSFrameGeneration@0;108;7764 = false'
+        'DLSSFrameGeneration@0;108;7764 = false',
+        'DepthOfFieldQuality@0;109;7764 = High // one of Low, High',
+        'DofWeaponDisable@0;110;7764 = false',
+        'DofWorldDisable@0;111;7764 = false',
+        'DxrMode@0;112;7764 = Off // one of Off, On',
+        'DxrMode@1;113;7764 = Off // one of Off, Low, Medium, High, Ultra',
+        'DynamicSceneResolution@0;114;7764 = false',
+        'UserEcoLowBatteryModeUI@0;115;7764 = false',
+        'EnableHUD@0;116;7764 = true'
     )
     $script:mw4Profile = @(
         'ADSTimingSensitivity@1;102;35888 = interpolated // one of immediately, interpolated, delayed',
@@ -108,7 +116,15 @@ Describe 'game_mw4 rows' {
         @{ Row = 'cap_fps'; Files = 'g'; Keys = @('CapFps@0'); Guard = $true; Start = 'false'; Target = 'true'; Stock = 'true' },
         @{ Row = 'cinematic_volume'; Files = 'b'; Keys = @('CinematicVolume@0'); Guard = $false; Start = '1.000000'; Target = '0.000000'; Stock = '1.000000' },
         @{ Row = 'depth_of_field'; Files = 'g'; Keys = @('DofEnable@0'); Guard = $false; Start = 'Script'; Target = 'Off'; Stock = 'Script' },
-        @{ Row = 'dlss_frame_generation'; Files = 'g'; Keys = @('DLSSFrameGeneration@0'); Guard = $true; Start = 'true'; Target = 'false'; Stock = 'false' }
+        @{ Row = 'dlss_frame_generation'; Files = 'g'; Keys = @('DLSSFrameGeneration@0'); Guard = $true; Start = 'true'; Target = 'false'; Stock = 'false' },
+        @{ Row = 'dof_quality'; Files = 'g'; Keys = @('DepthOfFieldQuality@0'); Guard = $false; Start = 'High'; Target = 'Low'; Stock = 'High' },
+        @{ Row = 'dof_weapon'; Files = 'g'; Keys = @('DofWeaponDisable@0'); Guard = $false; Start = 'false'; Target = 'true'; Stock = 'false' },
+        @{ Row = 'dof_world'; Files = 'g'; Keys = @('DofWorldDisable@0'); Guard = $false; Start = 'false'; Target = 'true'; Stock = 'false' },
+        @{ Row = 'dxr_mode'; Files = 'g'; Keys = @('DxrMode@0'); Guard = $true; Start = 'On'; Target = 'Off'; Stock = 'Off' },
+        @{ Row = 'dxr_quality'; Files = 'g'; Keys = @('DxrMode@1'); Guard = $true; Start = 'Ultra'; Target = 'Off'; Stock = 'Off' },
+        @{ Row = 'dynamic_scene_resolution'; Files = 'g'; Keys = @('DynamicSceneResolution@0'); Guard = $true; Start = 'true'; Target = 'false'; Stock = 'false' },
+        @{ Row = 'eco_low_battery'; Files = 'g'; Keys = @('UserEcoLowBatteryModeUI@0'); Guard = $true; Start = 'true'; Target = 'false'; Stock = 'false' },
+        @{ Row = 'enable_hud'; Files = 'g'; Keys = @('EnableHUD@0'); Guard = $true; Start = 'false'; Target = 'true'; Stock = 'true' }
         )
     }
 
@@ -204,5 +220,10 @@ Describe 'game_mw4: what every row shares' {
         $r.Writes.Count | Should -Be 2
         $r.After | Should -Be 'already-right'
         Get-Mw4Values 'b' @($key) | Should -Be @('1.000000')
+    }
+
+    It 'eco_low_battery: is not applicable on a PC without a battery' {
+        $pc = New-Mw4Pc -Set @{ 'UserEcoLowBatteryModeUI@0' = 'true' } -NoBattery
+        (Test-FpsRow 'game_mw4:eco_low_battery' $pc).Before | Should -Be 'not-applicable'
     }
 }

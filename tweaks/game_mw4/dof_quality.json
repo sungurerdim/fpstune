@@ -1,0 +1,30 @@
+{
+  "kind": "tweak",
+  "title": {
+    "en": "Set depth of field quality to low in Modern Warfare 4",
+    "tr": "Modern Warfare 4'te alan derinliği kalitesini düşüğe al"
+  },
+  "why": {
+    "en": "This is how carefully the depth of field blur is drawn. A cutscene that switches the blur back on then costs as little as it can.",
+    "tr": "Bu, alan derinliği bulanıklığının ne kadar özenle çizildiğidir. Bulanıklığı yeniden açan bir ara sahne böylece olabildiğince az kare harcar."
+  },
+  "fixed": {
+    "en": "Depth of field quality is at its lowest.",
+    "tr": "Alan derinliği kalitesi en düşük seviyede."
+  },
+  "risk": "low",
+  "sources": [
+    {
+      "gameFile": "players/s.*.cod26.txt",
+      "quote": "DepthOfFieldQuality@0"
+    }
+  ],
+  "gain": ["fps"],
+  "restart": "none",
+  "perUser": true,
+  "applicable": "@(foreach ($f in @(Get-FpsMw4File -Kind global)) { foreach ($k in @('DepthOfFieldQuality@0')) { try { Get-FpsGameValue -Path $f -Format line -Key $k } catch { } } }).Count -gt 0",
+  "detect": "$v = @(@(foreach ($f in @(Get-FpsMw4File -Kind global)) { foreach ($k in @('DepthOfFieldQuality@0')) { try { Get-FpsGameValue -Path $f -Format line -Key $k } catch { } } }) | Select-Object -Unique); if ($v.Count -eq 0) { throw 'The key was not read.' }; if ($v.Count -eq 1) { [string]$v[0] } else { 'mixed' }",
+  "target": { "value": "Low" },
+  "apply": "foreach ($f in @(Get-FpsMw4File -Kind global)) { foreach ($k in @('DepthOfFieldQuality@0')) { $has = $true; try { [void](Get-FpsGameValue -Path $f -Format line -Key $k) } catch { $has = $false }; if ($has) { [void](Set-FpsGameValue -Path $f -Format line -Key $k -Value ([string]$Target) -Game mw4) } } }",
+  "revert": "foreach ($f in @(Get-FpsMw4File -Kind global)) { foreach ($k in @('DepthOfFieldQuality@0')) { $has = $true; try { [void](Get-FpsGameValue -Path $f -Format line -Key $k) } catch { $has = $false }; if ($has) { [void](Set-FpsGameValue -Path $f -Format line -Key $k -Value 'High' -Game mw4) } } }"
+}

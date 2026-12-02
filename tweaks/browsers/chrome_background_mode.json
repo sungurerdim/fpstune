@@ -5,7 +5,7 @@
     "tr": "Chrome'un arka planda çalışmasını durdur"
   },
   "why": {
-    "en": "Chrome keeps running after its last window closes, which holds memory and processor time while you play. Turning this off by policy makes Chrome show \"managed by your organization\", which is harmless.",
+    "en": "Chrome keeps running after its last window closes, which holds memory and CPU time while you play. Turning this off by policy makes Chrome show \"managed by your organization\", which is harmless.",
     "tr": "Chrome son penceresi kapandıktan sonra da çalışmaya devam eder ve siz oynarken bellek ile işlemci zamanı tutar. Bunu ilke ile kapatmak Chrome'un \"kuruluşunuz tarafından yönetiliyor\" yazmasına yol açar, bu zararsızdır."
   },
   "fixed": {

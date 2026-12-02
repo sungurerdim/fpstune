@@ -1,16 +1,16 @@
 {
   "kind": "tweak",
   "title": {
-    "en": "Restore Windows' own CPU boost mode",
-    "tr": "İşlemci hız artırma kipini Windows'un kendi değerine döndür"
+    "en": "Restore the Windows default CPU boost mode",
+    "tr": "İşlemci hız artırma kipini Windows varsayılanına döndür"
   },
   "why": {
     "en": "Another tool can move the boost mode away from the one Windows ships, which puts an efficiency policy between the game and the highest clock speed.",
     "tr": "Başka bir araç hız artırma kipini Windows'un getirdiği değerden uzaklaştırabilir; bu da oyun ile en yüksek saat hızı arasına bir verimlilik ilkesi koyar."
   },
   "fixed": {
-    "en": "The CPU boost mode is back to Windows' own value, so the highest clock speed is requested whenever conditions allow.",
-    "tr": "İşlemci hız artırma kipi Windows'un kendi değerine döndü, bu yüzden koşullar elverdiğinde en yüksek saat hızı isteniyor."
+    "en": "The CPU boost mode is back to the Windows default, so the highest clock speed is requested whenever conditions allow.",
+    "tr": "İşlemci hız artırma kipi Windows varsayılanına döndü, bu yüzden koşullar elverdiğinde en yüksek saat hızı isteniyor."
   },
   "risk": "low",
   "sources": [

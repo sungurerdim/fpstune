@@ -1,0 +1,35 @@
+{
+  "kind": "tweak",
+  "title": {
+    "en": "Restore the NVIDIA shader cache",
+    "tr": "NVIDIA gölgelendirici önbelleğini geri aç"
+  },
+  "why": {
+    "en": "The NVIDIA driver saves compiled shaders on disk so a game does not build them again. With the cache off, games stutter while shaders are rebuilt.",
+    "tr": "NVIDIA sürücüsü derlenmiş gölgelendiricileri diske kaydeder, böylece oyun onları yeniden derlemez. Önbellek kapalıyken gölgelendiriciler yeniden derlenirken oyunlar takılır."
+  },
+  "fixed": {
+    "en": "The NVIDIA shader cache is on again.",
+    "tr": "NVIDIA gölgelendirici önbelleği yeniden açık."
+  },
+  "risk": "low",
+  "sources": [
+    "https://github.com/NVIDIA/nvapi/blob/51e5aae4bc40c3ccd3fb7d4dfd94256e7bfc496e/NvApiDriverSettings.h",
+    "https://www.nvidia.com/content/Control-Panel-Help/vLatest/en-gb/mergedProjects/nv3dENG/Manage_3D_Settings_(reference).htm"
+  ],
+  "gain": [
+    "fps",
+    "experience"
+  ],
+  "restart": "none",
+  "guard": true,
+  "needs": [
+    "native"
+  ],
+  "applicable": "Test-FpsRenderingVendor -Vendor 'nvidia'",
+  "detect": "Test-FpsNvidiaSetting -Id 0x00198FFF -Default 0x00000001 -Value 0x00000000 -Changed",
+  "target": {
+    "value": false
+  },
+  "apply": "Restore-FpsNvidiaSetting -Id 0x00198FFF"
+}

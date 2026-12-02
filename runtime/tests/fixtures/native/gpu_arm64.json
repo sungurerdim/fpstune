@@ -1,0 +1,8 @@
+[
+  {
+    "PnpDeviceId": "ACPI\\VEN_QCOM&DEV_0C36&SUBSYS_00000000&REV_0001\\2&DABA3FF&0",
+    "Service": "qcdx8380",
+    "Working": true,
+    "DedicatedBytes": 0
+  }
+]

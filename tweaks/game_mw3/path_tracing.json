@@ -1,0 +1,41 @@
+{
+  "kind": "tweak",
+  "guard": true,
+  "title": {
+    "en": "Turn off path tracing in MW3",
+    "tr": "MW3'te ışın yolu izlemeyi kapat"
+  },
+  "why": {
+    "en": "Path tracing runs only in the lobby, the weapon screens and the firing range, never in a match. It works the graphics card hard there and changes nothing where the game is played; the game ships it off.",
+    "tr": "Işın yolu izleme yalnızca lobide, silah ekranlarında ve atış alanında çalışır, maçta asla çalışmaz. Orada ekran kartını çok yorar ve oyunun oynandığı yerde hiçbir şeyi değiştirmez; oyun bunu kapalı sunar."
+  },
+  "fixed": {
+    "en": "The lobby and weapon screens no longer use path tracing.",
+    "tr": "Lobi ve silah ekranları artık ışın yolu izleme kullanmıyor."
+  },
+  "risk": "advanced",
+  "riskNote": {
+    "en": "If you had turned it on, the lobby and the weapon screens lose their most realistic lighting.",
+    "tr": "Bunu açtıysanız lobi ve silah ekranları en gerçekçi aydınlatmasını yitirir."
+  },
+  "sources": [
+    {
+      "gameFile": "players/options.4.cod23.cst",
+      "quote": "PathTracing"
+    },
+    "https://www.charlieintel.com/call-of-duty/best-modern-warfare-3-pc-settings-279371/",
+    "https://www.dexerto.com/call-of-duty/modern-warfare-3-best-settings-on-pc-for-fps-graphics-visibility-more-2336306/",
+    "https://www.digitaltrends.com/computing/call-of-duty-modern-warfare-3-best-settings-pc-benchmarks-performance/"
+  ],
+  "gain": [
+    "thermal"
+  ],
+  "perUser": true,
+  "restart": "none",
+  "applicable": "$f = Get-FpsMw3OptionsFile; if (-not $f) { $false } else { try { $null = Get-FpsGameValue -Path $f -Format cst -Key 'PathTracing'; $true } catch { if ($_.FullyQualifiedErrorId -cnotlike 'key-missing*' -and $_.FullyQualifiedErrorId -cnotlike 'file-missing*') { throw }; $false } }",
+  "detect": "Get-FpsGameValue -Path (Get-FpsMw3OptionsFile) -Format cst -Key 'PathTracing'",
+  "target": {
+    "value": "false"
+  },
+  "apply": "$null = Set-FpsGameValue -Path (Get-FpsMw3OptionsFile) -Format cst -Key 'PathTracing' -Value ([string]$Target) -Game 'mw3'"
+}

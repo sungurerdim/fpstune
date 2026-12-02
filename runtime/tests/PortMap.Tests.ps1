@@ -69,7 +69,11 @@ BeforeAll {
     }
 
     $script:oldIds = [string[]]@([IO.File]::ReadAllLines((Join-Path $script:repoRoot 'tests/test_settings/registered_ids.txt'), $script:utf8) |
-            ForEach-Object { $_.Trim() } | Where-Object { $_ -and -not $_.StartsWith('game_config:', [StringComparison]::Ordinal) })
+            ForEach-Object { $_.Trim() } | Where-Object {
+                # A game's ids count once its map file scripts/port_map/game_<title>.json exists (#129).
+                $_ -and (-not $_.StartsWith('game_config:', [StringComparison]::Ordinal) -or
+                    (Test-Path -LiteralPath (Join-Path $script:mapRoot ('game_' + $_.Split(':')[1] + '.json')) -PathType Leaf))
+            })
     $script:maps = @(Read-PortMaps $script:mapRoot)
 
     function script:New-Map([string]$Name, [object[]]$Entries) {

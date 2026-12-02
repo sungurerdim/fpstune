@@ -1,0 +1,41 @@
+{
+  "kind": "tweak",
+  "guard": true,
+  "title": {
+    "en": "Turn off wet surfaces near water in MW3",
+    "tr": "MW3'te su kenarındaki ıslak yüzeyleri kapat"
+  },
+  "why": {
+    "en": "This makes ground and walls near water look wet, an extra pass over those surfaces that shows nothing about the match. The game ships it off.",
+    "tr": "Bu ayar su kenarındaki zemini ve duvarları ıslak gösterir; bu yüzeylerin üzerinden yapılan ek bir geçiştir ve maç hakkında hiçbir şey göstermez. Oyun bunu kapalı sunar."
+  },
+  "fixed": {
+    "en": "Surfaces near water are drawn without the wet look.",
+    "tr": "Su kenarındaki yüzeyler ıslak görünüm olmadan çiziliyor."
+  },
+  "risk": "advanced",
+  "riskNote": {
+    "en": "If you had turned it on, surfaces next to water no longer look wet.",
+    "tr": "Bunu açtıysanız su kenarındaki yüzeyler artık ıslak görünmez."
+  },
+  "sources": [
+    {
+      "gameFile": "players/options.4.cod23.cst",
+      "quote": "WaterWaveWetness"
+    },
+    "https://www.charlieintel.com/call-of-duty/best-modern-warfare-3-pc-settings-279371/",
+    "https://www.dexerto.com/call-of-duty/modern-warfare-3-best-settings-on-pc-for-fps-graphics-visibility-more-2336306/",
+    "https://www.digitaltrends.com/computing/call-of-duty-modern-warfare-3-best-settings-pc-benchmarks-performance/"
+  ],
+  "gain": [
+    "fps"
+  ],
+  "perUser": true,
+  "restart": "none",
+  "applicable": "$f = Get-FpsMw3OptionsFile; if (-not $f) { $false } else { try { $null = Get-FpsGameValue -Path $f -Format cst -Key 'WaterWaveWetness'; $true } catch { if ($_.FullyQualifiedErrorId -cnotlike 'key-missing*' -and $_.FullyQualifiedErrorId -cnotlike 'file-missing*') { throw }; $false } }",
+  "detect": "Get-FpsGameValue -Path (Get-FpsMw3OptionsFile) -Format cst -Key 'WaterWaveWetness'",
+  "target": {
+    "value": "false"
+  },
+  "apply": "$null = Set-FpsGameValue -Path (Get-FpsMw3OptionsFile) -Format cst -Key 'WaterWaveWetness' -Value ([string]$Target) -Game 'mw3'"
+}

@@ -1,0 +1,42 @@
+{
+  "kind": "tweak",
+  "title": {
+    "en": "Turn off screen space reflections in MW3",
+    "tr": "MW3'te ekran alanı yansımalarını kapat"
+  },
+  "why": {
+    "en": "Live reflections on wet and metal surfaces are one of the heaviest options in the quality menu. A reflection is never something you act on in a fight.",
+    "tr": "Islak ve metal yüzeylerdeki canlı yansımalar, kalite menüsündeki en ağır seçeneklerden biridir. Yansıma, çatışmada asla üzerine hareket ettiğiniz bir şey değildir."
+  },
+  "fixed": {
+    "en": "Wet and metal surfaces no longer draw live reflections.",
+    "tr": "Islak ve metal yüzeyler artık canlı yansıma çizmiyor."
+  },
+  "risk": "advanced",
+  "riskNote": {
+    "en": "Wet floors, water and metal lose their live reflections and look duller.",
+    "tr": "Islak zeminler, su ve metal canlı yansımalarını yitirir ve daha mat görünür."
+  },
+  "sources": [
+    {
+      "gameFile": "players/options.4.cod23.cst",
+      "quote": "SSRMode"
+    },
+    "https://detonated.com/modern-warfare-3-warzone-best-pc-settings-for-fps-graphics-visibility/",
+    "https://www.charlieintel.com/call-of-duty/best-modern-warfare-3-pc-settings-279371/",
+    "https://www.dexerto.com/call-of-duty/modern-warfare-3-best-settings-on-pc-for-fps-graphics-visibility-more-2336306/",
+    "https://www.digitaltrends.com/computing/call-of-duty-modern-warfare-3-best-settings-pc-benchmarks-performance/"
+  ],
+  "gain": [
+    "fps"
+  ],
+  "perUser": true,
+  "restart": "none",
+  "applicable": "$f = Get-FpsMw3OptionsFile; if (-not $f) { $false } else { try { $null = Get-FpsGameValue -Path $f -Format cst -Key 'SSRMode'; $true } catch { if ($_.FullyQualifiedErrorId -cnotlike 'key-missing*' -and $_.FullyQualifiedErrorId -cnotlike 'file-missing*') { throw }; $false } }",
+  "detect": "Get-FpsGameValue -Path (Get-FpsMw3OptionsFile) -Format cst -Key 'SSRMode'",
+  "target": {
+    "value": "Off"
+  },
+  "apply": "$null = Set-FpsGameValue -Path (Get-FpsMw3OptionsFile) -Format cst -Key 'SSRMode' -Value ([string]$Target) -Game 'mw3'",
+  "revert": "$null = Set-FpsGameValue -Path (Get-FpsMw3OptionsFile) -Format cst -Key 'SSRMode' -Value 'Deferred LQ' -Game 'mw3'"
+}

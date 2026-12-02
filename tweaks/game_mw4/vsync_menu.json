@@ -1,0 +1,30 @@
+{
+  "kind": "tweak",
+  "title": {
+    "en": "Restore V-Sync in the menus of Modern Warfare 4",
+    "tr": "Modern Warfare 4 menülerinde dikey eşitlemeyi geri aç"
+  },
+  "why": {
+    "en": "In a menu nothing is aimed at, so input delay does not matter there. V-Sync in the menus keeps the graphics card from heating the PC before the match starts.",
+    "tr": "Menüde nişan alınan bir şey yoktur, bu yüzden girdi gecikmesi orada önemli değildir. Menülerdeki dikey eşitleme, ekran kartının maç başlamadan bilgisayarı ısıtmasını önler."
+  },
+  "fixed": {
+    "en": "The menus are drawn in step with the display again.",
+    "tr": "Menüler yeniden ekranla eş adımlı çiziliyor."
+  },
+  "risk": "low",
+  "sources": [
+    {
+      "gameFile": "players/s.*.cod26.txt",
+      "quote": "VSyncInMenu@0"
+    }
+  ],
+  "gain": ["thermal"],
+  "restart": "none",
+  "guard": true,
+  "perUser": true,
+  "applicable": "@(foreach ($f in @(Get-FpsMw4File -Kind global)) { foreach ($k in @('VSyncInMenu@0')) { try { Get-FpsGameValue -Path $f -Format line -Key $k } catch { } } }).Count -gt 0",
+  "detect": "$v = @(@(foreach ($f in @(Get-FpsMw4File -Kind global)) { foreach ($k in @('VSyncInMenu@0')) { try { Get-FpsGameValue -Path $f -Format line -Key $k } catch { } } }) | Select-Object -Unique); if ($v.Count -eq 0) { throw 'The key was not read.' }; if ($v.Count -eq 1) { [string]$v[0] } else { 'mixed' }",
+  "target": { "value": "100%" },
+  "apply": "foreach ($f in @(Get-FpsMw4File -Kind global)) { foreach ($k in @('VSyncInMenu@0')) { $has = $true; try { [void](Get-FpsGameValue -Path $f -Format line -Key $k) } catch { $has = $false }; if ($has) { [void](Set-FpsGameValue -Path $f -Format line -Key $k -Value ([string]$Target) -Game mw4) } } }"
+}

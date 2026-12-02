@@ -1,0 +1,114 @@
+{
+  "stream": "gpu_amd",
+  "note": "Unit V4 of #129. No AMD apply ships until AMD hardware confirms which store the driver honours, so every row is a manual row gated on Test-FpsRenderingVendor -Vendor 'amd'. No detect: no AMD page names a store, and the values the old tree wrote under the user's AMD CN key were never confirmed. The seven old ids are still listed in outside_f2.json as moved to 129 (PortMap.Tests allows an id in one file only): whoever owns that file moves the entries of ready into ids here and deletes those seven lines.",
+  "ids": [
+    {
+      "id": "gpu-amd:anti_lag",
+      "state": "ported",
+      "row": "graphics:amd_anti_lag"
+    },
+    {
+      "id": "gpu-amd:chill",
+      "state": "ported",
+      "row": "graphics:amd_chill"
+    },
+    {
+      "id": "gpu-amd:enhanced_sync",
+      "state": "ported",
+      "row": "graphics:amd_enhanced_sync"
+    },
+    {
+      "id": "gpu-amd:frtc",
+      "state": "ported",
+      "row": "graphics:amd_frtc",
+      "note": "The old target was off; D-8 makes it the panel-derived cap while FreeSync is active. The steps state the condition and three worked values, because a manual row has no target and nothing in the runtime computes the cap yet (unit P1)."
+    },
+    {
+      "id": "gpu-amd:radeon_boost",
+      "state": "ported",
+      "row": "graphics:amd_radeon_boost"
+    },
+    {
+      "id": "gpu-amd:shader_cache",
+      "state": "pending",
+      "note": "Held. AMD's graphics settings article (DH3-012, Adrenalin 23.9.1) names only Reset Shader Cache, an action; no on/off Shader Cache option was found on an AMD page, so there is no menu path to give. Missing: an AMD page that names the switch, or a read on AMD hardware."
+    },
+    {
+      "id": "gpu-amd:vsync",
+      "state": "ported",
+      "row": "graphics:amd_vsync",
+      "note": "The old target was off. D-8: with FreeSync active the driver holds V-Sync on (Always On is the one value name AMD's page gives); without VRR the row does not apply, which its first step says because no read field can tell yet."
+    }
+  ],
+  "rows": [
+    {
+      "row": "graphics:amd_anti_lag",
+      "nvidia": "graphics:nvidia_low_latency",
+      "intel": "gap: Intel's product page names a low latency mode for DirectX 9 and 11 titles but gives no menu location"
+    },
+    {
+      "row": "graphics:amd_chill",
+      "nvidia": "gap: the driver has no motion-based frame limiter",
+      "intel": "gap: no such feature is named on the Intel pages read"
+    },
+    {
+      "row": "graphics:amd_enhanced_sync",
+      "nvidia": "graphics:nvidia_vsync (Fast Sync is a value of the same setting)",
+      "intel": "gap: no menu location for frame synchronization on an Intel page"
+    },
+    {
+      "row": "graphics:amd_vsync",
+      "nvidia": "graphics:nvidia_vsync",
+      "intel": "gap: no menu location for frame synchronization on an Intel page; not offered on 11th Gen UHD graphics (Intel article 000101734)"
+    },
+    {
+      "row": "graphics:amd_frtc",
+      "nvidia": "graphics:nvidia_fps_limit",
+      "intel": "gap: no frame limiter is named on the Intel pages read"
+    },
+    {
+      "row": "graphics:amd_radeon_boost",
+      "nvidia": "gap: the driver has no input-driven resolution scaling",
+      "intel": "gap: none is named on the Intel pages read"
+    },
+    {
+      "row": "graphics:amd_anisotropic_filtering",
+      "nvidia": "the anisotropic mode selector of unit V6 (row name not set yet)",
+      "intel": "gap: not named on the Intel pages read"
+    },
+    {
+      "row": "graphics:amd_surface_format_optimization",
+      "nvidia": "gap: no such driver option",
+      "intel": "gap: no such driver option is named"
+    },
+    {
+      "row": "graphics:amd_texture_filtering_quality",
+      "nvidia": "graphics:nvidia_texture_quality",
+      "intel": "gap: not named on the Intel pages read"
+    },
+    {
+      "row": "graphics:amd_relive_recording",
+      "nvidia": "gap: the NVIDIA App capture opt-out is out of scope in #129 (undocumented keys)",
+      "intel": "gap: no capture setting is named on the Intel pages read"
+    },
+    {
+      "row": "graphics:amd_afmf",
+      "nvidia": "gap: no row for the driver's own frame generation is planned",
+      "intel": "gap: Intel's page names an XeSS-FG override but gives no menu location"
+    }
+  ],
+  "gaps": [
+    {
+      "concept": "rsr",
+      "reason": "Radeon Super Resolution renders below the screen's resolution in every game: a cost to what the player sees, with no measurement to spend it on (Product Goal 5). The in-game upscaler rows carry the concept (D-29); no NVIDIA or Intel driver-upscaler row is planned either."
+    },
+    {
+      "concept": "zero_rpm",
+      "reason": "A fan setting. No AMD page naming its menu path was read, and fan advice moved to the doctor (#131) together with the NVIDIA fan curve."
+    },
+    {
+      "concept": "shader_cache",
+      "reason": "See the pending entry: AMD documents only Reset Shader Cache."
+    }
+  ]
+}

@@ -1,0 +1,41 @@
+{
+  "kind": "tweak",
+  "title": {
+    "en": "Use half-size reflection maps in MW3",
+    "tr": "MW3'te yarı boyutlu yansıma haritaları kullan"
+  },
+  "why": {
+    "en": "The game keeps prepared reflection images of each area in graphics memory. At half size they take far less of that memory, and the difference is hard to find in a match.",
+    "tr": "Oyun, her bölgenin hazır yansıma görüntülerini ekran kartı belleğinde tutar. Yarı boyutta bu bellekten çok daha az yer kaplarlar ve fark bir maçta zor bulunur."
+  },
+  "fixed": {
+    "en": "Prepared reflection images now take less graphics memory.",
+    "tr": "Hazır yansıma görüntüleri artık daha az ekran kartı belleği kaplıyor."
+  },
+  "risk": "advanced",
+  "riskNote": {
+    "en": "Reflections on shiny surfaces are a little less sharp.",
+    "tr": "Parlak yüzeylerdeki yansımalar biraz daha az keskin olur."
+  },
+  "sources": [
+    {
+      "gameFile": "players/options.4.cod23.cst",
+      "quote": "ReflectionProbeHalfResolution"
+    },
+    "https://www.charlieintel.com/call-of-duty/best-modern-warfare-3-pc-settings-279371/",
+    "https://www.dexerto.com/call-of-duty/modern-warfare-3-best-settings-on-pc-for-fps-graphics-visibility-more-2336306/",
+    "https://www.digitaltrends.com/computing/call-of-duty-modern-warfare-3-best-settings-pc-benchmarks-performance/"
+  ],
+  "gain": [
+    "fps"
+  ],
+  "perUser": true,
+  "restart": "none",
+  "applicable": "$f = Get-FpsMw3OptionsFile; if (-not $f) { $false } else { try { $null = Get-FpsGameValue -Path $f -Format cst -Key 'ReflectionProbeHalfResolution'; $true } catch { if ($_.FullyQualifiedErrorId -cnotlike 'key-missing*' -and $_.FullyQualifiedErrorId -cnotlike 'file-missing*') { throw }; $false } }",
+  "detect": "Get-FpsGameValue -Path (Get-FpsMw3OptionsFile) -Format cst -Key 'ReflectionProbeHalfResolution'",
+  "target": {
+    "value": "true"
+  },
+  "apply": "$null = Set-FpsGameValue -Path (Get-FpsMw3OptionsFile) -Format cst -Key 'ReflectionProbeHalfResolution' -Value ([string]$Target) -Game 'mw3'",
+  "revert": "$null = Set-FpsGameValue -Path (Get-FpsMw3OptionsFile) -Format cst -Key 'ReflectionProbeHalfResolution' -Value 'false' -Game 'mw3'"
+}

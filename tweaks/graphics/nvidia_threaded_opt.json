@@ -1,0 +1,34 @@
+{
+  "kind": "tweak",
+  "title": {
+    "en": "Restore the driver default for threaded optimization",
+    "tr": "İş parçacığı iyileştirmesini sürücü varsayılanına döndür"
+  },
+  "why": {
+    "en": "Threaded optimization lets the NVIDIA driver spread its work over several CPU cores. Forced off, the driver works on one core and a game can lose frames.",
+    "tr": "İş parçacığı iyileştirmesi NVIDIA sürücüsünün işini birden fazla CPU çekirdeğine yaymasını sağlar. Zorla kapatıldığında sürücü tek çekirdekte çalışır ve oyun kare kaybedebilir."
+  },
+  "fixed": {
+    "en": "Threaded optimization is back to the driver default.",
+    "tr": "İş parçacığı iyileştirmesi sürücü varsayılanına döndü."
+  },
+  "risk": "low",
+  "sources": [
+    "https://github.com/NVIDIA/nvapi/blob/51e5aae4bc40c3ccd3fb7d4dfd94256e7bfc496e/NvApiDriverSettings.h",
+    "https://www.nvidia.com/content/Control-Panel-Help/vLatest/en-gb/mergedProjects/nv3dENG/Manage_3D_Settings_(reference).htm"
+  ],
+  "gain": [
+    "fps"
+  ],
+  "restart": "none",
+  "guard": true,
+  "needs": [
+    "native"
+  ],
+  "applicable": "Test-FpsRenderingVendor -Vendor 'nvidia'",
+  "detect": "Test-FpsNvidiaSetting -Id 0x20C1221E -Default 0x00000000 -Value 0x00000002 -Changed",
+  "target": {
+    "value": false
+  },
+  "apply": "Restore-FpsNvidiaSetting -Id 0x20C1221E"
+}

@@ -15,7 +15,8 @@
   },
   "risk": "low",
   "sources": [
-    "https://learn.microsoft.com/en-us/windows-hardware/drivers/devtest/bcdedit--set"
+    "https://learn.microsoft.com/en-us/windows-hardware/drivers/devtest/bcdedit--set",
+    "https://learn.microsoft.com/en-us/windows/security/operating-system-security/data-protection/bitlocker/bcd-settings-and-bitlocker"
   ],
   "gain": [
     "thermal"

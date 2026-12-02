@@ -1,0 +1,41 @@
+{
+  "kind": "tweak",
+  "guard": true,
+  "title": {
+    "en": "Restore the model detail level in MW3",
+    "tr": "MW3'te model ayrıntı düzeyini varsayılana döndür"
+  },
+  "why": {
+    "en": "The low tier simplifies models at a distance, and nothing shows that enemy models are spared, while the high tier costs frames for detail nobody reads. The middle tier the game ships is the lowest that keeps a far target readable.",
+    "tr": "Düşük kademe uzaktaki modelleri sadeleştirir ve düşman modellerinin korunduğunu gösteren bir şey yoktur; yüksek kademe ise kimsenin okumadığı ayrıntı için kare harcar. Oyunun sunduğu orta kademe, uzak hedefi okunur tutan en düşük kademedir."
+  },
+  "fixed": {
+    "en": "Models are drawn at the tier that keeps a distant target readable.",
+    "tr": "Modeller, uzaktaki hedefi okunur tutan kademede çiziliyor."
+  },
+  "risk": "advanced",
+  "riskNote": {
+    "en": "If the game is on the low tier now, this raises model detail and costs some frames. If it is on the high tier, distant objects lose a little detail.",
+    "tr": "Oyun şu an düşük kademedeyse bu satır model ayrıntısını yükseltir ve birkaç kareye mal olur. Yüksek kademedeyse uzaktaki nesneler biraz ayrıntı kaybeder."
+  },
+  "sources": [
+    {
+      "gameFile": "players/options.4.cod23.cst",
+      "quote": "ModelQuality"
+    },
+    "https://www.charlieintel.com/call-of-duty/best-modern-warfare-3-pc-settings-279371/",
+    "https://www.dexerto.com/call-of-duty/modern-warfare-3-best-settings-on-pc-for-fps-graphics-visibility-more-2336306/",
+    "https://www.digitaltrends.com/computing/call-of-duty-modern-warfare-3-best-settings-pc-benchmarks-performance/"
+  ],
+  "gain": [
+    "experience"
+  ],
+  "perUser": true,
+  "restart": "none",
+  "applicable": "$f = Get-FpsMw3OptionsFile; if (-not $f) { $false } else { try { $null = Get-FpsGameValue -Path $f -Format cst -Key 'ModelQuality'; $true } catch { if ($_.FullyQualifiedErrorId -cnotlike 'key-missing*' -and $_.FullyQualifiedErrorId -cnotlike 'file-missing*') { throw }; $false } }",
+  "detect": "Get-FpsGameValue -Path (Get-FpsMw3OptionsFile) -Format cst -Key 'ModelQuality'",
+  "target": {
+    "value": "Medium Quality"
+  },
+  "apply": "$null = Set-FpsGameValue -Path (Get-FpsMw3OptionsFile) -Format cst -Key 'ModelQuality' -Value ([string]$Target) -Game 'mw3'"
+}

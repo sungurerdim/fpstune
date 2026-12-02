@@ -1,0 +1,30 @@
+{
+  "kind": "tweak",
+  "title": {
+    "en": "Restore the on-screen display of Modern Warfare 4",
+    "tr": "Modern Warfare 4'ün ekran göstergelerini geri aç"
+  },
+  "why": {
+    "en": "Health, ammo and the minimap are drawn by one switch. Turning it off for a few frames throws away information you act on every second.",
+    "tr": "Can, mermi ve mini harita tek bir anahtarla çizilir. Birkaç kare için kapatmak, her saniye kullandığın bilgiyi çöpe atar."
+  },
+  "fixed": {
+    "en": "Health, ammo and the minimap are shown again.",
+    "tr": "Can, mermi ve mini harita yeniden gösteriliyor."
+  },
+  "risk": "low",
+  "sources": [
+    {
+      "gameFile": "players/s.*.cod26.txt",
+      "quote": "EnableHUD@0"
+    }
+  ],
+  "gain": ["experience"],
+  "restart": "none",
+  "guard": true,
+  "perUser": true,
+  "applicable": "@(foreach ($f in @(Get-FpsMw4File -Kind global)) { foreach ($k in @('EnableHUD@0')) { try { Get-FpsGameValue -Path $f -Format line -Key $k } catch { } } }).Count -gt 0",
+  "detect": "$v = @(@(foreach ($f in @(Get-FpsMw4File -Kind global)) { foreach ($k in @('EnableHUD@0')) { try { Get-FpsGameValue -Path $f -Format line -Key $k } catch { } } }) | Select-Object -Unique); if ($v.Count -eq 0) { throw 'The key was not read.' }; if ($v.Count -eq 1) { [string]$v[0] } else { 'mixed' }",
+  "target": { "value": "true" },
+  "apply": "foreach ($f in @(Get-FpsMw4File -Kind global)) { foreach ($k in @('EnableHUD@0')) { $has = $true; try { [void](Get-FpsGameValue -Path $f -Format line -Key $k) } catch { $has = $false }; if ($has) { [void](Set-FpsGameValue -Path $f -Format line -Key $k -Value ([string]$Target) -Game mw4) } } }"
+}

@@ -1,0 +1,33 @@
+{
+  "kind": "manual",
+  "title": {
+    "en": "Set Wait for Vertical Refresh to Always On with FreeSync",
+    "tr": "FreeSync ile Wait for Vertical Refresh ayarını Always On yap"
+  },
+  "why": {
+    "en": "On a screen with AMD FreeSync active, vertical sync in the driver stops tearing at the top of the screen's variable range. Together with a frame rate limit just below the refresh rate it adds no waiting.",
+    "tr": "AMD FreeSync etkin olan bir ekranda sürücüdeki dikey eşitleme, ekranın değişken aralığının üst sınırındaki yırtılmayı önler. Yenileme hızının hemen altındaki bir kare hızı sınırıyla birlikte bekleme eklemez."
+  },
+  "steps": {
+    "en": [
+      "Do this only when AMD FreeSync is active on the screen you play on; without it, leave this setting alone.",
+      "Open AMD Software, type Graphics in its search box and select Graphics Settings.",
+      "On the Global Graphics page, set Wait for Vertical Refresh to Always On.",
+      "If a game has its own profile under Gaming, make the same change there; a game profile overrides the global setting."
+    ],
+    "tr": [
+      "Bunu yalnızca oyun oynadığınız ekranda AMD FreeSync etkinse yapın; etkin değilse bu ayara dokunmayın.",
+      "AMD Software uygulamasını açın, arama kutusuna Graphics yazın ve Graphics Settings sonucunu seçin.",
+      "Global Graphics sayfasında Wait for Vertical Refresh ayarını Always On yapın.",
+      "Bir oyunun Gaming bölümünde kendi profili varsa aynı değişikliği orada da yapın; oyun profili genel ayarın önüne geçer."
+    ]
+  },
+  "risk": "low",
+  "sources": [
+    "https://www.amd.com/en/resources/support-articles/faqs/DH3-012.html"
+  ],
+  "gain": [
+    "experience"
+  ],
+  "applicable": "Test-FpsRenderingVendor -Vendor 'amd'"
+}

@@ -1,0 +1,31 @@
+{
+  "kind": "manual",
+  "title": {
+    "en": "Turn off Radeon Enhanced Sync",
+    "tr": "Radeon Enhanced Sync özelliğini kapat"
+  },
+  "why": {
+    "en": "Radeon Enhanced Sync is an alternative sync mode for games that run faster than the screen refreshes. With the frame rate held below the refresh rate it has no work to do, so it stays off.",
+    "tr": "Radeon Enhanced Sync, ekranın yenileme hızından daha hızlı çalışan oyunlar için alternatif bir eşitleme kipidir. Kare hızı yenileme hızının altında tutulduğunda yapacak işi kalmaz, bu yüzden kapalı kalır."
+  },
+  "steps": {
+    "en": [
+      "Open AMD Software, type Graphics in its search box and select Graphics Settings.",
+      "On the Global Graphics page, set Radeon Enhanced Sync to Disabled.",
+      "If a game has its own profile under Gaming, make the same change there; a game profile overrides the global setting."
+    ],
+    "tr": [
+      "AMD Software uygulamasını açın, arama kutusuna Graphics yazın ve Graphics Settings sonucunu seçin.",
+      "Global Graphics sayfasında Radeon Enhanced Sync ayarını Disabled yapın.",
+      "Bir oyunun Gaming bölümünde kendi profili varsa aynı değişikliği orada da yapın; oyun profili genel ayarın önüne geçer."
+    ]
+  },
+  "risk": "low",
+  "sources": [
+    "https://www.amd.com/en/resources/support-articles/faqs/DH3-012.html"
+  ],
+  "gain": [
+    "latency"
+  ],
+  "applicable": "Test-FpsRenderingVendor -Vendor 'amd'"
+}

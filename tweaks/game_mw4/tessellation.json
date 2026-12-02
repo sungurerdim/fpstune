@@ -1,0 +1,30 @@
+{
+  "kind": "tweak",
+  "title": {
+    "en": "Turn off tessellation in Modern Warfare 4",
+    "tr": "Modern Warfare 4'te mozaiklemeyi kapat"
+  },
+  "why": {
+    "en": "Tessellation adds geometry to make flat surfaces look raised. It spends frames on the shape of walls and floors.",
+    "tr": "Mozaikleme, düz yüzeyleri kabarık göstermek için geometri ekler. Kareleri duvarların ve zeminlerin biçimine harcar."
+  },
+  "fixed": {
+    "en": "Tessellation is off.",
+    "tr": "Mozaikleme kapalı."
+  },
+  "risk": "low",
+  "sources": [
+    {
+      "gameFile": "players/s.*.cod26.txt",
+      "quote": "Tessellation@0"
+    }
+  ],
+  "gain": ["fps"],
+  "restart": "none",
+  "guard": true,
+  "perUser": true,
+  "applicable": "@(foreach ($f in @(Get-FpsMw4File -Kind global)) { foreach ($k in @('Tessellation@0')) { try { Get-FpsGameValue -Path $f -Format line -Key $k } catch { } } }).Count -gt 0",
+  "detect": "$v = @(@(foreach ($f in @(Get-FpsMw4File -Kind global)) { foreach ($k in @('Tessellation@0')) { try { Get-FpsGameValue -Path $f -Format line -Key $k } catch { } } }) | Select-Object -Unique); if ($v.Count -eq 0) { throw 'The key was not read.' }; if ($v.Count -eq 1) { [string]$v[0] } else { 'mixed' }",
+  "target": { "value": "0_Off" },
+  "apply": "foreach ($f in @(Get-FpsMw4File -Kind global)) { foreach ($k in @('Tessellation@0')) { $has = $true; try { [void](Get-FpsGameValue -Path $f -Format line -Key $k) } catch { $has = $false }; if ($has) { [void](Set-FpsGameValue -Path $f -Format line -Key $k -Value ([string]$Target) -Game mw4) } } }"
+}

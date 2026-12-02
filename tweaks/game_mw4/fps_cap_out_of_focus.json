@@ -1,0 +1,30 @@
+{
+  "kind": "tweak",
+  "title": {
+    "en": "Limit the frame rate of Modern Warfare 4 in the background",
+    "tr": "Modern Warfare 4'ün arka plandaki kare hızını sınırla"
+  },
+  "why": {
+    "en": "A game you have switched away from has no reason to render at full speed. Every frame it draws there is heat and power taken from what you are looking at.",
+    "tr": "Başka pencereye geçtiğin bir oyunun tam hızda çizim yapması için bir neden yoktur. Orada çizdiği her kare, baktığın şeyden alınan ısı ve güçtür."
+  },
+  "fixed": {
+    "en": "The game renders slowly while it is in the background.",
+    "tr": "Oyun arka plandayken yavaş çizim yapıyor."
+  },
+  "risk": "low",
+  "sources": [
+    {
+      "gameFile": "players/s.*.cod26.txt",
+      "quote": "MaxFpsOutOfFocus@0"
+    }
+  ],
+  "gain": ["thermal"],
+  "restart": "none",
+  "guard": true,
+  "perUser": true,
+  "applicable": "@(foreach ($f in @(Get-FpsMw4File -Kind global)) { foreach ($k in @('MaxFpsOutOfFocus@0')) { try { Get-FpsGameValue -Path $f -Format line -Key $k } catch { } } }).Count -gt 0",
+  "detect": "$v = @(@(foreach ($f in @(Get-FpsMw4File -Kind global)) { foreach ($k in @('MaxFpsOutOfFocus@0')) { try { Get-FpsGameValue -Path $f -Format line -Key $k } catch { } } }) | ForEach-Object { [double]::Parse([string]$_, [Globalization.CultureInfo]::InvariantCulture) } | Select-Object -Unique); if ($v.Count -eq 0) { throw 'The key was not read.' }; $m = ($v | Measure-Object -Maximum).Maximum; if ($m -le 30) { 30 } else { $m }",
+  "target": { "value": 30 },
+  "apply": "foreach ($f in @(Get-FpsMw4File -Kind global)) { foreach ($k in @('MaxFpsOutOfFocus@0')) { $has = $true; try { [void](Get-FpsGameValue -Path $f -Format line -Key $k) } catch { $has = $false }; if ($has) { [void](Set-FpsGameValue -Path $f -Format line -Key $k -Value ([string]$Target) -Game mw4) } } }"
+}

@@ -1,0 +1,34 @@
+{
+  "kind": "tweak",
+  "guard": true,
+  "title": {
+    "en": "Turn off mouse acceleration in MW3",
+    "tr": "MW3'te fare hızlandırmasını kapat"
+  },
+  "why": {
+    "en": "With acceleration the same hand distance turns the view by a different amount depending on how fast the hand moved, so practice never makes a flick repeatable. The game ships it off.",
+    "tr": "Hızlandırma açıkken aynı el mesafesi, elin hızına göre görüşü farklı miktarda döndürür ve alıştırma bir hamleyi asla tekrarlanabilir kılmaz. Oyun bunu kapalı sunar."
+  },
+  "fixed": {
+    "en": "The same hand movement now always turns the view by the same amount.",
+    "tr": "Aynı el hareketi artık görüşü her zaman aynı miktarda döndürüyor."
+  },
+  "risk": "low",
+  "sources": [
+    {
+      "gameFile": "players/*/gamerprofile*.cst",
+      "quote": "MouseAcceleration@0"
+    }
+  ],
+  "gain": [
+    "experience"
+  ],
+  "perUser": true,
+  "restart": "none",
+  "instances": "Get-FpsMw3ProfileFile | Where-Object { $f = $_; try { $null = Get-FpsGameValue -Path $f -Format line -Key 'MouseAcceleration@0' -ScopeOptional; $true } catch { if ($_.FullyQualifiedErrorId -cnotlike 'key-missing*' -and $_.FullyQualifiedErrorId -cnotlike 'file-missing*') { throw }; $false } } | ForEach-Object { $a = Split-Path -Path (Split-Path -Path $_ -Parent) -Leaf; [pscustomobject]@{ id = $a; label = $a } }",
+  "detect": "$f = Get-FpsMw3ProfileFile | Where-Object { (Split-Path -Path (Split-Path -Path $_ -Parent) -Leaf) -ceq $Instance }; [double]::Parse((Get-FpsGameValue -Path $f -Format line -Key 'MouseAcceleration@0' -ScopeOptional), [Globalization.CultureInfo]::InvariantCulture)",
+  "target": {
+    "value": 0
+  },
+  "apply": "$f = Get-FpsMw3ProfileFile | Where-Object { (Split-Path -Path (Split-Path -Path $_ -Parent) -Leaf) -ceq $Instance }; $null = Set-FpsGameValue -Path $f -Format line -Key 'MouseAcceleration@0' -Value ([string]$Target) -Game 'mw3' -ScopeOptional"
+}

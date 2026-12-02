@@ -1,0 +1,35 @@
+{
+  "kind": "tweak",
+  "title": {
+    "en": "Restore the driver default for monitor technology",
+    "tr": "Monitör teknolojisini sürücü varsayılanına döndür"
+  },
+  "why": {
+    "en": "The Monitor Technology setting can force a fixed refresh rate in every game, even on a G-SYNC monitor. Another tool or an earlier fpstune release can leave it that way.",
+    "tr": "Monitör Teknolojisi ayarı, G-SYNC monitörde bile her oyunda sabit yenileme hızını zorlayabilir. Başka bir araç ya da daha eski bir fpstune sürümü ayarı bu hâlde bırakmış olabilir."
+  },
+  "fixed": {
+    "en": "Monitor technology is back to the driver default, so games can use G-SYNC again.",
+    "tr": "Monitör teknolojisi sürücü varsayılanına döndü, böylece oyunlar yeniden G-SYNC kullanabilir."
+  },
+  "risk": "low",
+  "sources": [
+    "https://github.com/NVIDIA/nvapi/blob/51e5aae4bc40c3ccd3fb7d4dfd94256e7bfc496e/NvApiDriverSettings.h",
+    "https://www.nvidia.com/content/Control-Panel-Help/vLatest/en-gb/mergedProjects/nv3dENG/Manage_3D_Settings_(reference).htm"
+  ],
+  "gain": [
+    "experience",
+    "latency"
+  ],
+  "restart": "none",
+  "guard": true,
+  "needs": [
+    "native"
+  ],
+  "applicable": "(Test-FpsRenderingVendor -Vendor 'nvidia') -and (Test-FpsVrrPanel -Vendor 'nvidia')",
+  "detect": "Test-FpsNvidiaSetting -Id 0x10A879CF -Default 0x00000000 -Value 0x00000001, 0x00000002, 0x00000004 -Changed",
+  "target": {
+    "value": false
+  },
+  "apply": "Restore-FpsNvidiaSetting -Id 0x10A879CF"
+}

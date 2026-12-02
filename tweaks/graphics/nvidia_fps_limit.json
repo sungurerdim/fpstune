@@ -1,0 +1,40 @@
+{
+  "kind": "tweak",
+  "title": {
+    "en": "Limit the frame rate to just under the refresh rate",
+    "tr": "Kare hızını yenileme hızının hemen altında sınırla"
+  },
+  "why": {
+    "en": "On a G-SYNC monitor a frame rate above the refresh rate leaves the variable refresh range, so the image tears or V-Sync adds delay. A limit a little below the monitor's highest rate keeps every frame inside the range.",
+    "tr": "G-SYNC monitörde yenileme hızını aşan kare hızı değişken yenileme aralığının dışına çıkar; görüntü yırtılır ya da V-Sync gecikme ekler. Monitörün en yüksek hızının biraz altındaki bir sınır her kareyi aralığın içinde tutar."
+  },
+  "fixed": {
+    "en": "The NVIDIA driver now limits the frame rate to just under the monitor's refresh rate.",
+    "tr": "NVIDIA sürücüsü artık kare hızını monitörün yenileme hızının hemen altında sınırlıyor."
+  },
+  "risk": "advanced",
+  "riskNote": {
+    "en": "Games stop rendering frames above the limit, which can add a little input delay compared with an unlimited frame rate.",
+    "tr": "Oyunlar sınırın üstündeki kareleri üretmeyi bırakır; bu, sınırsız kare hızına göre biraz giriş gecikmesi ekleyebilir."
+  },
+  "sources": [
+    "https://github.com/NVIDIA/nvapi/blob/51e5aae4bc40c3ccd3fb7d4dfd94256e7bfc496e/NvApiDriverSettings.h",
+    "https://www.nvidia.com/content/Control-Panel-Help/vLatest/en-gb/mergedProjects/nv3dENG/Manage_3D_Settings_(reference).htm",
+    "https://www.nvidia.com/en-us/geforce/guides/system-latency-optimization-guide"
+  ],
+  "gain": [
+    "experience",
+    "thermal"
+  ],
+  "restart": "none",
+  "needs": [
+    "native"
+  ],
+  "applicable": "(Test-FpsRenderingVendor -Vendor 'nvidia') -and (Test-FpsVrrPanel -Vendor 'nvidia' -Capped)",
+  "detect": "Get-FpsNvidiaSetting -Id 0x10835002 -Default 0x00000000",
+  "target": {
+    "command": "Get-FpsVrrFrameCap -Vendor 'nvidia'"
+  },
+  "apply": "Set-FpsNvidiaSetting -Id 0x10835002 -Value ([int]$Target)",
+  "revert": "Restore-FpsNvidiaSetting -Id 0x10835002"
+}

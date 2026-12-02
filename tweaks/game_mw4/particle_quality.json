@@ -1,0 +1,30 @@
+{
+  "kind": "tweak",
+  "title": {
+    "en": "Set particle quality to low in Modern Warfare 4",
+    "tr": "Modern Warfare 4'te parçacık kalitesini düşüğe al"
+  },
+  "why": {
+    "en": "Smoke, tracers and muzzle flash tell you what was fired and from where. The low level still draws each of them, and the levels above it only add detail.",
+    "tr": "Duman, iz mermileri ve namlu alevi neyin nereden atıldığını söyler. Düşük seviye hepsini yine çizer; üstündeki seviyeler yalnızca ayrıntı ekler."
+  },
+  "fixed": {
+    "en": "Particle quality is at the lowest level that still shows every effect.",
+    "tr": "Parçacık kalitesi, her efekti yine gösteren en düşük seviyede."
+  },
+  "risk": "low",
+  "sources": [
+    {
+      "gameFile": "players/s.*.cod26.txt",
+      "quote": "ParticleQuality@0"
+    }
+  ],
+  "gain": ["fps"],
+  "restart": "none",
+  "perUser": true,
+  "applicable": "@(foreach ($f in @(Get-FpsMw4File -Kind global)) { foreach ($k in @('ParticleQuality@0')) { try { Get-FpsGameValue -Path $f -Format line -Key $k } catch { } } }).Count -gt 0",
+  "detect": "$v = @(@(foreach ($f in @(Get-FpsMw4File -Kind global)) { foreach ($k in @('ParticleQuality@0')) { try { Get-FpsGameValue -Path $f -Format line -Key $k } catch { } } }) | Select-Object -Unique); if ($v.Count -eq 0) { throw 'The key was not read.' }; if ($v.Count -eq 1) { [string]$v[0] } else { 'mixed' }",
+  "target": { "value": "low" },
+  "apply": "foreach ($f in @(Get-FpsMw4File -Kind global)) { foreach ($k in @('ParticleQuality@0')) { $has = $true; try { [void](Get-FpsGameValue -Path $f -Format line -Key $k) } catch { $has = $false }; if ($has) { [void](Set-FpsGameValue -Path $f -Format line -Key $k -Value ([string]$Target) -Game mw4) } } }",
+  "revert": "foreach ($f in @(Get-FpsMw4File -Kind global)) { foreach ($k in @('ParticleQuality@0')) { $has = $true; try { [void](Get-FpsGameValue -Path $f -Format line -Key $k) } catch { $has = $false }; if ($has) { [void](Set-FpsGameValue -Path $f -Format line -Key $k -Value 'medium' -Game mw4) } } }"
+}

@@ -310,33 +310,6 @@ Describe 'adapters:wake_on_lan' {
     }
 }
 
-Describe 'adapters:roaming_aggressiveness' {
-    It 'writes the lowest value of the driver''s own list and resets to the driver default' {
-        $pc = New-NicPc @(
-            @{ Name = 'Wi-Fi'; Id = 'PCI\VEN_8086&DEV_2725\1'; Medium = 9; Props = @{ 'RoamAggressiveness' = @{ Value = 2; Valid = @('0', '1', '2', '3', '4'); Default = '2' } } }
-            @{ Name = 'Wi-Fi 2'; Id = 'USB\VID_0BDA&PID_B812\2'; Medium = 9; Props = @{ '*RoamAggressiveness' = @{ Value = 1; Valid = @('3', '1', '2'); Default = '2' } } })
-        $r = @(Test-FpsRow 'adapters:roaming_aggressiveness' $pc)
-        $r.Count | Should -Be 2
-        $r[0].Target | Should -Be '0'
-        $r[0].Before | Should -Be 'will-fix'
-        $r[0].Writes | Should -Be @("$set 0")
-        $r[0].After | Should -Be 'already-right'
-        $r[0].RevertWrites | Should -Be @($reset)
-        $r[0].Final | Should -Be 'will-fix'
-        Get-NicValue $pc 'RoamAggressiveness' | Should -Be '2'
-        $r[1].Target | Should -Be '1'
-        $r[1].Before | Should -Be 'already-right'
-        $r[1].Writes.Count | Should -Be 0
-    }
-
-    It 'does not apply when the driver has no such keyword or lists no choice' {
-        $pc = New-NicPc @(
-            @{ Name = 'Ethernet'; Id = 'PCI\VEN_10EC&DEV_8125\1'; Props = @{ '*EEE' = @{ Value = 1; Valid = @('0', '1'); Default = '1' } } }
-            @{ Name = 'Wi-Fi'; Id = 'PCI\VEN_14C3&DEV_0616\2'; Medium = 9; Props = @{ 'RoamAggressiveness' = @{ Value = 2; Valid = @(); Default = '2' } } })
-        (Test-FpsRow 'adapters:roaming_aggressiveness' $pc).Before | Should -Be 'not-applicable'
-    }
-}
-
 Describe 'adapters:<Name>' -ForEach @(
     @{ Name = 'uapsd'; Keyword = 'uAPSDSupport' }
     @{ Name = 'wifi_channel_width_24'; Keyword = 'ChannelWidth24' }

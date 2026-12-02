@@ -1,0 +1,41 @@
+{
+  "kind": "tweak",
+  "title": {
+    "en": "Set shadows to the low tier in MW3",
+    "tr": "MW3'te gölgeleri düşük kademeye al"
+  },
+  "why": {
+    "en": "Shadows are among the most expensive things the game draws. The low tier still draws them, so an enemy's shadow still gives a corner away, at far less cost than the tier the game ships.",
+    "tr": "Gölgeler oyunun çizdiği en pahalı şeylerdendir. Düşük kademe onları yine çizer, yani bir düşmanın gölgesi köşeyi yine ele verir; maliyeti ise oyunun sunduğu kademeden çok daha azdır."
+  },
+  "fixed": {
+    "en": "Shadows are still drawn, at the cheapest tier that keeps them.",
+    "tr": "Gölgeler, onları koruyan en ucuz kademede çizilmeye devam ediyor."
+  },
+  "risk": "advanced",
+  "riskNote": {
+    "en": "Shadows get blockier edges and less detail. They are still drawn.",
+    "tr": "Gölgelerin kenarları daha köşeli olur ve ayrıntıları azalır. Yine de çizilirler."
+  },
+  "sources": [
+    {
+      "gameFile": "players/options.4.cod23.cst",
+      "quote": "ShadowQuality"
+    },
+    "https://www.charlieintel.com/call-of-duty/best-modern-warfare-3-pc-settings-279371/",
+    "https://www.dexerto.com/call-of-duty/modern-warfare-3-best-settings-on-pc-for-fps-graphics-visibility-more-2336306/",
+    "https://www.digitaltrends.com/computing/call-of-duty-modern-warfare-3-best-settings-pc-benchmarks-performance/"
+  ],
+  "gain": [
+    "fps"
+  ],
+  "perUser": true,
+  "restart": "none",
+  "applicable": "$f = Get-FpsMw3OptionsFile; if (-not $f) { $false } else { try { $null = Get-FpsGameValue -Path $f -Format cst -Key 'ShadowQuality'; $true } catch { if ($_.FullyQualifiedErrorId -cnotlike 'key-missing*' -and $_.FullyQualifiedErrorId -cnotlike 'file-missing*') { throw }; $false } }",
+  "detect": "Get-FpsGameValue -Path (Get-FpsMw3OptionsFile) -Format cst -Key 'ShadowQuality'",
+  "target": {
+    "value": "Low"
+  },
+  "apply": "$null = Set-FpsGameValue -Path (Get-FpsMw3OptionsFile) -Format cst -Key 'ShadowQuality' -Value ([string]$Target) -Game 'mw3'",
+  "revert": "$null = Set-FpsGameValue -Path (Get-FpsMw3OptionsFile) -Format cst -Key 'ShadowQuality' -Value 'High' -Game 'mw3'"
+}

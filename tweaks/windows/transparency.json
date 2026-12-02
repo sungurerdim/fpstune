@@ -1,0 +1,35 @@
+{
+  "kind": "tweak",
+  "title": {
+    "en": "Turn off transparency effects",
+    "tr": "Saydamlık efektlerini kapat"
+  },
+  "why": {
+    "en": "Windows redraws the see-through blur behind the taskbar, Start and windows on the GPU whenever they are on screen, also next to a game that runs in a window.",
+    "tr": "Windows, görev çubuğunun, Başlat'ın ve pencerelerin arkasındaki saydam bulanıklığı, ekranda oldukları sürece ve pencerede çalışan bir oyunun yanında da GPU ile yeniden çizer."
+  },
+  "fixed": {
+    "en": "Transparency effects are now off, so the GPU no longer draws the blur behind windows.",
+    "tr": "Saydamlık efektleri artık kapalı, bu yüzden GPU pencerelerin arkasındaki bulanıklığı artık çizmiyor."
+  },
+  "risk": "advanced",
+  "riskNote": {
+    "en": "The taskbar, Start and windows lose their see-through look and are drawn in solid colors.",
+    "tr": "Görev çubuğu, Başlat ve pencereler saydam görünümünü kaybeder ve düz renklerle çizilir."
+  },
+  "sources": [
+    "https://learn.microsoft.com/en-us/windows/apps/develop/settings/settings-common",
+    "https://support.microsoft.com/windows/change-colors-in-windows-d26ef4d6-819a-581c-1581-493cfcc005fe"
+  ],
+  "gain": [
+    "thermal"
+  ],
+  "restart": "none",
+  "perUser": true,
+  "detect": "$p = Get-ItemProperty -Path 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize' -Name EnableTransparency -ErrorAction SilentlyContinue; if ($null -eq $p) { 1 } else { [int]$p.EnableTransparency }",
+  "target": {
+    "value": 0
+  },
+  "apply": "$k = 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize'; if (-not (Test-Path -LiteralPath $k)) { New-Item -Path $k -Force | Out-Null }; Set-ItemProperty -LiteralPath $k -Name EnableTransparency -Value ([int]$Target) -Type DWord -ErrorAction Stop",
+  "revert": "Set-ItemProperty -LiteralPath 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize' -Name EnableTransparency -Value 1 -Type DWord -ErrorAction Stop"
+}

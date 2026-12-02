@@ -1,0 +1,35 @@
+{
+  "kind": "tweak",
+  "title": {
+    "en": "Let input raise the CPU to its full clock speed",
+    "tr": "Girdinin işlemciyi tam saat hızına çıkarmasına izin ver"
+  },
+  "why": {
+    "en": "When a click or key press signals that fast work is coming, Windows raises the CPU clock speed to a set level, which can stop short of the highest speeds.",
+    "tr": "Bir tıklama ya da tuş basışı hızlı iş geleceğini bildirdiğinde Windows işlemci saat hızını belirli bir düzeye çıkarır; bu düzey en yüksek hızların altında kalabilir."
+  },
+  "fixed": {
+    "en": "A click or key press now raises the CPU to its full clock speed.",
+    "tr": "Bir tıklama ya da tuş basışı artık işlemciyi tam saat hızına çıkarıyor."
+  },
+  "risk": "moderate",
+  "riskNote": {
+    "en": "Each click or key press sends the CPU to its top clock speed, so the CPU draws more power and runs warmer. On a CPU with two kinds of cores, the second kind has its own setting, which stays as it is.",
+    "tr": "Her tıklama işlemciyi en yüksek saat hızına çıkarır, bu yüzden işlemci daha fazla güç çeker ve daha çok ısınır. İki tür çekirdeği olan işlemcilerde ikinci türün kendi ayarı vardır ve o değişmez."
+  },
+  "sources": [
+    "https://learn.microsoft.com/en-us/windows-hardware/customize/power-settings/options-for-perf-state-engine-perflatencyhint",
+    "https://github.com/microsoft/windows-rs/blob/0.58.0/crates/libs/sys/src/Windows/Win32/System/SystemServices/mod.rs"
+  ],
+  "gain": [
+    "latency"
+  ],
+  "restart": "none",
+  "applicable": "$s = (Get-ItemProperty -Path 'HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Power\\User\\PowerSchemes' -Name ActivePowerScheme -ErrorAction Stop).ActivePowerScheme; $d = Get-ItemProperty -Path ('HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Power\\PowerSettings\\54533251-82be-4824-96c1-47b60b740d00\\619b7505-003b-4e82-b7a6-4dd29c300971\\DefaultPowerSchemeValues\\' + $s) -Name ACSettingIndex -ErrorAction SilentlyContinue; [bool]($null -ne $d)",
+  "detect": "$s = (Get-ItemProperty -Path 'HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Power\\User\\PowerSchemes' -Name ActivePowerScheme -ErrorAction Stop).ActivePowerScheme; $d = Get-ItemProperty -Path ('HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Power\\PowerSettings\\54533251-82be-4824-96c1-47b60b740d00\\619b7505-003b-4e82-b7a6-4dd29c300971\\DefaultPowerSchemeValues\\' + $s) -Name ACSettingIndex -ErrorAction SilentlyContinue; $u = Get-ItemProperty -Path ('HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Power\\User\\PowerSchemes\\' + $s + '\\54533251-82be-4824-96c1-47b60b740d00\\619b7505-003b-4e82-b7a6-4dd29c300971') -Name ACSettingIndex -ErrorAction SilentlyContinue; $c = if ($null -ne $u) { [int]$u.ACSettingIndex } elseif ($null -ne $d) { [int]$d.ACSettingIndex } else { -1 }; $c",
+  "target": {
+    "value": 100
+  },
+  "apply": "$s = (Get-ItemProperty -Path 'HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Power\\User\\PowerSchemes' -Name ActivePowerScheme -ErrorAction Stop).ActivePowerScheme; $exe = \"$env:SystemRoot\\System32\\powercfg.exe\"; & $exe /setacvalueindex $s 54533251-82be-4824-96c1-47b60b740d00 619b7505-003b-4e82-b7a6-4dd29c300971 $Target | Out-Null; if ($LASTEXITCODE -ne 0) { throw 'powercfg could not set the value.' }; & $exe /setactive $s | Out-Null; if ($LASTEXITCODE -ne 0) { throw 'powercfg could not re-activate the plan.' }",
+  "revert": "$s = (Get-ItemProperty -Path 'HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Power\\User\\PowerSchemes' -Name ActivePowerScheme -ErrorAction Stop).ActivePowerScheme; $v = [int](Get-ItemProperty -Path ('HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Power\\PowerSettings\\54533251-82be-4824-96c1-47b60b740d00\\619b7505-003b-4e82-b7a6-4dd29c300971\\DefaultPowerSchemeValues\\' + $s) -Name ACSettingIndex -ErrorAction Stop).ACSettingIndex; $exe = \"$env:SystemRoot\\System32\\powercfg.exe\"; & $exe /setacvalueindex $s 54533251-82be-4824-96c1-47b60b740d00 619b7505-003b-4e82-b7a6-4dd29c300971 $v | Out-Null; if ($LASTEXITCODE -ne 0) { throw 'powercfg could not set the value.' }; & $exe /setactive $s | Out-Null; if ($LASTEXITCODE -ne 0) { throw 'powercfg could not re-activate the plan.' }"
+}

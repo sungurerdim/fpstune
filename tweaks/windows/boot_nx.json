@@ -1,0 +1,31 @@
+{
+  "kind": "tweak",
+  "guard": true,
+  "title": {
+    "en": "Turn data execution prevention back on in the boot settings",
+    "tr": "Veri yürütme engellemesini önyükleme ayarlarında yeniden aç"
+  },
+  "why": {
+    "en": "Another tool can switch data execution prevention off for the whole PC to chase speed. That removes a basic protection against malicious code, and Microsoft says to leave this setting alone.",
+    "tr": "Başka bir araç, hız uğruna veri yürütme engellemesini tüm bilgisayar için kapatabilir. Bu, kötü amaçlı koda karşı temel bir korumayı kaldırır ve Microsoft bu ayara dokunulmamasını söylüyor."
+  },
+  "fixed": {
+    "en": "Data execution prevention is back on in the boot settings.",
+    "tr": "Veri yürütme engellemesi önyükleme ayarlarında yeniden açık."
+  },
+  "risk": "low",
+  "sources": [
+    "https://learn.microsoft.com/en-us/windows-hardware/drivers/devtest/bcdedit--set",
+    "https://learn.microsoft.com/en-us/previous-versions/windows/desktop/bcd/bcdosloaderelementtypes",
+    "https://learn.microsoft.com/en-us/windows-hardware/drivers/devtest/boot-parameters-to-configure-dep-and-pae"
+  ],
+  "gain": [
+    "security"
+  ],
+  "restart": "reboot",
+  "detect": "$n = 0; foreach ($o in @(Get-ChildItem -Path 'HKLM:\\BCD00000000\\Objects' -ErrorAction Stop)) { $k = 'HKLM:\\BCD00000000\\Objects\\' + $o.PSChildName; $d = Get-ItemProperty -LiteralPath ($k + '\\Description') -Name Type -ErrorAction SilentlyContinue; if ($null -eq $d -or @(270532611, 538968067) -cnotcontains [long]$d.Type) { continue }; $e = Get-ItemProperty -LiteralPath ($k + '\\Elements\\25000020') -Name Element -ErrorAction SilentlyContinue; if ($null -eq $e) { continue }; $b = [byte[]]$e.Element; if ($b.Count -gt 0 -and $b[0] -eq 2 -and @($b | Select-Object -Skip 1 | Where-Object { $_ -ne 0 }).Count -eq 0) { $n++ } }; $n",
+  "target": {
+    "value": 0
+  },
+  "apply": "$exe = \"$env:SystemRoot\\System32\\bcdedit.exe\"; foreach ($o in @(Get-ChildItem -Path 'HKLM:\\BCD00000000\\Objects' -ErrorAction Stop)) { $k = 'HKLM:\\BCD00000000\\Objects\\' + $o.PSChildName; $d = Get-ItemProperty -LiteralPath ($k + '\\Description') -Name Type -ErrorAction SilentlyContinue; if ($null -eq $d -or @(270532611, 538968067) -cnotcontains [long]$d.Type) { continue }; $e = Get-ItemProperty -LiteralPath ($k + '\\Elements\\25000020') -Name Element -ErrorAction SilentlyContinue; if ($null -eq $e) { continue }; $b = [byte[]]$e.Element; if ($b.Count -gt 0 -and $b[0] -eq 2 -and @($b | Select-Object -Skip 1 | Where-Object { $_ -ne 0 }).Count -eq 0) { & $exe /set $o.PSChildName nx OptIn | Out-Null; if ($LASTEXITCODE -ne 0) { throw 'bcdedit could not change the boot entry.' } } }"
+}

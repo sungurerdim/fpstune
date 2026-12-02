@@ -1,0 +1,35 @@
+{
+  "kind": "tweak",
+  "title": {
+    "en": "Let Windows wake parked CPU cores without a delay",
+    "tr": "Park edilmiş çekirdeklerin gecikmeden uyandırılmasını sağla"
+  },
+  "why": {
+    "en": "Windows waits through several load checks before it wakes a parked core, so work that needs that core is held back in the meantime.",
+    "tr": "Windows park edilmiş bir çekirdeği uyandırmadan önce birkaç yük denetimi bekler; o çekirdeğe ihtiyaç duyan iş bu sürede bekletilir."
+  },
+  "fixed": {
+    "en": "Windows now wakes parked cores without waiting through extra load checks.",
+    "tr": "Windows artık park edilmiş çekirdekleri fazladan yük denetimi beklemeden uyandırıyor."
+  },
+  "risk": "moderate",
+  "riskNote": {
+    "en": "Cores wake more readily, so the CPU draws a little more power and runs slightly warmer.",
+    "tr": "Çekirdekler daha kolay uyanır; işlemci biraz daha fazla güç çeker ve biraz daha sıcak çalışır."
+  },
+  "sources": [
+    "https://learn.microsoft.com/en-us/windows-hardware/customize/power-settings/options-for-core-parking-cpincreasetime",
+    "https://github.com/microsoft/windows-rs/blob/0.58.0/crates/libs/sys/src/Windows/Win32/System/SystemServices/mod.rs"
+  ],
+  "gain": [
+    "latency"
+  ],
+  "restart": "none",
+  "applicable": "$s = (Get-ItemProperty -Path 'HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Power\\User\\PowerSchemes' -Name ActivePowerScheme -ErrorAction Stop).ActivePowerScheme; $d = Get-ItemProperty -Path ('HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Power\\PowerSettings\\54533251-82be-4824-96c1-47b60b740d00\\2ddd5a84-5a71-437e-912a-db0b8c788732\\DefaultPowerSchemeValues\\' + $s) -Name ACSettingIndex -ErrorAction SilentlyContinue; [bool]($null -ne $d)",
+  "detect": "$s = (Get-ItemProperty -Path 'HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Power\\User\\PowerSchemes' -Name ActivePowerScheme -ErrorAction Stop).ActivePowerScheme; $d = Get-ItemProperty -Path ('HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Power\\PowerSettings\\54533251-82be-4824-96c1-47b60b740d00\\2ddd5a84-5a71-437e-912a-db0b8c788732\\DefaultPowerSchemeValues\\' + $s) -Name ACSettingIndex -ErrorAction SilentlyContinue; $u = Get-ItemProperty -Path ('HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Power\\User\\PowerSchemes\\' + $s + '\\54533251-82be-4824-96c1-47b60b740d00\\2ddd5a84-5a71-437e-912a-db0b8c788732') -Name ACSettingIndex -ErrorAction SilentlyContinue; $c = if ($null -ne $u) { [int]$u.ACSettingIndex } elseif ($null -ne $d) { [int]$d.ACSettingIndex } else { -1 }; $c",
+  "target": {
+    "command": "$s = (Get-ItemProperty -Path 'HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Power\\User\\PowerSchemes' -Name ActivePowerScheme -ErrorAction Stop).ActivePowerScheme; $d = Get-ItemProperty -Path ('HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Power\\PowerSettings\\54533251-82be-4824-96c1-47b60b740d00\\2ddd5a84-5a71-437e-912a-db0b8c788732\\DefaultPowerSchemeValues\\' + $s) -Name ACSettingIndex -ErrorAction SilentlyContinue; $u = Get-ItemProperty -Path ('HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Power\\User\\PowerSchemes\\' + $s + '\\54533251-82be-4824-96c1-47b60b740d00\\2ddd5a84-5a71-437e-912a-db0b8c788732') -Name ACSettingIndex -ErrorAction SilentlyContinue; $c = if ($null -ne $u) { [int]$u.ACSettingIndex } elseif ($null -ne $d) { [int]$d.ACSettingIndex } else { -1 }; if ($c -ge 0 -and $c -lt 1) { $c } else { 1 }"
+  },
+  "apply": "$s = (Get-ItemProperty -Path 'HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Power\\User\\PowerSchemes' -Name ActivePowerScheme -ErrorAction Stop).ActivePowerScheme; $exe = \"$env:SystemRoot\\System32\\powercfg.exe\"; & $exe /setacvalueindex $s 54533251-82be-4824-96c1-47b60b740d00 2ddd5a84-5a71-437e-912a-db0b8c788732 $Target | Out-Null; if ($LASTEXITCODE -ne 0) { throw 'powercfg could not set the value.' }; & $exe /setactive $s | Out-Null; if ($LASTEXITCODE -ne 0) { throw 'powercfg could not re-activate the plan.' }",
+  "revert": "$s = (Get-ItemProperty -Path 'HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Power\\User\\PowerSchemes' -Name ActivePowerScheme -ErrorAction Stop).ActivePowerScheme; $v = [int](Get-ItemProperty -Path ('HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Power\\PowerSettings\\54533251-82be-4824-96c1-47b60b740d00\\2ddd5a84-5a71-437e-912a-db0b8c788732\\DefaultPowerSchemeValues\\' + $s) -Name ACSettingIndex -ErrorAction Stop).ACSettingIndex; $exe = \"$env:SystemRoot\\System32\\powercfg.exe\"; & $exe /setacvalueindex $s 54533251-82be-4824-96c1-47b60b740d00 2ddd5a84-5a71-437e-912a-db0b8c788732 $v | Out-Null; if ($LASTEXITCODE -ne 0) { throw 'powercfg could not set the value.' }; & $exe /setactive $s | Out-Null; if ($LASTEXITCODE -ne 0) { throw 'powercfg could not re-activate the plan.' }"
+}

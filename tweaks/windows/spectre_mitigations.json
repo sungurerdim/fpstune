@@ -1,0 +1,33 @@
+{
+  "kind": "tweak",
+  "guard": true,
+  "title": {
+    "en": "Turn the CPU security protections back on",
+    "tr": "İşlemci güvenlik korumalarını yeniden aç"
+  },
+  "why": {
+    "en": "Another tool can switch off the Windows protections against the Spectre and Meltdown CPU flaws to gain speed. That lets a malicious program read memory it should never see.",
+    "tr": "Başka bir araç, hız kazanmak için Windows'un Spectre ve Meltdown işlemci açıklarına karşı korumalarını kapatabilir. Bu, kötü amaçlı bir programın asla görmemesi gereken belleği okumasına izin verir."
+  },
+  "fixed": {
+    "en": "The protections against the Spectre and Meltdown CPU flaws are on again.",
+    "tr": "Spectre ve Meltdown işlemci açıklarına karşı korumalar yeniden açık."
+  },
+  "risk": "low",
+  "riskNote": {
+    "en": "On older CPUs these protections cost a little speed in some games; that is the price of closing the hole.",
+    "tr": "Eski işlemcilerde bu korumalar bazı oyunlarda biraz hıza mal olur; açığı kapatmanın bedeli budur."
+  },
+  "sources": [
+    "https://support.microsoft.com/en-us/topic/kb4073119-windows-client-guidance-for-it-pros-to-protect-against-silicon-based-microarchitectural-and-speculative-execution-side-channel-vulnerabilities-35820a8a-ae13-1299-88cc-357f104f5b11"
+  ],
+  "gain": [
+    "security"
+  ],
+  "restart": "reboot",
+  "detect": "$p = Get-ItemProperty -Path 'HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Memory Management' -ErrorAction SilentlyContinue; if ($null -eq $p -or $null -eq $p.FeatureSettingsOverride -or $null -eq $p.FeatureSettingsOverrideMask) { 0 } else { [long]$p.FeatureSettingsOverride -band [long]$p.FeatureSettingsOverrideMask -band 3 }",
+  "target": {
+    "value": 0
+  },
+  "apply": "$k = 'HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Memory Management'; $v = (Get-ItemProperty -LiteralPath $k -Name FeatureSettingsOverride -ErrorAction Stop).FeatureSettingsOverride; Set-ItemProperty -LiteralPath $k -Name FeatureSettingsOverride -Value ([int]([long]$v -band -4)) -Type DWord -ErrorAction Stop"
+}

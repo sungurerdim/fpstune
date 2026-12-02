@@ -1,0 +1,30 @@
+{
+  "kind": "tweak",
+  "guard": true,
+  "title": {
+    "en": "Turn off last access time updates",
+    "tr": "Son erişim zamanı güncellemelerini kapat"
+  },
+  "why": {
+    "en": "With these updates on, Windows writes a new time stamp to disk each time a file or folder is read. Windows 11 keeps them off by default, because they slow file access and add writes.",
+    "tr": "Bu güncellemeler açıkken Windows, bir dosya ya da klasör her okunduğunda diske yeni bir zaman damgası yazar. Windows 11 bunları varsayılan olarak kapalı tutar, çünkü dosya erişimini yavaşlatır ve fazladan yazma yapar."
+  },
+  "fixed": {
+    "en": "Last access time updates are off again, as Windows 11 ships them.",
+    "tr": "Son erişim zamanı güncellemeleri, Windows 11'in geldiği gibi yeniden kapalı."
+  },
+  "risk": "low",
+  "sources": [
+    "https://learn.microsoft.com/en-us/windows-server/administration/windows-commands/fsutil-behavior",
+    "https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-fsa/4e3695bd-7574-4f24-a223-b4679c065b63"
+  ],
+  "gain": [
+    "disk"
+  ],
+  "restart": "reboot",
+  "detect": "$p = Get-ItemProperty -Path 'HKLM:\\SYSTEM\\CurrentControlSet\\Control\\FileSystem' -ErrorAction SilentlyContinue; $null -ne $p -and $null -ne $p.NtfsDisableLastAccessUpdate -and (([long]$p.NtfsDisableLastAccessUpdate -band 1) -eq 1)",
+  "target": {
+    "value": true
+  },
+  "apply": "& \"$env:SystemRoot\\System32\\fsutil.exe\" behavior set disablelastaccess 1 | Out-Null; if ($LASTEXITCODE -ne 0) { throw 'fsutil could not change the setting.' }"
+}

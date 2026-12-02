@@ -1,0 +1,31 @@
+{
+  "kind": "manual",
+  "title": {
+    "en": "Check the network cable and port",
+    "tr": "Ağ kablosunu ve bağlantı noktasını kontrol et"
+  },
+  "why": {
+    "en": "A wired adapter on this PC is linked at a lower speed than it supports, and that is decided by the cable, the router port or the device at the other end, not by a Windows setting.",
+    "tr": "Bu bilgisayardaki kablolu bir bağdaştırıcı desteklediğinden düşük bir hızda bağlı; bunu bir Windows ayarı değil, kablo, yönlendiricideki bağlantı noktası ya da karşı uçtaki cihaz belirler."
+  },
+  "steps": {
+    "en": [
+      "Check that the network cable is undamaged and rated for the speed of your adapter.",
+      "Plug the cable into another port of the router or switch.",
+      "Try another cable if the speed does not change."
+    ],
+    "tr": [
+      "Ağ kablosunun hasarsız olduğunu ve bağdaştırıcınızın hızına uygun olduğunu kontrol edin.",
+      "Kabloyu yönlendiricinin ya da anahtarın başka bir bağlantı noktasına takın.",
+      "Hız değişmezse başka bir kablo deneyin."
+    ]
+  },
+  "risk": "safe",
+  "sources": [
+    "https://learn.microsoft.com/en-us/windows-hardware/drivers/network/enumeration-keywords"
+  ],
+  "gain": [
+    "network"
+  ],
+  "applicable": "$below = $false; foreach ($a in @(Get-NetAdapter -Physical -ErrorAction Stop | Where-Object { [int]$_.NdisPhysicalMedium -eq 14 -and [int]$_.MediaConnectState -eq 1 -and [long]$_.Speed -gt 0 })) { $p = @(Get-NetAdapterAdvancedProperty -Name $a.Name -ErrorAction SilentlyContinue | Where-Object { @('*SpeedDuplex') -contains [string]$_.RegistryKeyword }); $p = $p[0]; if ($null -eq $p) { continue }; $v = @($p.ValidRegistryValues | ForEach-Object { $n = 0; if ([int]::TryParse([string]$_, [ref]$n)) { $n } }); $top = 0; $known = $true; foreach ($n in $v) { if ($n -eq 0) { continue }; $m = if ($n -ge 1000) { $n } elseif ($n -le 2) { 10 } elseif ($n -le 4) { 100 } elseif ($n -le 6) { 1000 } elseif ($n -eq 7) { 10000 } elseif ($n -eq 8) { 20000 } elseif ($n -eq 9) { 40000 } elseif ($n -eq 10) { 100000 } else { 0 }; if ($m -eq 0) { $known = $false }; if ($m -gt $top) { $top = $m } }; if ($known -and $top -gt 0 -and [long]$a.Speed -lt ([long]$top * 1000000)) { $below = $true } }; $below"
+}

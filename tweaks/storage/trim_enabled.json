@@ -1,0 +1,29 @@
+{
+  "kind": "tweak",
+  "guard": true,
+  "title": {
+    "en": "Restore TRIM for SSDs",
+    "tr": "SSD'ler için TRIM'i geri aç"
+  },
+  "why": {
+    "en": "TRIM lets Windows tell an SSD which blocks are no longer in use. With it turned off, the drive slows down on writes as it fills and wears faster.",
+    "tr": "TRIM, Windows'un bir SSD'ye hangi blokların artık kullanılmadığını bildirmesini sağlar. Kapatıldığında sürücü doldukça yazarken yavaşlar ve daha hızlı yıpranır."
+  },
+  "fixed": {
+    "en": "TRIM is on again, so Windows reports freed blocks to the SSD.",
+    "tr": "TRIM yeniden açık, böylece Windows boşalan blokları SSD'ye bildiriyor."
+  },
+  "risk": "safe",
+  "sources": [
+    "https://learn.microsoft.com/en-us/windows-server/administration/windows-commands/fsutil-behavior"
+  ],
+  "gain": [
+    "disk"
+  ],
+  "restart": "none",
+  "detect": "$p = Get-ItemProperty -Path 'HKLM:\\SYSTEM\\CurrentControlSet\\Control\\FileSystem' -ErrorAction SilentlyContinue; if ($null -eq $p -or $null -eq $p.DisableDeleteNotification) { 0 } else { [int]$p.DisableDeleteNotification }",
+  "target": {
+    "value": 0
+  },
+  "apply": "& \"$env:SystemRoot\\System32\\fsutil.exe\" behavior set disabledeletenotify 0 | Out-Null; if ($LASTEXITCODE -ne 0) { throw 'fsutil could not change the setting.' }"
+}

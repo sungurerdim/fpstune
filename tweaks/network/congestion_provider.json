@@ -1,0 +1,30 @@
+{
+  "kind": "tweak",
+  "title": {
+    "en": "Restore the Windows default for congestion control",
+    "tr": "Tıkanıklık denetimini Windows varsayılanına döndür"
+  },
+  "why": {
+    "en": "Congestion control decides how fast Windows sends when the line is busy. Another tool can swap the method Windows ships for an older or experimental one, which can slow connections down.",
+    "tr": "Tıkanıklık denetimi, hat yoğunken Windows'un ne kadar hızlı göndereceğini belirler. Başka bir araç, Windows'un kendi yöntemini eski ya da deneysel bir yöntemle değiştirebilir; bu bağlantıları yavaşlatabilir."
+  },
+  "fixed": {
+    "en": "Windows uses its own congestion control method again.",
+    "tr": "Windows yeniden kendi tıkanıklık denetimi yöntemini kullanıyor."
+  },
+  "risk": "low",
+  "sources": [
+    "https://techcommunity.microsoft.com/blog/networkingblog/windows-transport-converges-on-two-congestion-providers-cubic-and-ledbat/339819",
+    "https://learn.microsoft.com/en-us/windows-server/administration/windows-commands/netsh-interface"
+  ],
+  "gain": [
+    "network"
+  ],
+  "restart": "none",
+  "guard": true,
+  "detect": "@('CUBIC', 'Default') -ccontains [string](Get-NetTCPSetting -SettingName Internet -ErrorAction Stop).CongestionProvider",
+  "target": {
+    "value": true
+  },
+  "apply": "& \"$env:SystemRoot\\System32\\netsh.exe\" interface tcp set supplemental template=internet congestionprovider=cubic | Out-Null; if ($LASTEXITCODE -ne 0) { throw 'netsh could not change the setting.' }"
+}

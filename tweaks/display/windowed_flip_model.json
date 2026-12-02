@@ -1,0 +1,30 @@
+{
+  "kind": "tweak",
+  "title": {
+    "en": "Turn on optimizations for windowed games",
+    "tr": "Pencereli oyunlar için iyileştirmeleri aç"
+  },
+  "why": {
+    "en": "Older DirectX games in a window or borderless window pass each frame through an extra copy, which adds delay. With this on, Windows shows their frames the modern, direct way.",
+    "tr": "Pencerede ya da kenarlıksız pencerede çalışan eski DirectX oyunları her kareyi fazladan bir kopyadan geçirir; bu da gecikme ekler. Bu ayar açıkken Windows bu oyunların karelerini modern, doğrudan yolla gösterir."
+  },
+  "fixed": {
+    "en": "Windowed games now use the faster way of showing frames.",
+    "tr": "Pencereli oyunlar artık kareleri göstermenin daha hızlı yolunu kullanıyor."
+  },
+  "risk": "low",
+  "sources": [
+    "https://support.microsoft.com/en-us/windows/hardware/display-graphics/optimizations-for-windowed-games-in-windows-11"
+  ],
+  "gain": [
+    "latency"
+  ],
+  "restart": "none",
+  "perUser": true,
+  "detect": "$cur = [string](Get-ItemProperty -Path 'HKCU:\\Software\\Microsoft\\DirectX\\UserGpuPreferences' -ErrorAction SilentlyContinue).DirectXUserGlobalSettings; $t = @($cur.Split(';') | Where-Object { $_.Trim().StartsWith('SwapEffectUpgradeEnable=', [StringComparison]::Ordinal) } | Select-Object -Last 1); if ($t.Count -eq 1 -and $t[0].Split('=')[1].Trim() -ceq '1') { 1 } else { 0 }",
+  "target": {
+    "value": 1
+  },
+  "apply": "$k = 'HKCU:\\Software\\Microsoft\\DirectX\\UserGpuPreferences'; if (-not (Test-Path -LiteralPath $k)) { New-Item -Path $k -Force | Out-Null }; $cur = [string](Get-ItemProperty -Path 'HKCU:\\Software\\Microsoft\\DirectX\\UserGpuPreferences' -ErrorAction SilentlyContinue).DirectXUserGlobalSettings; $keep = @($cur.Split(';') | Where-Object { $_.Trim() -and -not $_.Trim().StartsWith('SwapEffectUpgradeEnable=', [StringComparison]::Ordinal) }); Set-ItemProperty -LiteralPath $k -Name DirectXUserGlobalSettings -Value (((@($keep) + ('SwapEffectUpgradeEnable=' + [int]$Target)) -join ';') + ';') -Type String -ErrorAction Stop",
+  "revert": "$k = 'HKCU:\\Software\\Microsoft\\DirectX\\UserGpuPreferences'; $cur = [string](Get-ItemProperty -Path 'HKCU:\\Software\\Microsoft\\DirectX\\UserGpuPreferences' -ErrorAction SilentlyContinue).DirectXUserGlobalSettings; $keep = @($cur.Split(';') | Where-Object { $_.Trim() -and -not $_.Trim().StartsWith('SwapEffectUpgradeEnable=', [StringComparison]::Ordinal) }); if ($keep.Count -eq 0) { Remove-ItemProperty -Path $k -Name DirectXUserGlobalSettings -ErrorAction SilentlyContinue } else { Set-ItemProperty -LiteralPath $k -Name DirectXUserGlobalSettings -Value ((@($keep) -join ';') + ';') -Type String -ErrorAction Stop }"
+}

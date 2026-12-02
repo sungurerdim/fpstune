@@ -1,0 +1,31 @@
+{
+  "kind": "tweak",
+  "title": {
+    "en": "Turn off the diagnostic data scheduled tasks",
+    "tr": "Tanılama verisi zamanlanmış görevlerini kapat"
+  },
+  "why": {
+    "en": "Windows runs scheduled tasks that gather usage and disk data and send it to Microsoft. Turned off, they stop waking up in the background to report on the PC.",
+    "tr": "Windows, kullanım ve disk verisi toplayıp Microsoft'a gönderen zamanlanmış görevler çalıştırır. Kapatıldıklarında bilgisayar hakkında rapor vermek için arka planda uyanmayı bırakırlar."
+  },
+  "fixed": {
+    "en": "The diagnostic data tasks are turned off, so they no longer run in the background.",
+    "tr": "Tanılama verisi görevleri kapalı, bu yüzden artık arka planda çalışmıyorlar."
+  },
+  "risk": "low",
+  "sources": [
+    "https://learn.microsoft.com/en-us/windows-server/remote/remote-desktop-services/remote-desktop-services-vdi-optimize-configuration"
+  ],
+  "gain": [
+    "privacy"
+  ],
+  "restart": "none",
+  "compound": "telemetry",
+  "applicable": "$t = @(Get-ScheduledTask -TaskPath '\\Microsoft\\Windows\\Customer Experience Improvement Program\\' -TaskName 'Consolidator' -ErrorAction SilentlyContinue) + @(Get-ScheduledTask -TaskPath '\\Microsoft\\Windows\\DiskDiagnostic\\' -TaskName 'Microsoft-Windows-DiskDiagnosticDataCollector' -ErrorAction SilentlyContinue); $t.Count -gt 0",
+  "detect": "$t = @(Get-ScheduledTask -TaskPath '\\Microsoft\\Windows\\Customer Experience Improvement Program\\' -TaskName 'Consolidator' -ErrorAction SilentlyContinue) + @(Get-ScheduledTask -TaskPath '\\Microsoft\\Windows\\DiskDiagnostic\\' -TaskName 'Microsoft-Windows-DiskDiagnosticDataCollector' -ErrorAction SilentlyContinue); @($t | Where-Object { [int]$_.State -ne 1 }).Count",
+  "target": {
+    "value": 0
+  },
+  "apply": "$t = @(Get-ScheduledTask -TaskPath '\\Microsoft\\Windows\\Customer Experience Improvement Program\\' -TaskName 'Consolidator' -ErrorAction SilentlyContinue) + @(Get-ScheduledTask -TaskPath '\\Microsoft\\Windows\\DiskDiagnostic\\' -TaskName 'Microsoft-Windows-DiskDiagnosticDataCollector' -ErrorAction SilentlyContinue); foreach ($x in $t) { Disable-ScheduledTask -TaskPath $x.TaskPath -TaskName $x.TaskName -ErrorAction Stop | Out-Null }",
+  "revert": "$t = @(Get-ScheduledTask -TaskPath '\\Microsoft\\Windows\\Customer Experience Improvement Program\\' -TaskName 'Consolidator' -ErrorAction SilentlyContinue) + @(Get-ScheduledTask -TaskPath '\\Microsoft\\Windows\\DiskDiagnostic\\' -TaskName 'Microsoft-Windows-DiskDiagnosticDataCollector' -ErrorAction SilentlyContinue); foreach ($x in $t) { Enable-ScheduledTask -TaskPath $x.TaskPath -TaskName $x.TaskName -ErrorAction Stop | Out-Null }"
+}

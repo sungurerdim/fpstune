@@ -1,0 +1,35 @@
+{
+  "kind": "tweak",
+  "title": {
+    "en": "Stop Windows from tracking app launches",
+    "tr": "Windows'un uygulama açılışlarını izlemesini durdur"
+  },
+  "why": {
+    "en": "Windows records which apps you start to rank them in Start and in search. With this off, that record is no longer kept.",
+    "tr": "Windows, Başlat menüsünde ve aramada sıralamak için hangi uygulamaları açtığınızı kaydeder. Kapalıyken bu kayıt artık tutulmaz."
+  },
+  "fixed": {
+    "en": "Windows no longer records which apps you start.",
+    "tr": "Windows artık hangi uygulamaları açtığınızı kaydetmiyor."
+  },
+  "risk": "advanced",
+  "riskNote": {
+    "en": "Start can no longer show a list of your most used apps, and search results are not ordered by how often you use an app.",
+    "tr": "Başlat menüsü en çok kullandığınız uygulamaların listesini gösteremez ve arama sonuçları bir uygulamayı ne sıklıkta kullandığınıza göre sıralanmaz."
+  },
+  "sources": [
+    "https://learn.microsoft.com/en-us/windows/privacy/manage-connections-from-windows-operating-system-components-to-microsoft-services",
+    "https://support.microsoft.com/en-us/windows/privacy/general-privacy-settings-in-windows"
+  ],
+  "gain": [
+    "privacy"
+  ],
+  "restart": "none",
+  "perUser": true,
+  "detect": "$p = Get-ItemProperty -Path 'HKCU:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced' -ErrorAction SilentlyContinue; if ($null -eq $p -or $null -eq $p.Start_TrackProgs) { 1 } else { [int]$p.Start_TrackProgs }",
+  "target": {
+    "value": 0
+  },
+  "apply": "$k = 'HKCU:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced'; if (-not (Test-Path -LiteralPath $k)) { New-Item -Path $k -Force | Out-Null }; Set-ItemProperty -LiteralPath $k -Name Start_TrackProgs -Value ([int]$Target) -Type DWord -ErrorAction Stop",
+  "revert": "Remove-ItemProperty -Path 'HKCU:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced' -Name Start_TrackProgs -ErrorAction SilentlyContinue"
+}

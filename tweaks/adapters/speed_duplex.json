@@ -1,0 +1,30 @@
+{
+  "kind": "tweak",
+  "title": {
+    "en": "Restore automatic link speed negotiation",
+    "tr": "Otomatik bağlantı hızı anlaşmasını geri yükle"
+  },
+  "why": {
+    "en": "A forced link speed stops the adapter and the router from agreeing on the fastest mode both support, which can leave the cable link slower than it should be or dropping packets.",
+    "tr": "Zorlanmış bir bağlantı hızı, bağdaştırıcı ile yönlendiricinin ikisinin de desteklediği en hızlı kipte anlaşmasını engeller; bu, kablolu bağlantıyı olması gerekenden yavaş bırakabilir ya da paket kaybına yol açabilir."
+  },
+  "fixed": {
+    "en": "This adapter negotiates its link speed with the router again.",
+    "tr": "Bu bağdaştırıcı bağlantı hızını yeniden yönlendiriciyle anlaşarak belirliyor."
+  },
+  "risk": "low",
+  "sources": [
+    "https://learn.microsoft.com/en-us/windows-hardware/drivers/network/enumeration-keywords"
+  ],
+  "gain": [
+    "network"
+  ],
+  "restart": "none",
+  "guard": true,
+  "instances": "foreach ($a in @(Get-NetAdapter -Physical -ErrorAction Stop)) { $p = @(Get-NetAdapterAdvancedProperty -Name $a.Name -ErrorAction SilentlyContinue | Where-Object { @('*SpeedDuplex') -contains [string]$_.RegistryKeyword }); $p = $p[0]; $v = @($p.ValidRegistryValues | ForEach-Object { $n = 0; if ([int]::TryParse([string]$_, [ref]$n)) { $n } }); if ($null -ne $p -and $v -contains 0) { [pscustomobject]@{ id = $a.PnPDeviceID; label = $a.Name } } }",
+  "detect": "$a = Get-NetAdapter -Physical -ErrorAction Stop | Where-Object { $_.PnPDeviceID -ceq $Instance }; $p = @(Get-NetAdapterAdvancedProperty -Name $a.Name -ErrorAction SilentlyContinue | Where-Object { @('*SpeedDuplex') -contains [string]$_.RegistryKeyword }); $p = $p[0]; [int]@($p.RegistryValue)[0]",
+  "target": {
+    "value": 0
+  },
+  "apply": "$a = Get-NetAdapter -Physical -ErrorAction Stop | Where-Object { $_.PnPDeviceID -ceq $Instance }; $p = @(Get-NetAdapterAdvancedProperty -Name $a.Name -ErrorAction SilentlyContinue | Where-Object { @('*SpeedDuplex') -contains [string]$_.RegistryKeyword }); $p = $p[0]; Set-NetAdapterAdvancedProperty -InputObject $p -RegistryValue ([string]$Target) -ErrorAction Stop"
+}

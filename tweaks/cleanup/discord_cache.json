@@ -1,0 +1,28 @@
+{
+  "kind": "cleanup",
+  "title": {
+    "en": "Remove the Discord cache",
+    "tr": "Discord önbelleğini kaldır"
+  },
+  "why": {
+    "en": "Discord keeps copies of the pictures, videos and files it has shown. The cache grows over time and Discord rebuilds it as you use it.",
+    "tr": "Discord gösterdiği resimlerin, videoların ve dosyaların kopyalarını saklar. Önbellek zamanla büyür ve Discord onu kullandıkça yeniden oluşturur."
+  },
+  "risk": "low",
+  "riskNote": {
+    "en": "Pictures and videos in chats load again from the internet the first time you see them.",
+    "tr": "Sohbetlerdeki resimler ve videolar onları ilk gördüğünüzde internetten yeniden yüklenir."
+  },
+  "sources": [
+    "https://support.discord.com/hc/en-us/articles/360004332611"
+  ],
+  "gain": [
+    "disk"
+  ],
+  "default": false,
+  "group": "launchers",
+  "perUser": true,
+  "applicable": "(Test-Path -LiteralPath (Join-Path $env:APPDATA 'discord')) -and -not [bool](Get-Process -Name Discord -ErrorAction SilentlyContinue)",
+  "detect": "$files = @(& { param($roots) $todo = [Collections.ArrayList]@($roots | Where-Object { $_ }); for ($n = 0; $n -lt $todo.Count; $n++) { foreach ($i in @(Get-ChildItem -LiteralPath $todo[$n] -Force -ErrorAction SilentlyContinue)) { if ($i.Attributes -band [IO.FileAttributes]::ReparsePoint) { continue }; if ($i.PSIsContainer) { [void]$todo.Add($i.FullName) } else { $i } } } } @('Cache', 'Code Cache', 'GPUCache' | ForEach-Object { Join-Path (Join-Path $env:APPDATA 'discord') $_ })); [long]($files | Measure-Object -Property Length -Sum).Sum",
+  "apply": "$files = @(& { param($roots) $todo = [Collections.ArrayList]@($roots | Where-Object { $_ }); for ($n = 0; $n -lt $todo.Count; $n++) { foreach ($i in @(Get-ChildItem -LiteralPath $todo[$n] -Force -ErrorAction SilentlyContinue)) { if ($i.Attributes -band [IO.FileAttributes]::ReparsePoint) { continue }; if ($i.PSIsContainer) { [void]$todo.Add($i.FullName) } else { $i } } } } @('Cache', 'Code Cache', 'GPUCache' | ForEach-Object { Join-Path (Join-Path $env:APPDATA 'discord') $_ })); $files | Remove-Item -Force -ErrorAction SilentlyContinue"
+}

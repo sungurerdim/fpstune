@@ -1,0 +1,28 @@
+{
+  "kind": "cleanup",
+  "title": {
+    "en": "Remove the Epic Games Launcher web cache",
+    "tr": "Epic Games Launcher web önbelleğini kaldır"
+  },
+  "why": {
+    "en": "The launcher keeps copies of the store pages it has shown. Epic recommends clearing this cache when the launcher shows blank or broken pages.",
+    "tr": "Başlatıcı, gösterdiği mağaza sayfalarının kopyalarını saklar. Epic, başlatıcı boş ya da bozuk sayfalar gösterdiğinde bu önbelleğin temizlenmesini önerir."
+  },
+  "risk": "low",
+  "riskNote": {
+    "en": "The launcher may ask you to sign in again and loads its pages slower the first time.",
+    "tr": "Başlatıcı yeniden oturum açmanızı isteyebilir ve sayfalarını ilk seferde daha yavaş yükler."
+  },
+  "sources": [
+    "https://www.epicgames.com/help/c-TechnicalSupport_PcSupport/a20673770"
+  ],
+  "gain": [
+    "disk"
+  ],
+  "default": false,
+  "group": "launchers",
+  "perUser": true,
+  "applicable": "(Test-Path -LiteralPath (Join-Path $env:LOCALAPPDATA 'EpicGamesLauncher\\Saved')) -and -not [bool](Get-Process -Name EpicGamesLauncher -ErrorAction SilentlyContinue)",
+  "detect": "$files = @(& { param($roots) $todo = [Collections.ArrayList]@($roots | Where-Object { $_ }); for ($n = 0; $n -lt $todo.Count; $n++) { foreach ($i in @(Get-ChildItem -LiteralPath $todo[$n] -Force -ErrorAction SilentlyContinue)) { if ($i.Attributes -band [IO.FileAttributes]::ReparsePoint) { continue }; if ($i.PSIsContainer) { [void]$todo.Add($i.FullName) } else { $i } } } } @(Get-ChildItem -LiteralPath (Join-Path $env:LOCALAPPDATA 'EpicGamesLauncher\\Saved') -Filter 'webcache*' -Directory -Force -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName })); [long]($files | Measure-Object -Property Length -Sum).Sum",
+  "apply": "$files = @(& { param($roots) $todo = [Collections.ArrayList]@($roots | Where-Object { $_ }); for ($n = 0; $n -lt $todo.Count; $n++) { foreach ($i in @(Get-ChildItem -LiteralPath $todo[$n] -Force -ErrorAction SilentlyContinue)) { if ($i.Attributes -band [IO.FileAttributes]::ReparsePoint) { continue }; if ($i.PSIsContainer) { [void]$todo.Add($i.FullName) } else { $i } } } } @(Get-ChildItem -LiteralPath (Join-Path $env:LOCALAPPDATA 'EpicGamesLauncher\\Saved') -Filter 'webcache*' -Directory -Force -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName })); $files | Remove-Item -Force -ErrorAction SilentlyContinue"
+}

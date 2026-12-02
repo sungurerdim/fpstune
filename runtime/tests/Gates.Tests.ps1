@@ -512,6 +512,12 @@ Describe 'FS1 the runtime writes no file' {
         Assert-Clean (Invoke-Gate -Root $root)
     }
 
+    It 'does not report runtime/GameConfig.ps1, the one module that writes a game file' {
+        $text = [IO.File]::ReadAllText((Join-Path $script:fixtures 'fs1_scope/runtime/tools/build.ps1'), $script:utf8)
+        $root = New-GateRoot -Files @{ 'runtime/GameConfig.ps1' = $text }
+        Assert-Clean (Invoke-Gate -Root $root)
+    }
+
     It 'reports runtime/Apply.ps1 making the write runtime/tools/build.ps1 makes' {
         $text = [IO.File]::ReadAllText((Join-Path $script:fixtures 'fs1_scope/runtime/tools/build.ps1'), $script:utf8)
         $root = New-GateRoot -Files @{ 'runtime/Apply.ps1' = $text }

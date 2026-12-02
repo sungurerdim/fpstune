@@ -1,0 +1,35 @@
+{
+  "kind": "manual",
+  "title": {
+    "en": "Check the apps that start with Windows",
+    "tr": "Windows ile birlikte başlayan uygulamaları gözden geçir"
+  },
+  "why": {
+    "en": "Every app that starts when you sign in keeps memory and CPU time for the whole session, a match included. Only you know which of them you need.",
+    "tr": "Oturum açtığınızda başlayan her uygulama, maç dahil tüm oturum boyunca bellek ve işlemci zamanı tutar. Hangilerine ihtiyacınız olduğunu yalnızca siz bilirsiniz."
+  },
+  "risk": "low",
+  "sources": [
+    "https://support.microsoft.com/en-us/windows/experience/startup-boot/configure-startup-applications-in-windows",
+    "https://learn.microsoft.com/en-us/windows/win32/setupapi/run-and-runonce-registry-keys"
+  ],
+  "gain": [
+    "ram"
+  ],
+  "perUser": true,
+  "applicable": "$n = 0; foreach ($r in @(@('HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Run', 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\StartupApproved\\Run'), @('HKLM:\\Software\\Microsoft\\Windows\\CurrentVersion\\Run', 'HKLM:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\StartupApproved\\Run'), @('HKLM:\\Software\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\Run', 'HKLM:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\StartupApproved\\Run32'))) { $run = Get-ItemProperty -Path $r[0] -ErrorAction SilentlyContinue; if ($null -eq $run) { continue }; $off = Get-ItemProperty -Path $r[1] -ErrorAction SilentlyContinue; foreach ($p in $run.PSObject.Properties) { if (@('PSPath', 'PSParentPath', 'PSChildName', 'PSDrive', 'PSProvider', 'SecurityHealth') -ccontains $p.Name) { continue }; $b = $null; if ($null -ne $off -and $null -ne $off.PSObject.Properties[$p.Name]) { $b = $off.PSObject.Properties[$p.Name].Value }; if ($b -is [byte[]] -and $b.Length -gt 0 -and ($b[0] -band 1) -eq 1) { continue }; $n++ } }; $n -gt 0",
+  "steps": {
+    "en": [
+      "Right-click the Start button and open Task Manager.",
+      "Open the Startup apps page.",
+      "Select an app you do not need the moment Windows starts, then choose Disable.",
+      "Keep your antivirus, sound and mouse or keyboard software enabled."
+    ],
+    "tr": [
+      "Başlat düğmesine sağ tıklayın ve Görev Yöneticisi'ni açın.",
+      "Başlangıç uygulamaları sayfasını açın.",
+      "Windows başlar başlamaz ihtiyaç duymadığınız bir uygulamayı seçin, ardından Devre dışı bırak'ı seçin.",
+      "Virüsten koruma, ses ve fare ya da klavye yazılımlarınızı etkin bırakın."
+    ]
+  }
+}

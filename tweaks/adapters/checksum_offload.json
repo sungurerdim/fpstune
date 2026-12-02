@@ -1,0 +1,31 @@
+{
+  "kind": "tweak",
+  "title": {
+    "en": "Restore checksum offload",
+    "tr": "Sağlama toplamı boşaltmasını geri yükle"
+  },
+  "why": {
+    "en": "Another tool can turn checksum offload off, which makes the CPU verify every packet itself; the adapter does this work without adding delay, so switching it off only costs CPU time.",
+    "tr": "Başka bir araç sağlama toplamı boşaltmasını kapatabilir; bu durumda her paketi işlemci kendisi doğrular, oysa bağdaştırıcı bu işi gecikme eklemeden yapar ve kapatmak yalnızca işlemci zamanına mal olur."
+  },
+  "fixed": {
+    "en": "This adapter verifies packet checksums itself again, which takes that work off the CPU.",
+    "tr": "Bu bağdaştırıcı paket sağlama toplamlarını yeniden kendisi doğruluyor ve bu işi işlemcinin üzerinden alıyor."
+  },
+  "risk": "low",
+  "sources": [
+    "https://learn.microsoft.com/en-us/windows-server/networking/technologies/network-subsystem/net-sub-performance-tuning-nics",
+    "https://learn.microsoft.com/en-us/windows-hardware/drivers/network/enumeration-keywords"
+  ],
+  "gain": [
+    "network"
+  ],
+  "restart": "none",
+  "guard": true,
+  "instances": "foreach ($a in @(Get-NetAdapter -Physical -ErrorAction Stop)) { $p = @(Get-NetAdapterAdvancedProperty -Name $a.Name -ErrorAction SilentlyContinue | Where-Object { @('*IPChecksumOffloadIPv4', '*TCPChecksumOffloadIPv4', '*TCPChecksumOffloadIPv6', '*UDPChecksumOffloadIPv4', '*UDPChecksumOffloadIPv6') -contains [string]$_.RegistryKeyword }); if ($p.Count -gt 0) { [pscustomobject]@{ id = $a.PnPDeviceID; label = $a.Name } } }",
+  "detect": "$a = Get-NetAdapter -Physical -ErrorAction Stop | Where-Object { $_.PnPDeviceID -ceq $Instance }; $p = @(Get-NetAdapterAdvancedProperty -Name $a.Name -ErrorAction SilentlyContinue | Where-Object { @('*IPChecksumOffloadIPv4', '*TCPChecksumOffloadIPv4', '*TCPChecksumOffloadIPv6', '*UDPChecksumOffloadIPv4', '*UDPChecksumOffloadIPv6') -contains [string]$_.RegistryKeyword }); $off = @($p | Where-Object { [string]@($_.RegistryValue)[0] -eq '0' -and [string]$_.DefaultRegistryValue -ne '' -and [string]$_.DefaultRegistryValue -ne '0' }); $off.Count",
+  "target": {
+    "value": 0
+  },
+  "apply": "$a = Get-NetAdapter -Physical -ErrorAction Stop | Where-Object { $_.PnPDeviceID -ceq $Instance }; $p = @(Get-NetAdapterAdvancedProperty -Name $a.Name -ErrorAction SilentlyContinue | Where-Object { @('*IPChecksumOffloadIPv4', '*TCPChecksumOffloadIPv4', '*TCPChecksumOffloadIPv6', '*UDPChecksumOffloadIPv4', '*UDPChecksumOffloadIPv6') -contains [string]$_.RegistryKeyword }); $off = @($p | Where-Object { [string]@($_.RegistryValue)[0] -eq '0' -and [string]$_.DefaultRegistryValue -ne '' -and [string]$_.DefaultRegistryValue -ne '0' }); foreach ($x in $off) { Reset-NetAdapterAdvancedProperty -InputObject $x -ErrorAction Stop }"
+}

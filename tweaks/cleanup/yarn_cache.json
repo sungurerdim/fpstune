@@ -1,0 +1,24 @@
+{
+  "kind": "cleanup",
+  "title": {
+    "en": "Remove the Yarn cache",
+    "tr": "Yarn önbelleğini kaldır"
+  },
+  "why": {
+    "en": "Yarn keeps a copy of every package it has downloaded. Removing the cache only means the next install downloads again.",
+    "tr": "Yarn indirdiği her paketin bir kopyasını saklar. Önbelleği kaldırmak yalnızca bir sonraki kurulumun yeniden indirmesi demektir."
+  },
+  "risk": "low",
+  "sources": [
+    "https://yarnpkg.com/cli/cache/clean"
+  ],
+  "gain": [
+    "disk"
+  ],
+  "default": false,
+  "group": "developer",
+  "perUser": true,
+  "applicable": "[bool](Get-Command -Name yarn -CommandType Application -ErrorAction SilentlyContinue)",
+  "detect": "-1",
+  "apply": "$t = @(Get-Command -Name yarn -CommandType Application -ErrorAction Stop)[0]; & $t.Source cache clean | Out-Null"
+}

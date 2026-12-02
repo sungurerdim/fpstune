@@ -1,0 +1,30 @@
+{
+  "kind": "tweak",
+  "title": {
+    "en": "Restore the Xbox accessory service",
+    "tr": "Xbox aksesuar hizmetini yeniden etkinleştir"
+  },
+  "why": {
+    "en": "This service manages Xbox controllers and headsets that are connected to the PC. Another tool can disable it, and then their settings and updates stop working.",
+    "tr": "Bu hizmet bilgisayara bağlı Xbox oyun kumandalarını ve kulaklıklarını yönetir. Başka bir araç onu devre dışı bırakabilir; o zaman bunların ayarları ve güncellemeleri çalışmaz."
+  },
+  "fixed": {
+    "en": "The Xbox accessory service can start again when a controller needs it.",
+    "tr": "Xbox aksesuar hizmeti, bir kumanda ihtiyaç duyduğunda yeniden başlayabiliyor."
+  },
+  "risk": "low",
+  "sources": [
+    "https://learn.microsoft.com/en-us/windows/iot/iot-enterprise/optimize/services"
+  ],
+  "gain": [
+    "experience"
+  ],
+  "restart": "none",
+  "guard": true,
+  "applicable": "[bool](Test-Path -LiteralPath 'HKLM:\\SYSTEM\\CurrentControlSet\\Services\\XboxGipSvc')",
+  "detect": "[int](Get-ItemProperty -Path 'HKLM:\\SYSTEM\\CurrentControlSet\\Services\\XboxGipSvc' -Name Start -ErrorAction Stop).Start -ne 4",
+  "target": {
+    "value": true
+  },
+  "apply": "Set-Service -Name XboxGipSvc -StartupType Manual -ErrorAction Stop"
+}

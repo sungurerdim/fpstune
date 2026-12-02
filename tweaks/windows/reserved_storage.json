@@ -1,0 +1,36 @@
+{
+  "kind": "tweak",
+  "title": {
+    "en": "Turn off reserved storage",
+    "tr": "Ayrılmış depolamayı kapat"
+  },
+  "why": {
+    "en": "Windows sets aside several gigabytes of the system drive so updates always have room to install. Turning the reserve off gives that space back on a drive that is short of room.",
+    "tr": "Windows, güncellemelerin her zaman yüklenecek yer bulması için sistem sürücüsünde birkaç gigabaytlık alan ayırır. Ayrılmış alanı kapatmak, yeri daralan bir sürücüde bu alanı geri verir."
+  },
+  "fixed": {
+    "en": "Reserved storage is now off, so Windows no longer sets drive space aside for updates.",
+    "tr": "Ayrılmış depolama artık kapalı, bu yüzden Windows güncellemeler için sürücüde yer ayırmıyor."
+  },
+  "risk": "advanced",
+  "riskNote": {
+    "en": "With the reserve off, a Windows update needs free space of its own, and on a nearly full drive it can fail instead of installing.",
+    "tr": "Ayrılmış alan kapalıyken Windows güncellemesi kendi boş alanına ihtiyaç duyar ve neredeyse dolu bir sürücüde yüklenmek yerine başarısız olabilir."
+  },
+  "sources": [
+    "https://learn.microsoft.com/en-us/powershell/module/dism/set-windowsreservedstoragestate",
+    "https://learn.microsoft.com/en-us/windows-hardware/manufacture/desktop/dism-storage-reserve",
+    "https://techcommunity.microsoft.com/blog/windows-itpro-blog/managing-reserved-storage-in-windows-10-environments/1297070"
+  ],
+  "gain": [
+    "disk"
+  ],
+  "restart": "none",
+  "applicable": "$null -ne (Get-ItemProperty -Path 'HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\ReserveManager' -Name ShippedWithReserves -ErrorAction SilentlyContinue)",
+  "detect": "[int](Get-ItemProperty -Path 'HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\ReserveManager' -Name ShippedWithReserves -ErrorAction Stop).ShippedWithReserves",
+  "target": {
+    "value": 0
+  },
+  "apply": "Set-WindowsReservedStorageState -State Disabled -ErrorAction Stop | Out-Null",
+  "revert": "Set-WindowsReservedStorageState -State Enabled -ErrorAction Stop | Out-Null"
+}

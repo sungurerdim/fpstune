@@ -1,0 +1,30 @@
+{
+  "kind": "tweak",
+  "guard": true,
+  "title": {
+    "en": "Restore the Windows default foreground CPU priority",
+    "tr": "Öndeki uygulamanın işlemci önceliğini varsayılana döndür"
+  },
+  "why": {
+    "en": "Windows gives the app in front, the game, longer turns on the CPU than background apps. Another tool can replace that with a server setting that takes the advantage away.",
+    "tr": "Windows öndeki uygulamaya, yani oyuna, işlemcide arka plan uygulamalarından daha uzun süre tanır. Başka bir araç bunu, bu avantajı ortadan kaldıran bir sunucu ayarıyla değiştirebilir."
+  },
+  "fixed": {
+    "en": "The foreground CPU priority is back to the Windows default, so the game in front gets the longer turns again.",
+    "tr": "Öndeki uygulamanın işlemci önceliği Windows varsayılanına döndü, bu yüzden öndeki oyun yeniden daha uzun süre alıyor."
+  },
+  "risk": "low",
+  "sources": [
+    "https://learn.microsoft.com/en-us/previous-versions/cc976120(v=technet.10)"
+  ],
+  "gain": [
+    "fps",
+    "latency"
+  ],
+  "restart": "reboot",
+  "detect": "$p = Get-ItemProperty -Path 'HKLM:\\SYSTEM\\CurrentControlSet\\Control\\PriorityControl' -Name Win32PrioritySeparation -ErrorAction SilentlyContinue; if ($null -eq $p -or [int]$p.Win32PrioritySeparation -eq 38) { 2 } else { [int]$p.Win32PrioritySeparation }",
+  "target": {
+    "value": 2
+  },
+  "apply": "Set-ItemProperty -LiteralPath 'HKLM:\\SYSTEM\\CurrentControlSet\\Control\\PriorityControl' -Name Win32PrioritySeparation -Value ([int]$Target) -Type DWord -ErrorAction Stop"
+}

@@ -1,0 +1,30 @@
+{
+  "kind": "tweak",
+  "guard": true,
+  "title": {
+    "en": "Remove the CPU core limit from the boot settings",
+    "tr": "İşlemci çekirdek sınırını önyükleme ayarlarından kaldır"
+  },
+  "why": {
+    "en": "A boot option can limit Windows to a fixed number of CPU cores. Guides present it as a speed-up, but Windows uses every core without it, so the option can only take cores away.",
+    "tr": "Bir önyükleme seçeneği Windows'u belirli sayıda işlemci çekirdeğiyle sınırlayabilir. Rehberler bunu hızlandırma diye sunar, oysa Windows o olmadan da tüm çekirdekleri kullanır; yani seçenek yalnızca çekirdek eksiltebilir."
+  },
+  "fixed": {
+    "en": "The CPU core limit is gone from the boot settings, so Windows uses every core the CPU has.",
+    "tr": "İşlemci çekirdek sınırı önyükleme ayarlarından kaldırıldı, bu yüzden Windows işlemcinin tüm çekirdeklerini kullanıyor."
+  },
+  "risk": "low",
+  "sources": [
+    "https://learn.microsoft.com/en-us/windows-hardware/drivers/devtest/bcdedit--set",
+    "https://learn.microsoft.com/en-us/previous-versions/windows/desktop/bcd/bcdosloaderelementtypes"
+  ],
+  "gain": [
+    "fps"
+  ],
+  "restart": "reboot",
+  "detect": "$n = 0; foreach ($o in @(Get-ChildItem -Path 'HKLM:\\BCD00000000\\Objects' -ErrorAction Stop)) { $k = 'HKLM:\\BCD00000000\\Objects\\' + $o.PSChildName; $d = Get-ItemProperty -LiteralPath ($k + '\\Description') -Name Type -ErrorAction SilentlyContinue; if ($null -eq $d -or @(270532611, 538968067) -cnotcontains [long]$d.Type) { continue }; $e = Get-ItemProperty -LiteralPath ($k + '\\Elements\\25000061') -Name Element -ErrorAction SilentlyContinue; if ($null -eq $e) { continue }; $b = [byte[]]$e.Element; if (@($b | Where-Object { $_ -ne 0 }).Count -gt 0) { $n++ } }; $n",
+  "target": {
+    "value": 0
+  },
+  "apply": "$exe = \"$env:SystemRoot\\System32\\bcdedit.exe\"; foreach ($o in @(Get-ChildItem -Path 'HKLM:\\BCD00000000\\Objects' -ErrorAction Stop)) { $k = 'HKLM:\\BCD00000000\\Objects\\' + $o.PSChildName; $d = Get-ItemProperty -LiteralPath ($k + '\\Description') -Name Type -ErrorAction SilentlyContinue; if ($null -eq $d -or @(270532611, 538968067) -cnotcontains [long]$d.Type) { continue }; $e = Get-ItemProperty -LiteralPath ($k + '\\Elements\\25000061') -Name Element -ErrorAction SilentlyContinue; if ($null -eq $e) { continue }; $b = [byte[]]$e.Element; if (@($b | Where-Object { $_ -ne 0 }).Count -gt 0) { & $exe /deletevalue $o.PSChildName numproc | Out-Null; if ($LASTEXITCODE -ne 0) { throw 'bcdedit could not change the boot entry.' } } }"
+}

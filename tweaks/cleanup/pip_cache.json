@@ -1,0 +1,24 @@
+{
+  "kind": "cleanup",
+  "title": {
+    "en": "Remove the pip download cache",
+    "tr": "pip indirme önbelleğini kaldır"
+  },
+  "why": {
+    "en": "pip keeps every package it has downloaded so a later install can skip the download. Removing the cache only means the next install downloads again.",
+    "tr": "pip, sonraki kurulum indirmeyi atlayabilsin diye indirdiği her paketi saklar. Önbelleği kaldırmak yalnızca bir sonraki kurulumun yeniden indirmesi demektir."
+  },
+  "risk": "low",
+  "sources": [
+    "https://pip.pypa.io/en/stable/topics/caching/"
+  ],
+  "gain": [
+    "disk"
+  ],
+  "default": false,
+  "group": "developer",
+  "perUser": true,
+  "applicable": "[bool](Get-Command -Name pip -CommandType Application -ErrorAction SilentlyContinue)",
+  "detect": "-1",
+  "apply": "$t = @(Get-Command -Name pip -CommandType Application -ErrorAction Stop)[0]; & $t.Source cache purge | Out-Null"
+}

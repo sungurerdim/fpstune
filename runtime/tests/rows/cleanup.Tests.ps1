@@ -442,6 +442,44 @@ Describe 'cleanup: cache folders' {
     }
 }
 
+Describe 'cleanup: tools that empty their own cache' {
+    BeforeDiscovery {
+        $script:toolRows = @(
+            @{ Id = 'cleanup:pip_cache'; Tool = 'pip'; Line = 'tool pip cache purge' }
+            @{ Id = 'cleanup:npm_cache'; Tool = 'npm'; Line = 'tool npm cache clean --force' }
+            @{ Id = 'cleanup:yarn_cache'; Tool = 'yarn'; Line = 'tool yarn cache clean' }
+            @{ Id = 'cleanup:pnpm_cache'; Tool = 'pnpm'; Line = 'tool pnpm store prune' }
+            @{ Id = 'cleanup:nuget_cache'; Tool = 'dotnet'; Line = 'tool dotnet nuget locals all --clear' }
+        )
+    }
+
+    It '<Id>: runs the one command and reports the free-space gain' -ForEach $script:toolRows {
+        $pc = New-FpsTestPc -FreeBytes 1000 -Tools @{ $Tool = { $FpsPc.FreeBytes += 3221225472 } }
+        $r = Test-FpsRow $Id $pc
+        $r.Before | Should -Be 'cleanup'
+        $r.Current | Should -Be '-1'
+        $r.Applied | Should -Be 'fixed'
+        $r.Writes | Should -Be @($Line)
+        $r.Message | Should -BeLike '*3*GB*'
+    }
+
+    It '<Id>: states no size when the free space did not grow, and fails on an error exit' -ForEach $script:toolRows {
+        $r = Test-FpsRow $Id (New-FpsTestPc -FreeBytes 1000 -Tools @{ $Tool = { } })
+        $r.Applied | Should -Be 'fixed'
+        $r.Message | Should -Not -BeLike '*GB*'
+        $r = Test-FpsRow $Id (New-FpsTestPc -Tools @{ $Tool = { $global:LASTEXITCODE = 1 } })
+        $r.Applied | Should -Be 'failed'
+        $r.ApplyReason | Should -Be 'native-exit'
+    }
+
+    It '<Id>: is not applicable without the tool, or for another account' -ForEach $script:toolRows {
+        (Test-FpsRow $Id (New-FpsTestPc)).Before | Should -Be 'not-applicable'
+        $pc = New-FpsTestPc -Tools @{ $Tool = { } }
+        (Test-FpsRow $Id $pc -OtherUser).Before | Should -Be 'not-applicable'
+        $pc.Log.Count | Should -Be 0
+    }
+}
+
 Describe 'cleanup: the catalogue as a whole' {
     BeforeAll {
         $script:cleanupRows = @(Get-ChildItem -LiteralPath (Join-Path (Join-Path $script:FpsRowRepo 'tweaks') 'cleanup') -Filter '*.json' -File | ForEach-Object {

@@ -1,0 +1,24 @@
+{
+  "kind": "cleanup",
+  "title": {
+    "en": "Remove the NuGet package caches",
+    "tr": "NuGet paket önbelleklerini kaldır"
+  },
+  "why": {
+    "en": "NuGet keeps every package it has restored for any project. After this step each project downloads its packages again at its next restore.",
+    "tr": "NuGet herhangi bir proje için geri yüklediği her paketi saklar. Bu adımdan sonra her proje, bir sonraki geri yüklemede paketlerini yeniden indirir."
+  },
+  "risk": "low",
+  "sources": [
+    "https://learn.microsoft.com/en-us/nuget/consume-packages/managing-the-global-packages-and-cache-folders"
+  ],
+  "gain": [
+    "disk"
+  ],
+  "default": false,
+  "group": "developer",
+  "perUser": true,
+  "applicable": "[bool](Get-Command -Name dotnet -CommandType Application -ErrorAction SilentlyContinue)",
+  "detect": "-1",
+  "apply": "$t = @(Get-Command -Name dotnet -CommandType Application -ErrorAction Stop)[0]; & $t.Source nuget locals all --clear | Out-Null"
+}

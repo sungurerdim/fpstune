@@ -1,0 +1,24 @@
+{
+  "kind": "cleanup",
+  "title": {
+    "en": "Remove unused packages from the pnpm store",
+    "tr": "pnpm deposundaki kullanılmayan paketleri kaldır"
+  },
+  "why": {
+    "en": "pnpm keeps every package version in one shared store. This step removes only the packages that no project on this PC uses any more.",
+    "tr": "pnpm her paket sürümünü tek bir ortak depoda saklar. Bu adım yalnızca bu bilgisayardaki hiçbir projenin artık kullanmadığı paketleri kaldırır."
+  },
+  "risk": "low",
+  "sources": [
+    "https://pnpm.io/cli/store"
+  ],
+  "gain": [
+    "disk"
+  ],
+  "default": false,
+  "group": "developer",
+  "perUser": true,
+  "applicable": "[bool](Get-Command -Name pnpm -CommandType Application -ErrorAction SilentlyContinue)",
+  "detect": "-1",
+  "apply": "$t = @(Get-Command -Name pnpm -CommandType Application -ErrorAction Stop)[0]; & $t.Source store prune | Out-Null"
+}

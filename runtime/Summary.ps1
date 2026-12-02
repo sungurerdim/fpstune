@@ -2,7 +2,8 @@
 # Windows PowerShell 5.1 compatible; defines functions only. ASCII only: all
 # user text lives in strings/en.json and strings/tr.json (UTF-8, read explicitly).
 #
-# Format-FpsSummary is pure: it returns lines and prints nothing. It states
+# Every Format-* function is pure: it returns lines and prints nothing, so the
+# screen is tested without a console. Lines are at most 80 columns. They state
 # counts and steps only: no percentages and no numeric gain claims (C11).
 
 # A bundle has no folder ($PSScriptRoot is empty): build.ps1 fills FpsEmbeddedStrings.
@@ -169,6 +170,7 @@ function Format-FpsSummary {
     $inv = [Globalization.CultureInfo]::InvariantCulture
     $Rows = @($Rows | Where-Object { $null -ne $_ })
 
+    # Every state lands in exactly one list, so the counts always add up.
     $right = @($Rows | Where-Object { $_.Class -eq 'already-right' })
     $willFix = @($Rows | Where-Object { $_.Class -eq 'will-fix' })
     $advanced = @($willFix | Where-Object { [string](Get-FpsEntryField -State $_ -Name 'risk') -ceq 'advanced' })
@@ -176,9 +178,28 @@ function Format-FpsSummary {
     $manual = @($Rows | Where-Object { $_.Class -eq 'manual' })
     $unreadable = @($Rows | Where-Object { $_.Class -eq 'unreadable' })
     $notApplicable = @($Rows | Where-Object { $_.Class -eq 'not-applicable' })
+    $unreadable += @($Rows | Where-Object { @('already-right', 'will-fix', 'manual', 'unreadable', 'not-applicable') -cnotcontains [string]$_.Class })
 
     $lines = New-Object System.Collections.Generic.List[string]
-    $lines.Add([string]::Format($inv, $s.totals, $Rows.Count, $right.Count, $willFix.Count, $manual.Count))
+    $checked = if ($Rows.Count -eq 1) { $s.'summary.checkedOne' } else { $s.'summary.checkedMany' }
+    $lines.Add([string]::Format($inv, $checked, $Rows.Count))
+
+    # One count per class. Every state is in exactly one of them, so they add up to
+    # the number checked. A class at 0 is left out, except the first two.
+    $counts = @(
+        @{ Label = $s.'summary.right'; Count = $right.Count; Always = $true }
+        @{ Label = $s.'summary.fix'; Count = $fix.Count; Always = $true }
+        @{ Label = $s.'summary.advanced'; Count = $advanced.Count }
+        @{ Label = $s.'summary.manual'; Count = $manual.Count }
+        @{ Label = $s.'summary.notApplicable'; Count = $notApplicable.Count }
+        @{ Label = $s.'summary.unreadable'; Count = $unreadable.Count }
+    )
+    $labelWidth = 0
+    foreach ($item in $counts) { $labelWidth = [Math]::Max($labelWidth, ([string]$item.Label).Length) }
+    foreach ($item in $counts) {
+        if ($item.Count -eq 0 -and -not $item.Always) { continue }
+        $lines.Add('  ' + ([string]$item.Label).PadRight($labelWidth) + $item.Count.ToString($inv).PadLeft(6))
+    }
 
     if ($fix.Count -gt 0) {
         $lines.Add('')
@@ -196,7 +217,8 @@ function Format-FpsSummary {
 
     if ($manual.Count -gt 0) {
         $lines.Add('')
-        $lines.Add($s.manualHeading)
+        $lines.Add([string]::Format($inv, $s.'summary.manualHeading', $manual.Count))
+        foreach ($line in @(Format-FpsWrapped -Text $s.'summary.manualNote')) { $lines.Add($line) }
         foreach ($row in $manual) {
             $steps = @(Get-FpsLocalList -Pair (Get-FpsEntryField -State $row -Name 'steps') -Language $Language)
             foreach ($line in @(Format-FpsWrapped -Text (Get-FpsRowName -Row $row -Language $Language) -Prefix ' - ')) { $lines.Add($line) }
@@ -219,12 +241,34 @@ function Format-FpsSummary {
         }
     }
 
-    if ($notApplicable.Count -gt 0) {
-        $format = if ($notApplicable.Count -eq 1) { $s.notApplicableOne } else { $s.notApplicableMany }
-        $lines.Add([string]::Format($inv, $format, $notApplicable.Count))
-    }
-
     $lines.ToArray()
+}
+
+function Format-FpsPrompt {
+    <#
+    .SYNOPSIS
+      The lines before the one Enter. Pure: returns lines, prints nothing.
+    .DESCRIPTION
+      Says that a restore point is made when Windows allows it, what Enter
+      fixes and that nothing else is changed. The last line is the question
+      and has no end mark: pass it to Read-Host, which adds ': '. Print the
+      lines before it as they are.
+    .PARAMETER Count
+      How many settings the Enter fixes (the will-fix ones that are not advanced).
+    #>
+    param(
+        [Parameter(Mandatory)][int]$Count,
+        [ValidateSet('en', 'tr')][string]$Language = 'en'
+    )
+    $s = Get-FpsStrings -Language $Language
+    $inv = [Globalization.CultureInfo]::InvariantCulture
+    ''
+    Format-FpsWrapped -Text $s.'prompt.restore'
+    Format-FpsWrapped -Text $s.'prompt.scope'
+    ''
+    $question = if ($Count -eq 1) { $s.applyPromptOne } else { $s.applyPrompt }
+    # 78: Read-Host adds a colon and a space.
+    Format-FpsWrapped -Text ([string]::Format($inv, $question, $Count)) -Width 78
 }
 
 function Show-FpsSummary {

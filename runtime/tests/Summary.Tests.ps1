@@ -154,34 +154,59 @@ Describe 'Line width with the real catalogue' {
     }
 }
 
-Describe 'Format-FpsSummary totals' {
-    It 'counts every class from the rows (en)' {
-        $text = Get-Text (Format-FpsSummary -Rows $script:rows -Language en)
-        $text | Should -MatchExactly 'Checked 9 '
-        $text | Should -MatchExactly 'already right 2'
-        $text | Should -MatchExactly 'will fix 3'
-        $text | Should -MatchExactly 'manual 1'
+Describe 'Format-FpsSummary counts' {
+    BeforeAll {
+        # The count lines: two spaces, a label, then the number at the end of the line.
+        function script:Get-Counts($Lines) {
+            $map = [ordered]@{}
+            foreach ($line in $Lines) {
+                $m = [regex]::Match([string]$line, '^  (\S.*?) +(\d+)$')
+                if ($m.Success) { $map[$m.Groups[1].Value] = [int]$m.Groups[2].Value }
+            }
+            $map
+        }
+        $script:allClasses = @($script:rows) + @(New-FixRow 'network:adv' 'Advanced one' 'advanced' 'Note.')
     }
-    It 'counts every class from the rows (tr)' {
-        $tr = Read-Strings 'tr'
-        $expected = [string]::Format([Globalization.CultureInfo]::InvariantCulture, $tr.totals, 9, 2, 3, 1)
-        $lines = @(Format-FpsSummary -Rows $script:rows -Language tr)
-        $lines | Should -Contain $expected
+    It 'states the number checked on the first line' {
+        @(Format-FpsSummary -Rows $script:rows -Language en)[0] | Should -BeExactly 'Checked 9 settings.'
+        @(Format-FpsSummary -Rows @(New-Row 'power:a' 'will-fix' $null) -Language en)[0] | Should -BeExactly 'Checked 1 setting.'
+        @(Format-FpsSummary -Rows @() -Language en)[0] | Should -BeExactly 'Checked 0 settings.'
     }
-    It 'derives the counts, not a fixed number' {
-        $one = @(New-Row 'power:a' 'will-fix' $null)
-        $text = Get-Text (Format-FpsSummary -Rows $one -Language en)
-        $text | Should -MatchExactly 'Checked 1 '
-        $text | Should -MatchExactly 'will fix 1'
-        $text | Should -MatchExactly 'already right 0'
-        $text | Should -MatchExactly 'manual 0'
+    It 'prints one count per class, by its plain name (en)' {
+        $counts = Get-Counts @(Format-FpsSummary -Rows $script:allClasses -Language en)
+        $counts['Already right'] | Should -Be 2
+        $counts['Will fix'] | Should -Be 3
+        $counts['Advanced'] | Should -Be 1
+        $counts['Needs you'] | Should -Be 1
+        $counts['Not on this PC'] | Should -Be 1
+        $counts['Could not read'] | Should -Be 2
+    }
+    It 'prints counts that add up to the number checked (<_>)' -ForEach 'en', 'tr' {
+        foreach ($set in @($script:allClasses, $script:rows, $script:rowsClean, @())) {
+            $lines = @(Format-FpsSummary -Rows $set -Language $_)
+            $sum = 0
+            foreach ($value in (Get-Counts $lines).Values) { $sum += $value }
+            $sum | Should -Be @($set).Count
+            $lines[0] | Should -MatchExactly ('\b' + @($set).Count + '\b')
+        }
+    }
+    It 'lines the numbers up in one column' {
+        $ends = @(@(Format-FpsSummary -Rows $script:allClasses -Language tr) | Where-Object { $_ -cmatch '^  \S.* \d+$' } | ForEach-Object { $_.Length } | Sort-Object -Unique)
+        $ends.Count | Should -Be 1
+    }
+    It 'leaves out a class at 0, except already right and will fix' {
+        $counts = Get-Counts @(Format-FpsSummary -Rows @(New-Row 'hardware:xmp' 'manual' $null) -Language en)
+        @($counts.Keys) | Should -Be @('Already right', 'Will fix', 'Needs you')
+    }
+    It 'labels the manual count "Elle yapilacak" in Turkish' {
+        $counts = Get-Counts @(Format-FpsSummary -Rows @(New-Row 'hardware:xmp' 'manual' $null) -Language tr)
+        $counts[('Elle yap' + [char]0x0131 + 'lacak')] | Should -Be 1
     }
     It 'formats numbers the same under a comma-decimal culture' {
         $old = [Threading.Thread]::CurrentThread.CurrentCulture
         try {
             [Threading.Thread]::CurrentThread.CurrentCulture = New-Object Globalization.CultureInfo('fr-FR')
-            $text = Get-Text (Format-FpsSummary -Rows $script:rows -Language en)
-            $text | Should -MatchExactly 'Checked 9 '
+            @(Format-FpsSummary -Rows $script:rows -Language en)[0] | Should -BeExactly 'Checked 9 settings.'
         }
         finally { [Threading.Thread]::CurrentThread.CurrentCulture = $old }
     }
@@ -190,9 +215,44 @@ Describe 'Format-FpsSummary totals' {
         @($out | Where-Object { $_ -is [System.Management.Automation.InformationRecord] }).Count | Should -Be 0
         $out.Count | Should -BeGreaterThan 2
     }
-    It 'handles an empty row set' {
-        $text = Get-Text (Format-FpsSummary -Rows @() -Language en)
-        $text | Should -MatchExactly 'Checked 0 '
+}
+
+Describe 'Plain words' {
+    It 'keeps "row", "change(s)" and "satir" out of the user strings' {
+        $enText = [IO.File]::ReadAllText((Join-Path $script:stringsRoot 'en.json'), $script:utf8)
+        $trText = [IO.File]::ReadAllText((Join-Path $script:stringsRoot 'tr.json'), $script:utf8)
+        $enText.ToLowerInvariant() | Should -Not -MatchExactly '\brows?\b|change\(s\)'
+        $trText.ToLowerInvariant() | Should -Not -MatchExactly ('sat' + [char]0x0131 + 'r')
+    }
+}
+
+Describe 'Format-FpsPrompt' {
+    It 'says what Enter does, with the count (en)' {
+        $lines = @(Format-FpsPrompt -Count 14 -Language en)
+        $lines[-1] | Should -BeExactly 'Press Enter to fix 14 settings. To change nothing, type n and press Enter'
+        @(Format-FpsPrompt -Count 1 -Language en)[-1] | Should -MatchExactly '^Press Enter to fix 1 setting\. '
+    }
+    It 'says a restore point is made when it can be, and what Enter does not do' {
+        $en = Read-Strings 'en'
+        $text = (@(Format-FpsPrompt -Count 3 -Language en) -join ' ')
+        $text | Should -MatchExactly 'restore point is made first when Windows allows it'
+        $text | Should -MatchExactly ([regex]::Escape($en.'prompt.scope'))
+        $en.'prompt.scope' | Should -MatchExactly 'Nothing else is changed'
+    }
+    It 'leaves the last line for Read-Host, which adds the colon (<_>)' -ForEach 'en', 'tr' {
+        $lines = @(Format-FpsPrompt -Count 14 -Language $_)
+        $lines[-1] | Should -MatchExactly '[^.:\s]$'
+        $lines[-1].Length | Should -BeLessOrEqual 78
+        $lines[0] | Should -BeExactly ''
+    }
+    It 'keeps every line within 80 columns (<_>)' -ForEach 'en', 'tr' {
+        foreach ($count in 1, 14, 340) {
+            foreach ($line in @(Format-FpsPrompt -Count $count -Language $_)) { $line.Length | Should -BeLessOrEqual 80 -Because $line }
+        }
+    }
+    It 'prints nothing' {
+        $out = @(Format-FpsPrompt -Count 2 -Language tr 6>&1)
+        @($out | Where-Object { $_ -isnot [string] }).Count | Should -Be 0
     }
 }
 
@@ -201,7 +261,8 @@ Describe 'Format-FpsSummary manual rows' {
         $lines = @(Format-FpsSummary -Rows $script:rows -Language en)
         $at = [Array]::IndexOf($lines, '    1. Open the BIOS.')
         $at | Should -BeGreaterThan 0
-        $lines[$at - 1] | Should -MatchExactly 'Turn on the memory profile'
+        $lines[$at - 1] | Should -BeExactly ' - Turn on the memory profile'
+        $lines[$at - 3] | Should -BeExactly 'NEEDS YOU (1)'
         $lines[$at + 1] | Should -BeExactly '    2. Enable the memory profile.'
         $lines[$at + 2] | Should -BeExactly '    3. Save.'
     }
@@ -229,7 +290,8 @@ Describe 'Format-FpsSummary manual rows' {
     It 'omits the manual section at 0' {
         $en = Read-Strings 'en'
         $text = Get-Text (Format-FpsSummary -Rows @(New-Row 'power:a' 'will-fix' $null) -Language en)
-        $text | Should -Not -MatchExactly ([regex]::Escape($en.manualHeading))
+        $text | Should -Not -MatchExactly ([regex]::Escape([string]::Format($en.'summary.manualHeading', 0)).Replace('0', '\d+'))
+        $text | Should -Not -MatchExactly 'NEEDS YOU'
     }
 }
 
@@ -304,7 +366,7 @@ Describe 'Format-FpsSummary unreadable and not applicable' {
     It 'is absent at 0' {
         $text = Get-Text (Format-FpsSummary -Rows $script:rowsClean -Language en)
         $text | Should -Not -MatchExactly 'COULD NOT READ'
-        $text | Should -Not -MatchExactly 'do not apply'
+        $text | Should -Not -MatchExactly 'Not on this PC'
     }
     It 'lists each unreadable one by name under its heading' {
         $en = Read-Strings 'en'
@@ -314,7 +376,7 @@ Describe 'Format-FpsSummary unreadable and not applicable' {
         $lines[$head + 1] | Should -BeExactly $en.'summary.unreadableNote'
         $lines[$head + 2] | Should -BeExactly ' - Turn off the power throttle'
         $lines[$head + 3] | Should -BeExactly ' - network:rss'
-        (Get-Text $lines) | Should -MatchExactly '1 does not apply'
+        $lines | Should -Contain '  Not on this PC     1'
     }
     It 'is present in Turkish' {
         $text = Get-Text (Format-FpsSummary -Rows $script:rows -Language tr)
@@ -361,43 +423,6 @@ Describe 'Display names' {
             $line | Should -Not -MatchExactly '@'
             $line | Should -Not -MatchExactly 'eth[0-9]'
         }
-    }
-}
-
-Describe 'Format-FpsSummary copy' {
-    BeforeAll {
-        $script:u = @{
-            i = [string][char]0x0131; I2 = [string][char]0x0130; g = [string][char]0x011F; s = [string][char]0x015F
-            c = [string][char]0x00E7; o = [string][char]0x00F6; u = [string][char]0x00FC
-        }
-        function script:Get-CountRows([int]$Unreadable, [int]$NotApplicable) {
-            $list = @()
-            for ($n = 1; $n -le $Unreadable; $n++) { $list += New-Row "power:u$n" 'unreadable' $null }
-            for ($n = 1; $n -le $NotApplicable; $n++) { $list += New-Row "power:n$n" 'not-applicable' $null }
-            , $list
-        }
-    }
-
-    It 'labels the manual total "elle yapilacak" in Turkish' {
-        $expected = 'elle yap' + $script:u.i + 'lacak 1'
-        $lines = @(Format-FpsSummary -Rows @(New-Row 'hardware:xmp' 'manual' $null) -Language tr)
-        (Get-Text $lines) | Should -MatchExactly ([regex]::Escape($expected))
-    }
-
-    It 'says "does not apply" for one row and "do not apply" for <Count> (en)' -ForEach @(
-        @{ Count = 1; Expected = '1 does not apply to this PC.' }
-        @{ Count = 2; Expected = '2 do not apply to this PC.' }
-    ) {
-        $lines = @(Format-FpsSummary -Rows (Get-CountRows 0 $Count) -Language en)
-        $lines | Should -Contain $Expected
-    }
-
-    It 'states the not-applicable count <Count> in Turkish' -ForEach @(
-        @{ Count = 1 }
-        @{ Count = 2 }
-    ) {
-        $expected = "$Count bu bilgisayara uygun de" + $script:u.g + 'il.'
-        @(Format-FpsSummary -Rows (Get-CountRows 0 $Count) -Language tr) | Should -Contain $expected
     }
 }
 

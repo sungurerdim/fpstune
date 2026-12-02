@@ -1,0 +1,17 @@
+{
+  "kind": "cleanup",
+  "title": {
+    "en": "Delete temporary files",
+    "tr": "Geçici dosyaları sil"
+  },
+  "why": {
+    "en": "Temporary files take disk space.",
+    "tr": "Geçici dosyalar disk alanı kaplar."
+  },
+  "risk": "safe",
+  "sources": ["https://example.com/temp"],
+  "gain": ["disk"],
+  "default": true,
+  "detect": "(Get-ChildItem $env:TEMP -Recurse -File | Measure-Object Length -Sum).Sum",
+  "apply": "Get-ChildItem $env:TEMP -Recurse -File | Remove-Item -Force"
+}

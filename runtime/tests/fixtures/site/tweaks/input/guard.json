@@ -1,0 +1,23 @@
+{
+  "kind": "tweak",
+  "title": {
+    "en": "Put the pointer speed curve back",
+    "tr": "İşaretçi hız eğrisini geri getir"
+  },
+  "why": {
+    "en": "Another tool can replace the curve.",
+    "tr": "Başka bir araç eğriyi değiştirebilir."
+  },
+  "fixed": {
+    "en": "The curve is the Windows default again.",
+    "tr": "Eğri yeniden Windows varsayılanı."
+  },
+  "risk": "safe",
+  "sources": ["https://example.com/curve"],
+  "gain": ["latency"],
+  "guard": true,
+  "restart": "none",
+  "detect": "(Get-ItemProperty 'HKCU:\\Control Panel\\Fixture').Curve",
+  "target": { "value": 1.5 },
+  "apply": "Set-ItemProperty 'HKCU:\\Control Panel\\Fixture' -Name Curve -Value $Target"
+}

@@ -740,6 +740,82 @@ Describe 'run.ps1 bootstrap' {
         finally { Remove-Variable -Name FpsTestTurkish -Scope Global -ErrorAction SilentlyContinue }
     }
 
+    Context 'no silent step and no bare error (#130 U5)' {
+        BeforeAll {
+            . ([scriptblock]::Create((Get-RunFunctionText 'Get-FpsRunText')))
+            $script:runTurkishRe = '[' + (-join (@(0x00E7, 0x011F, 0x0131, 0x0130, 0x00F6, 0x015F, 0x00FC) | ForEach-Object { [char]$_ })) + ']'
+        }
+
+        It 'starts the elevated window so that it stays open, and says in the first one where the run continues (<Name>)' -ForEach @(
+            @{ Name = 'en'; Turkish = $false }, @{ Name = 'tr'; Turkish = $true }
+        ) {
+            $facts = New-HostFacts @{ Turkish = $Turkish }
+            Mock Get-FpsHostFacts ({ $facts }.GetNewClosure())
+            Mock Test-FpsElevated { $false }
+            Mock Start-Process { }
+            $r = Invoke-FilledRun (New-FilledRun ('0' * 64))
+            Should -Invoke Start-Process -Times 1 -Exactly -ParameterFilter { @($ArgumentList) -ccontains '-NoExit' }
+            ($r.Output -join "`n").Contains((Get-FpsRunText -Key 'new-window' -Turkish $Turkish)) | Should -BeTrue -Because ($r.Output -join "`n")
+            $r.ExitCode | Should -Be 0
+        }
+
+        It 'says so in one sentence when the administrator prompt is declined, and does not throw' {
+            Mock Test-FpsElevated { $false }
+            Mock Start-Process { throw 'The operation was canceled by the user.' }
+            $r = Invoke-FilledRun (New-FilledRun ('0' * 64))
+            ($r.Output -join "`n").Contains((Get-FpsRunText -Key 'elevation-declined' -Turkish $false)) | Should -BeTrue -Because ($r.Output -join "`n")
+            $r.ExitCode | Should -Not -Be 0
+        }
+
+        It 'names the release tag before the download starts' {
+            $served = $script:utf8.GetBytes("'ran'`n")
+            Mock Test-FpsElevated { $true }
+            Mock Get-FpsBundleBytes ({ , [byte[]]$served }.GetNewClosure())
+            $r = Invoke-FilledRun (New-FilledRun (Get-Sha256Hex $served))
+            $r.Output[0] | Should -BeExactly (Get-FpsRunText -Key 'downloading' -Turkish $false -Value $script:testTag)
+            $r.Output[0].Contains($script:testTag) | Should -BeTrue
+        }
+
+        It 'a failed download ends with a sentence that names the tag, then the reason; nothing is run' {
+            Mock Test-FpsElevated { $true }
+            Mock Get-FpsBundleBytes { throw 'The remote name could not be resolved' }
+            $r = $null
+            { $r = Invoke-FilledRun (New-FilledRun ('0' * 64)) } | Should -Not -Throw
+            $r = Invoke-FilledRun (New-FilledRun ('0' * 64))
+            $text = $r.Output -join "`n"
+            $text.Contains((Get-FpsRunText -Key 'download-failed' -Turkish $false -Value $script:testTag)) | Should -BeTrue -Because $text
+            $text.Contains((Get-FpsRunText -Key 'reason' -Turkish $false -Value 'The remote name could not be resolved')) | Should -BeTrue -Because $text
+            $r.ExitCode | Should -Not -Be 0
+        }
+
+        It 'an error inside the bundle ends with a sentence that names the tag, then the reason' {
+            $served = $script:utf8.GetBytes("throw 'the bundle broke here'`n")
+            Mock Test-FpsElevated { $true }
+            Mock Get-FpsBundleBytes ({ , [byte[]]$served }.GetNewClosure())
+            $run = New-FilledRun (Get-Sha256Hex $served)
+            { $null = Invoke-FilledRun $run } | Should -Not -Throw
+            $r = Invoke-FilledRun $run
+            $text = $r.Output -join "`n"
+            $text.Contains((Get-FpsRunText -Key 'run-failed' -Turkish $false -Value $script:testTag)) | Should -BeTrue -Because $text
+            $text.Contains((Get-FpsRunText -Key 'reason' -Turkish $false -Value 'the bundle broke here')) | Should -BeTrue -Because $text
+            $r.ExitCode | Should -Not -Be 0
+        }
+
+        It 'has every sentence in English and in Turkish, with the value in it (<_>)' -ForEach @('new-window', 'elevation-declined', 'downloading', 'download-failed', 'hash-mismatch', 'run-failed', 'reason') {
+            $en = Get-FpsRunText -Key $_ -Turkish $false -Value 'VALUE-1'
+            $tr = Get-FpsRunText -Key $_ -Turkish $true -Value 'VALUE-1'
+            $en | Should -Not -BeNullOrEmpty
+            $tr | Should -Not -BeNullOrEmpty
+            $tr | Should -Not -BeExactly $en
+            $en | Should -Not -MatchExactly $script:runTurkishRe
+            if ($_ -cne 'downloading' -and $_ -cne 'reason') { $tr | Should -MatchExactly $script:runTurkishRe }
+            if ('new-window', 'elevation-declined' -cnotcontains $_) {
+                $en.Contains('VALUE-1') | Should -BeTrue
+                $tr.Contains('VALUE-1') | Should -BeTrue
+            }
+        }
+    }
+
     It 'N1: sends no default Windows credentials to a proxy' {
         $text = Get-RunTemplate
         $text -cmatch 'DefaultCredentials|DefaultNetworkCredentials' | Should -BeFalse

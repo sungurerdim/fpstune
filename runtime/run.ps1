@@ -19,6 +19,10 @@
 # It writes no file. It never calls exit: it runs under `irm | iex`, where exit
 # would close the user's shell before the message can be read. A refusal writes
 # the message, sets $LASTEXITCODE to 1 and returns.
+# No step is silent and no error is bare (#130 U5): the first window says the
+# run continues in a new one; the elevated window names the release before the
+# download, is started with -NoExit so it stays open, and a failed download or
+# an error inside the bundle ends as one sentence with the reason under it.
 # It sends no Windows credentials to a proxy and leaves the session proxy alone.
 
 $FpsReleaseTag = '__FPS_RELEASE_TAG__'
@@ -80,6 +84,34 @@ function Get-FpsRefusalText {
     }
 }
 
+function Get-FpsRunText {
+    # One sentence per step or failure of this file; Value is the release tag,
+    # or the error text for 'reason'. Turkish letters come from code points.
+    param([string]$Key, [bool]$Turkish, [string]$Value)
+    if (-not $Turkish) {
+        switch -CaseSensitive ($Key) {
+            'new-window' { return 'fpstune continues in a new window. Choose Yes when Windows asks for administrator rights.' }
+            'elevation-declined' { return 'fpstune did not get administrator rights, so nothing was changed. Run the same line again and choose Yes.' }
+            'downloading' { return "Downloading fpstune $Value ..." }
+            'download-failed' { return "fpstune $Value could not be downloaded, so nothing was changed. Check the internet connection and run the same line again." }
+            'hash-mismatch' { return "Refusing to run: the downloaded bundle does not match the pinned SHA-256 for $Value. Nothing was run." }
+            'run-failed' { return "fpstune $Value stopped because of an error. A setting already marked ok stays changed; nothing else was changed." }
+            'reason' { return "Reason: $Value" }
+        }
+    }
+    $c = [char]0x00E7; $g = [char]0x011F; $i = [char]0x0131; $o = [char]0x00F6; $s = [char]0x015F; $u = [char]0x00FC
+    $upperC = [char]0x00C7; $upperI = [char]0x0130
+    switch -CaseSensitive ($Key) {
+        'new-window' { return "fpstune yeni bir pencerede devam ediyor. Windows y${o}netici izni istedi${g}inde Evet'i se${c}in." }
+        'elevation-declined' { return "fpstune y${o}netici izni alamad${i}, bu y${u}zden hi${c}bir ${s}ey de${g}i${s}tirilmedi. Ayn${i} sat${i}r${i} yeniden ${c}al${i}${s}t${i}r${i}p Evet'i se${c}in." }
+        'downloading' { return "fpstune $Value indiriliyor ..." }
+        'download-failed' { return "fpstune $Value indirilemedi, bu y${u}zden hi${c}bir ${s}ey de${g}i${s}tirilmedi. ${upperI}nternet ba${g}lant${i}n${i}z${i} denetleyip ayn${i} sat${i}r${i} yeniden ${c}al${i}${s}t${i}r${i}n." }
+        'hash-mismatch' { return "${upperC}al${i}${s}t${i}r${i}lmad${i}: indirilen dosya $Value i${c}in sabitlenen SHA-256 de${g}eriyle e${s}le${s}miyor. Hi${c}bir ${s}ey ${c}al${i}${s}t${i}r${i}lmad${i}." }
+        'run-failed' { return "fpstune $Value bir hata nedeniyle durdu. Tamam olarak i${s}aretlenmi${s} bir ayar de${g}i${s}mi${s} olarak kal${i}r; ba${s}ka hi${c}bir ${s}ey de${g}i${s}tirilmedi." }
+        'reason' { return "Neden: $Value" }
+    }
+}
+
 function Test-FpsElevated {
     $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
     $principal = New-Object Security.Principal.WindowsPrincipal($identity)
@@ -131,17 +163,42 @@ if (-not (Test-FpsElevated)) {
     # (Test-FpsOtherUser in the bundle). Only a well-formed SID enters the command.
     $sid = [string](Get-FpsUserSid)
     if ($sid -cmatch '^S-1-[0-9]+(-[0-9]+)+\z') { $oneLiner = "`$env:FPSTUNE_USER_SID = '$sid'; $oneLiner" }
-    Start-Process -FilePath powershell -Verb RunAs -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-NoExit', '-Command', $oneLiner)
+    # -NoExit: the elevated window stays open, whatever happens in it.
+    try {
+        Start-Process -FilePath powershell -Verb RunAs -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-NoExit', '-Command', $oneLiner)
+        Write-Host (Get-FpsRunText -Key 'new-window' -Turkish $FpsHostFacts.Turkish)
+    }
+    catch {
+        # The administrator prompt was answered with No, or could not be shown.
+        Write-Warning (Get-FpsRunText -Key 'elevation-declined' -Turkish $FpsHostFacts.Turkish)
+        $global:LASTEXITCODE = 1
+    }
     return
 }
 
-$bytes = Get-FpsBundleBytes -Url $FpsBundleUrl
+Write-Host (Get-FpsRunText -Key 'downloading' -Turkish $FpsHostFacts.Turkish -Value $FpsReleaseTag)
+try {
+    $bytes = Get-FpsBundleBytes -Url $FpsBundleUrl
+}
+catch {
+    Write-Warning (Get-FpsRunText -Key 'download-failed' -Turkish $FpsHostFacts.Turkish -Value $FpsReleaseTag)
+    Write-Warning (Get-FpsRunText -Key 'reason' -Turkish $FpsHostFacts.Turkish -Value $_.Exception.Message)
+    $global:LASTEXITCODE = 1
+    return
+}
 $actual = Get-FpsSha256Hex -Bytes $bytes
 if ($actual -cne $FpsBundleSha256.ToUpperInvariant()) {
-    Write-Warning "Refusing to run: the downloaded bundle does not match the pinned SHA-256 for $FpsReleaseTag. Nothing was run."
+    Write-Warning (Get-FpsRunText -Key 'hash-mismatch' -Turkish $FpsHostFacts.Turkish -Value $FpsReleaseTag)
     $global:LASTEXITCODE = 1
     return
 }
 
 $text = (New-Object Text.UTF8Encoding($false)).GetString($bytes)
-& ([scriptblock]::Create($text))
+try {
+    & ([scriptblock]::Create($text))
+}
+catch {
+    Write-Warning (Get-FpsRunText -Key 'run-failed' -Turkish $FpsHostFacts.Turkish -Value $FpsReleaseTag)
+    Write-Warning (Get-FpsRunText -Key 'reason' -Turkish $FpsHostFacts.Turkish -Value $_.Exception.Message)
+    $global:LASTEXITCODE = 1
+}

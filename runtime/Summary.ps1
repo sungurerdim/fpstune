@@ -633,3 +633,200 @@ function Format-FpsReport {
         foreach ($state in $Unreadable) { " - $(& $name $state)" }
     }
 }
+
+# ---- The cleanup screen (#133 K1): pure formatters and the one chooser ----
+
+# The order the groups are shown in; the schema's group enum holds the same eight.
+$script:FpsCleanupGroupOrder = @('system', 'windows-update', 'logs', 'browsers', 'launchers', 'games', 'developer', 'containers')
+
+function Get-FpsCleanupBytes {
+    # The bytes a cleanup state's detect measured; 0 when they are not known beforehand.
+    param($State)
+    $bytes = [long]0
+    if ([long]::TryParse([string]$State.Current, [Globalization.NumberStyles]::AllowLeadingSign, [Globalization.CultureInfo]::InvariantCulture, [ref]$bytes) -and $bytes -gt 0) { return $bytes }
+    [long]0
+}
+
+function Get-FpsCleanupGroups {
+    <#
+    .SYNOPSIS
+      The cleanup states by group, in the fixed order: Key, Rows and Bytes
+      (the sum of what was measured in the group). Groups with no state are
+      left out, so a group's number is its place in this list. Pure.
+    .DESCRIPTION
+      Only states of class cleanup count (something to remove was found). A
+      row whose group is missing or unknown lands in the first group, so no
+      row can drop off the screen.
+    #>
+    param([AllowEmptyCollection()][object[]]$Rows = @())
+    $found = @{}
+    foreach ($row in @($Rows | Where-Object { $null -ne $_ -and $_.Class -ceq 'cleanup' })) {
+        $key = [string](Get-FpsCleanupField -State $row -Name 'group')
+        if ($script:FpsCleanupGroupOrder -cnotcontains $key) { $key = $script:FpsCleanupGroupOrder[0] }
+        if (-not $found.ContainsKey($key)) { $found[$key] = New-Object System.Collections.Generic.List[object] }
+        $found[$key].Add($row)
+    }
+    foreach ($key in $script:FpsCleanupGroupOrder) {
+        if (-not $found.ContainsKey($key)) { continue }
+        $bytes = [long]0
+        foreach ($row in $found[$key]) { $bytes += Get-FpsCleanupBytes -State $row }
+        [pscustomobject]@{ Key = $key; Rows = $found[$key].ToArray(); Bytes = $bytes }
+    }
+}
+
+function Get-FpsCleanupField {
+    # A cleanup field of a state's row (group, default, caution), or $null.
+    param($State, [string]$Name)
+    $entry = $State.PSObject.Properties['Entry']
+    if ($entry -and $entry.Value -and $entry.Value.Data) {
+        $field = $entry.Value.Data.PSObject.Properties[$Name]
+        if ($field) { return $field.Value }
+    }
+    $null
+}
+
+function Format-FpsCleanupScreen {
+    <#
+    .SYNOPSIS
+      What can be removed, by group, with the size measured for each item.
+      Pure: returns lines.
+    .DESCRIPTION
+      A group has a number, its name and the sum of its measured sizes. An
+      item is marked * when it is in the basic set (default: true), ! when it
+      carries a caution and so has its own question, - otherwise. No size is
+      shown that detect did not measure (C11).
+    #>
+    param(
+        [AllowEmptyCollection()][object[]]$Rows = @(),
+        [ValidateSet('en', 'tr')][string]$Language = 'en'
+    )
+    $s = Get-FpsStrings -Language $Language
+    $inv = [Globalization.CultureInfo]::InvariantCulture
+    $groups = @(Get-FpsCleanupGroups -Rows $Rows)
+    $count = 0
+    foreach ($group in $groups) { $count += $group.Rows.Count }
+    $marks = @{}
+    ''
+    [string]::Format($inv, $s.'cleanup.heading', $count)
+    Format-FpsWrapped -Text $s.'cleanup.note'
+    for ($n = 0; $n -lt $groups.Count; $n++) {
+        $group = $groups[$n]
+        $name = [string]$s."cleanup.group.$($group.Key)"
+        if ($group.Bytes -gt 0) { $name = "$name ($(Format-FpsSize -Bytes $group.Bytes -Language $Language))" }
+        Format-FpsWrapped -Text $name -Prefix (' ' + ($n + 1).ToString($inv) + '. ')
+        foreach ($row in $group.Rows) {
+            $mark = '-'
+            if (Get-FpsCleanupField -State $row -Name 'caution') { $mark = '!' }
+            elseif ((Get-FpsCleanupField -State $row -Name 'default') -eq $true) { $mark = '*' }
+            $marks[$mark] = $true
+            $text = Get-FpsRowName -Row $row -Language $Language
+            $bytes = Get-FpsCleanupBytes -State $row
+            if ($bytes -gt 0) { $text = "$text ($(Format-FpsSize -Bytes $bytes -Language $Language))" }
+            Format-FpsWrapped -Text $text -Prefix "    $mark "
+        }
+    }
+    if ($marks.ContainsKey('*')) { Format-FpsWrapped -Text $s.'cleanup.legendBasic' -Prefix '  ' }
+    if ($marks.ContainsKey('!')) { Format-FpsWrapped -Text $s.'cleanup.legendCaution' -Prefix '  ' }
+}
+
+function Format-FpsCleanupPrompt {
+    <#
+    .SYNOPSIS
+      The choices under the cleanup screen. Pure: returns lines; the last one
+      is the question for Read-Host, which adds ': '.
+    .DESCRIPTION
+      A group number, the word for the basic set (left out when no item of
+      it has anything to remove) and the word for everything.
+    #>
+    param(
+        [AllowEmptyCollection()][object[]]$Rows = @(),
+        [ValidateSet('en', 'tr')][string]$Language = 'en'
+    )
+    $s = Get-FpsStrings -Language $Language
+    $inv = [Globalization.CultureInfo]::InvariantCulture
+    $groups = @(Get-FpsCleanupGroups -Rows $Rows)
+    $basic = @($groups | ForEach-Object { $_.Rows } | Where-Object { (Get-FpsCleanupField -State $_ -Name 'default') -eq $true })
+    ''
+    Format-FpsWrapped -Text $s.'cleanup.choose'
+    $option = if ($groups.Count -eq 1) { $s.'cleanup.optionGroupOne' } else { $s.'cleanup.optionGroupMany' }
+    Format-FpsWrapped -Text ([string]::Format($inv, $option, $groups.Count)) -Prefix '  '
+    if ($basic.Count -gt 0) { Format-FpsWrapped -Text ([string]::Format($inv, $s.'cleanup.optionBasic', $s.'cleanup.wordBasic')) -Prefix '  ' }
+    Format-FpsWrapped -Text ([string]::Format($inv, $s.'cleanup.optionAll', $s.'cleanup.wordAll')) -Prefix '  '
+    # 78: Read-Host adds a colon and a space.
+    Format-FpsWrapped -Text $s.'cleanup.question' -Width 78
+}
+
+function Select-FpsCleanup {
+    <#
+    .SYNOPSIS
+      The cleanup states an answer chooses, in screen order; none for any
+      other answer. Pure.
+    .DESCRIPTION
+      A whole number is that group; the basic word is the default set; the
+      all word is every listed item. It only chooses: an item with a caution
+      is still asked about by the caller, one question each.
+    #>
+    param(
+        [AllowEmptyCollection()][object[]]$Rows = @(),
+        [AllowEmptyString()][string]$Answer = '',
+        [ValidateSet('en', 'tr')][string]$Language = 'en'
+    )
+    $s = Get-FpsStrings -Language $Language
+    $groups = @(Get-FpsCleanupGroups -Rows $Rows)
+    $text = $Answer.Trim()
+    $number = 0
+    if ($text -cmatch '^[0-9]{1,2}\z' -and [int]::TryParse($text, [Globalization.NumberStyles]::None, [Globalization.CultureInfo]::InvariantCulture, [ref]$number)) {
+        if ($number -ge 1 -and $number -le $groups.Count) { return $groups[$number - 1].Rows }
+        return
+    }
+    $all = @($groups | ForEach-Object { $_.Rows })
+    if ([string]::Equals($text, [string]$s.'cleanup.wordAll', [StringComparison]::OrdinalIgnoreCase)) { return $all }
+    if ([string]::Equals($text, [string]$s.'cleanup.wordBasic', [StringComparison]::OrdinalIgnoreCase)) {
+        return @($all | Where-Object { (Get-FpsCleanupField -State $_ -Name 'default') -eq $true })
+    }
+}
+
+function Format-FpsCautionPrompt {
+    <#
+    .SYNOPSIS
+      The question of one cleanup item that carries a caution: its name, what
+      is lost in plain words, that it cannot be undone, and the word that
+      deletes. Pure: returns lines; the last one is for Read-Host.
+    .DESCRIPTION
+      What is lost is the row's own risk note; a row without one gets the
+      sentence of its caution kind.
+    #>
+    param(
+        [Parameter(Mandatory)]$Row,
+        [ValidateSet('en', 'tr')][string]$Language = 'en'
+    )
+    $s = Get-FpsStrings -Language $Language
+    $inv = [Globalization.CultureInfo]::InvariantCulture
+    $loss = Get-FpsLocalText -Pair (Get-FpsEntryField -State $Row -Name 'riskNote') -Language $Language
+    if (-not $loss) { $loss = [string]$s."cleanup.caution.$(Get-FpsCleanupField -State $Row -Name 'caution')" }
+    ''
+    # 78: Read-Host adds a colon and a space.
+    Format-FpsWrapped -Width 78 -Text ([string]::Format($inv, $s.'cleanup.cautionPrompt', (Get-FpsRowName -Row $Row -Language $Language), $loss, $s.'cleanup.noWayBack', $s.'main.advancedWord'))
+}
+
+function Format-FpsCleanupClosing {
+    <#
+    .SYNOPSIS
+      The last lines of a cleanup: how many items were cleaned and not
+      cleaned, and the total that was measured. Pure: returns lines.
+    .PARAMETER FreedBytes
+      The sum of the sizes Apply measured, item by item. At 0 no total is
+      printed: a total nobody measured is not claimed (C11).
+    #>
+    param(
+        [int]$Cleaned = 0,
+        [int]$Failed = 0,
+        [long]$FreedBytes = 0,
+        [ValidateSet('en', 'tr')][string]$Language = 'en'
+    )
+    $s = Get-FpsStrings -Language $Language
+    $inv = [Globalization.CultureInfo]::InvariantCulture
+    ''
+    Format-FpsWrapped -Text ([string]::Format($inv, $s.'cleanup.closing', $Cleaned, $Failed))
+    if ($FreedBytes -gt 0) { Format-FpsWrapped -Text ([string]::Format($inv, $s.'cleanup.total', (Format-FpsSize -Bytes $FreedBytes -Language $Language))) }
+}

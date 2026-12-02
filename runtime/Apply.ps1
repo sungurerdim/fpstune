@@ -194,8 +194,9 @@ function Get-FpsApplyOrder {
 function New-FpsApplyRow {
     # One result row. Message is the given text, else the sentence of the reason
     # code. Detail is raw diagnostic text (an exception message): not localized,
-    # never meant for the summary screen.
-    param([string]$RowId, [string]$Status, [string]$Reason, [string]$Language, [string]$Message, $Current, [string]$Detail)
+    # never meant for the summary screen. Freed is the bytes a cleanup was
+    # measured to free; 0 when nothing was measured.
+    param([string]$RowId, [string]$Status, [string]$Reason, [string]$Language, [string]$Message, $Current, [string]$Detail, [long]$Freed = 0)
     if (-not $Message -and $Reason) { $Message = Get-FpsReasonText -Code $Reason -Language $Language }
     [pscustomobject]@{
         RowId   = $RowId
@@ -204,6 +205,7 @@ function New-FpsApplyRow {
         Reason  = if ($Reason) { $Reason } else { $null }
         Current = $Current
         Detail  = if ($Detail) { $Detail } else { $null }
+        Freed   = [Math]::Max($Freed, [long]0)
     }
 }
 
@@ -350,7 +352,7 @@ function Invoke-FpsCleanupRow {
     if (-not $title) { $title = $State.RowId }
     $message = if ($freed -gt 0) { [string]::Format($inv, $strings.'cleanup.freed', $title, (Format-FpsSize -Bytes $freed -Language $Language)) }
     else { [string]::Format($inv, $strings.'cleanup.done', $title) }
-    New-FpsApplyRow -RowId $State.RowId -Status fixed -Message $message -Current $read
+    New-FpsApplyRow -RowId $State.RowId -Status fixed -Message $message -Current $read -Freed $freed
 }
 
 function Invoke-FpsApplyRow {
@@ -405,7 +407,7 @@ function Invoke-FpsApply {
       RestorePointReason (code when unavailable),
       RestorePoint {Reused, SequenceNumber, Time} or $null, RebootNeeded,
       Rows {RowId, Status (fixed, failed, skipped), Message, Reason, Current,
-      Detail}, Journal. A row of a game or launcher that runs is skipped with
+      Detail, Freed}, Journal. A row of a game or launcher that runs is skipped with
       the reason game-running before anything is written.
     #>
     [CmdletBinding()]

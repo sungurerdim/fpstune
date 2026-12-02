@@ -539,6 +539,170 @@ Describe 'the report copy at the end of a run (#130 U3)' {
     }
 }
 
+Describe 'the cleanup offer and screen (#133 K1, K2)' {
+    BeforeAll {
+        function script:New-CleanState([string]$Name, [string]$Group, [string]$Bytes, [bool]$Default = $false, [string]$Caution) {
+            $state = New-State "cleanup:$Name" 'cleanup' 'low'
+            $state.Current = $Bytes
+            $state.Entry.Data.kind = 'cleanup'
+            $state.Entry.Data | Add-Member -NotePropertyName group -NotePropertyValue $Group
+            $state.Entry.Data | Add-Member -NotePropertyName default -NotePropertyValue $Default
+            if ($Caution) {
+                $state.Entry.Data | Add-Member -NotePropertyName caution -NotePropertyValue $Caution
+                $state.Entry.Data | Add-Member -NotePropertyName riskNote -NotePropertyValue ([pscustomobject]@{ en = "LOSS-OF-$Name."; tr = "KAYIP-$Name." })
+            }
+            $state
+        }
+        function script:Find-Caution([string]$Name) { Find-Event "LINE *LOSS-OF-$Name.*" }
+    }
+    BeforeEach {
+        $script:events = New-Object 'Collections.Generic.List[string]'
+        $script:answers = New-Object 'Collections.Generic.Queue[string]'
+        $script:language = 'en'
+        $script:s = Get-FpsStrings -Language en
+        $script:hasCleanup = $true
+        $script:cleanStates = @(
+            (New-CleanState 'temp' 'system' '1288490188' $true)
+            (New-CleanState 'thumbs' 'system' '94371840')
+            (New-CleanState 'events' 'logs' '-1' $false 'evidence-erasing')
+            (New-CleanState 'wer' 'logs' '15728640' $false 'evidence-erasing')
+            (New-CleanState 'npm' 'developer' '1610612736')
+            (New-CleanState 'docker' 'containers' '-1' $false 'destructive')
+            (New-CleanState 'gone' 'developer' '0')
+        )
+        $script:cleanStates[-1].Class = 'already-right'
+        $script:failing = @{}
+        Mock Get-FpsLanguage { $script:language }
+        Mock Test-FpsOtherUser { $false }
+        Mock Test-FpsDoctorOffered { $false }
+        Mock Get-FpsCatalogue { if ($script:hasCleanup) { [pscustomobject]@{ Id = 'cleanup:x'; Data = [pscustomobject]@{ kind = 'cleanup' } } }; [pscustomobject]@{ Id = 'power:x'; Data = [pscustomobject]@{ kind = 'tweak' } } }
+        Mock Get-FpsState { if ($Kind -ceq 'cleanup') { $script:events.Add("MEASURE optional=$([bool]$IncludeOptionalCleanup)"); return $script:cleanStates }; @() }
+        Mock Get-FpsRunningGames { }
+        Mock Write-FpsLine { foreach ($l in @($Lines)) { $script:events.Add("LINE $l") } }
+        Mock Read-Host { $script:events.Add("PROMPT $Prompt"); if ($script:answers.Count -gt 0) { $script:answers.Dequeue() } else { '' } }
+        Mock Invoke-FpsApply {
+            $script:events.Add("APPLY $(@($Rows | ForEach-Object { ([string]$_.Id).Split(':')[1] }) -join ',')")
+            $out = foreach ($state in $Rows) {
+                $bytes = [long]$state.Current
+                $failed = $script:failing.ContainsKey($state.RowId)
+                $item = [pscustomobject]@{ RowId = $state.RowId; Status = $(if ($failed) { 'failed' } else { 'fixed' }); Reason = $(if ($failed) { 'cleanup-none' })
+                    Message = $(if ($failed) { Get-FpsReasonText -Code 'cleanup-none' -Language $Language } else { "FREED-LINE $($state.Id)" }); Freed = $(if ($bytes -gt 0 -and -not $failed) { $bytes } else { [long]0 }); Current = $null; Detail = $null }
+                & $OnRow $item
+                $item
+            }
+            [pscustomobject]@{ Stopped = $false; RestorePointState = 'not-needed'; RebootNeeded = $false; Rows = @($out) }
+        }
+        function script:Find-Offer {
+            $wrapped = @(Format-FpsWrapped -Text (Format-One 'main.cleanOffer' $script:s.'main.cleanWord') -Width 78)
+            $script:events.IndexOf("PROMPT $($wrapped[-1])")
+        }
+    }
+
+    It 'offers the cleanup once, after the settings, only when the catalogue has cleanup rows (<_>)' -ForEach @($true, $false) {
+        $script:hasCleanup = $_
+        Invoke-FpsMain
+        if ($_) { (Find-Offer) | Should -BeGreaterThan (Find-Event ('LINE ' + $script:s.'closing.nothing')) } else { (Find-Offer) | Should -Be -1 }
+        Should -Invoke Get-FpsState -Times 0 -Exactly -ParameterFilter { $Kind -ceq 'cleanup' } -Because 'nothing is measured before the user asks'
+    }
+
+    It 'any answer but the word skips it: nothing is measured and nothing is deleted (<_>)' -ForEach @('', 'n', 'yes', 'cleanup') {
+        $script:answers.Enqueue($_)
+        Invoke-FpsMain
+        Should -Invoke Get-FpsState -Times 0 -Exactly -ParameterFilter { $Kind -ceq 'cleanup' }
+        Should -Invoke Invoke-FpsApply -Times 0 -Exactly
+    }
+
+    It 'the word measures every cleanup row, the optional ones too, and shows the screen before any question' {
+        $script:answers.Enqueue(' CLEAN ')
+        Invoke-FpsMain
+        $script:events | Should -Contain 'MEASURE optional=True'
+        $measuring = Find-Event ('LINE ' + $script:s.'cleanup.measuring')
+        $measuring | Should -BeGreaterThan (Find-Offer)
+        $heading = Find-Event ('LINE ' + (Format-One 'cleanup.heading' 6))
+        $heading | Should -BeGreaterThan $measuring
+        (Find-Event "PROMPT $($script:s.'cleanup.question')") | Should -BeGreaterThan $heading
+        (Get-Screen).Contains('Title of cleanup:gone') | Should -BeFalse -Because 'an item with nothing to remove is not listed'
+        Should -Invoke Invoke-FpsApply -Times 0 -Exactly
+        $script:events[-1] | Should -BeExactly ('LINE ' + $script:s.'cleanup.nothingDeleted')
+    }
+
+    It '"all" without a yes to any marked item runs no marked item' {
+        foreach ($a in 'clean', 'all') { $script:answers.Enqueue($a) }
+        Invoke-FpsMain
+        @($script:events | Where-Object { $_ -clike 'APPLY *' }) | Should -Be @('APPLY temp,thumbs,npm')
+        foreach ($name in 'events', 'wer', 'docker') { (Find-Caution $name) | Should -BeGreaterThan -1 -Because "$name has its own question" }
+        @($script:events | Where-Object { $_ -ceq ('LINE ' + $script:s.'cleanup.kept') }).Count | Should -Be 3
+    }
+
+    It '"all" runs a marked item only after its own yes, and each one is asked before anything is deleted' {
+        foreach ($a in 'clean', 'all', 'yes', '', 'YES') { $script:answers.Enqueue($a) }
+        Invoke-FpsMain
+        @($script:events | Where-Object { $_ -clike 'APPLY *' }) | Should -Be @('APPLY temp,thumbs,npm,events,docker')
+        (Find-Caution 'docker') | Should -BeLessThan (Find-Event 'APPLY *')
+    }
+
+    It 'a wrong word at a marked item keeps it (<_>)' -ForEach @('y', 'all', 'evet', 'yes please') {
+        foreach ($a in 'clean', '4', $_) { $script:answers.Enqueue($a) }
+        Invoke-FpsMain
+        Should -Invoke Invoke-FpsApply -Times 0 -Exactly
+        $script:events | Should -Contain ('LINE ' + $script:s.'cleanup.kept')
+        $script:events[-1] | Should -BeExactly ('LINE ' + $script:s.'cleanup.nothingDeleted')
+    }
+
+    It 'a group number runs that group only, and still asks about its marked items' {
+        foreach ($a in 'clean', '2', 'yes', '') { $script:answers.Enqueue($a) }
+        Invoke-FpsMain
+        @($script:events | Where-Object { $_ -clike 'APPLY *' }) | Should -Be @('APPLY events')
+        (Find-Caution 'docker') | Should -Be -1
+    }
+
+    It 'the basic word runs the default set only' {
+        foreach ($a in 'clean', 'basic') { $script:answers.Enqueue($a) }
+        Invoke-FpsMain
+        @($script:events | Where-Object { $_ -clike 'APPLY *' }) | Should -Be @('APPLY temp')
+        @($script:events | Where-Object { $_ -clike 'PROMPT *' }).Count | Should -Be 2
+    }
+
+    It 'prints one line per item as it finishes, then the counts and the total that was measured' {
+        $script:failing['cleanup:thumbs'] = 'cleanup-none'
+        foreach ($a in 'clean', 'all') { $script:answers.Enqueue($a) }
+        Invoke-FpsMain
+        (Find-Event 'LINE  `[1/3`] ok * FREED-LINE cleanup:temp') | Should -BeGreaterThan -1
+        (Find-Event 'LINE  `[2/3`] NOT FIXED * Title of cleanup:thumbs') | Should -BeGreaterThan -1
+        (Find-Event 'LINE  `[3/3`] ok * FREED-LINE cleanup:npm') | Should -BeGreaterThan -1
+        $script:events | Should -Contain ('LINE ' + (Format-One 'cleanup.closing' 2, 1))
+        $script:events[-1] | Should -BeExactly ('LINE ' + (Format-One 'cleanup.total' (Format-FpsSize -Bytes (1288490188 + 1610612736) -Language en)))
+        (Get-Screen) | Should -Not -Match ([regex]::Escape($script:s.'progress.restoreTaking'))
+    }
+
+    It 'says so when nothing can be removed, and asks nothing more' {
+        $script:cleanStates = @($script:cleanStates[-1])
+        $script:answers.Enqueue('clean')
+        Invoke-FpsMain
+        $script:events[-1] | Should -BeExactly ('LINE ' + $script:s.'cleanup.nothingFound')
+        @($script:events | Where-Object { $_ -clike 'PROMPT *' }).Count | Should -Be 1
+    }
+
+    It 'hands Detect whether another account approved the elevation' {
+        Mock Test-FpsOtherUser { $true }
+        $script:answers.Enqueue('clean')
+        Invoke-FpsMain
+        Should -Invoke Get-FpsState -Times 1 -Exactly -ParameterFilter { $Kind -ceq 'cleanup' -and $IncludeOptionalCleanup -and $OtherUser }
+    }
+
+    It 'keeps every line within 80 columns, questions included (<_>)' -ForEach @('en', 'tr') {
+        $script:language = $_
+        $s = Get-FpsStrings -Language $_
+        foreach ($a in $s.'main.cleanWord', $s.'cleanup.wordAll', $s.'main.advancedWord', '', $s.'main.advancedWord') { $script:answers.Enqueue($a) }
+        Invoke-FpsMain
+        @($script:events | Where-Object { $_ -clike 'APPLY *' }) | Should -Be @('APPLY temp,thumbs,npm,events,docker')
+        foreach ($event in $script:events) {
+            if ($event -clike 'LINE *') { $event.Length - 5 | Should -BeLessOrEqual 80 -Because $event }
+            if ($event -clike 'PROMPT *') { $event.Length - 7 + 2 | Should -BeLessOrEqual 80 -Because $event }
+        }
+    }
+}
+
 Describe 'main.* strings' {
     It 'en and tr hold the same main.* keys with the same placeholders, and Main.ps1 uses each' {
         $en = Get-FpsStrings -Language en

@@ -174,6 +174,8 @@ function Invoke-FpsMainApply {
         $Run.Counts[[string]$item.Status]++
         $Run.Results += [pscustomobject]@{ State = $state; Status = [string]$item.Status; Reason = [string]$item.Reason }
         if ($item.Status -ceq 'fixed') { $Run.FixedRows += $state }
+        # What a cleanup was measured to free, for the total of the cleanup screen.
+        if ($item.PSObject.Properties['Freed']) { $Run.Freed = [long]$Run.Freed + [long]$item.Freed }
         # The catalogue id, for a bug report; never the device id.
         if ($item.Status -ceq 'failed') { $Run.FailedNames += "$(Get-FpsRowName -Row $state -Language $Language) ($($state.Id))" }
     }
@@ -193,7 +195,8 @@ function Invoke-FpsMain {
     .DESCRIPTION
       After a run that applied something, one question offers to copy the
       report (Format-FpsReport: what changed, with the command that undoes
-      each change) to the clipboard.
+      each change) to the clipboard. Then one question offers the cleanup
+      screen (Invoke-FpsCleanup), when the catalogue has cleanup rows.
       The doctor (#131) is offered once, as the last question, however the
       settings part ended, and only by a bundle that carries it. Its word
       starts Invoke-FpsDoctor; any other answer ends the run.
@@ -215,6 +218,11 @@ function Invoke-FpsMain {
             try { Copy-FpsReport -Lines $report; Write-FpsLine $s.'main.copied' }
             catch { Write-FpsLine (Format-FpsWrapped -Text $s.'main.copyFailed') }
         }
+    }
+    if (Test-FpsCleanupOffered) {
+        $word = [string]$s.'main.cleanWord'
+        $answer = Read-FpsAnswer -Lines (@('') + @(Format-FpsWrapped -Text ([string]::Format($inv, $s.'main.cleanOffer', $word)) -Width 78))
+        if ([string]::Equals($answer.Trim(), $word, [StringComparison]::OrdinalIgnoreCase)) { Invoke-FpsCleanup }
     }
     if (-not (Test-FpsDoctorOffered)) { return }
     $answer = Read-FpsAnswer -Lines (Format-FpsDoctorOffer -Language $language)
@@ -289,6 +297,55 @@ function Invoke-FpsMainSettings {
     if (-not $run.Applied) { Write-FpsLine ''; Write-FpsLine $s.applyCancelled; return $done }
     Write-FpsLine (Format-FpsClosing -Fixed $run.Counts.fixed -Failed $run.Counts.failed -Skipped $run.Counts.skipped -FailedNames $run.FailedNames -FixedRows $run.FixedRows -RebootNeeded:$run.RebootNeeded -NoRestorePoint:$run.NoPoint -SiteUrl $script:FpsSiteUrl -Language $language)
     $done
+}
+
+# ---- The cleanup screen (#133, units K1 and K2) ----
+
+function Test-FpsCleanupOffered {
+    # The cleanup screen is offered only when the catalogue carries cleanup rows.
+    try { @(Get-FpsCatalogue | Where-Object { [string]$_.Data.kind -ceq 'cleanup' }).Count -gt 0 } catch { $false }
+}
+
+function Invoke-FpsCleanup {
+    <#
+    .SYNOPSIS
+      The cleanup screen: measure every cleanup row, list what can be
+      removed by group, ask what to clean, delete, say what was freed.
+    .DESCRIPTION
+      This is the one caller of Get-FpsState -IncludeOptionalCleanup, so the
+      cleanup rows outside the default set are reachable only from here
+      (decision D-22). The answer chooses a group, the basic set or
+      everything (Select-FpsCleanup). Whatever was chosen, an item with a
+      caution is deleted only after its own question was answered with the
+      confirmation word; "everything" never includes one by itself. A
+      cleanup needs no restore point: a deleted file is not in one.
+    #>
+    $language = Get-FpsLanguage
+    $s = Get-FpsStrings -Language $language
+    Write-FpsLine ''
+    Write-FpsLine (Format-FpsWrapped -Text $s.'cleanup.measuring')
+    $states = @(Get-FpsState -Language $language -IncludeOptionalCleanup -Kind cleanup -OtherUser:([bool](Test-FpsOtherUser)) | Where-Object { $_.Class -ceq 'cleanup' })
+    if ($states.Count -eq 0) { Write-FpsLine $s.'cleanup.nothingFound'; return }
+
+    Write-FpsLine (Format-FpsCleanupScreen -Rows $states -Language $language)
+    $answer = Read-FpsAnswer -Lines (Format-FpsCleanupPrompt -Rows $states -Language $language)
+    $chosen = @(Select-FpsCleanup -Rows $states -Answer $answer -Language $language)
+    $rows = @($chosen | Where-Object { -not (Get-FpsCleanupField -State $_ -Name 'caution') })
+    # Every question comes before the first deletion, so the user is not asked mid-run.
+    foreach ($state in @($chosen | Where-Object { Get-FpsCleanupField -State $_ -Name 'caution' })) {
+        $yes = Read-FpsAnswer -Lines (Format-FpsCautionPrompt -Row $state -Language $language)
+        if ([string]::Equals($yes.Trim(), [string]$s.'main.advancedWord', [StringComparison]::OrdinalIgnoreCase)) { $rows += $state }
+        else { Write-FpsLine $s.'cleanup.kept' }
+    }
+    if ($rows.Count -eq 0) { Write-FpsLine $s.'cleanup.nothingDeleted'; return }
+
+    $run = @{
+        Applied = $false; RebootNeeded = $false; FailedNames = @(); FixedRows = @(); Results = @(); Freed = [long]0
+        Counts = @{ fixed = 0; failed = 0; skipped = 0 }
+        NoPointOk = $false; NoPoint = $false; PointSaid = $false
+    }
+    Invoke-FpsMainApply -Rows $rows -Run $run -Strings $s -Language $language
+    Write-FpsLine (Format-FpsCleanupClosing -Cleaned $run.Counts.fixed -Failed ($run.Counts.failed + $run.Counts.skipped) -FreedBytes $run.Freed -Language $language)
 }
 
 # ---- The doctor (#131, units F1 and E1) ----

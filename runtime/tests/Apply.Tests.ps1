@@ -634,6 +634,18 @@ Describe 'Apply and revert of in-memory rows' {
             (Get-MemResult $r c).Message | Should -BeExactly 'Row c: 200 MB freed.'
         }
 
+        It 'carries the measured bytes on the result, and none when nothing was measured' {
+            $global:FpsMem['c'] = 300MB
+            $r = Invoke-FpsApply -Rows (Get-MemStates @(New-CleanRow c @{ apply = "`$global:FpsMem['c'] = 100MB" }))
+            (Get-MemResult $r c).Freed | Should -Be 200MB
+            # A tool did the work and the free space did not grow: no size is claimed.
+            $r = Invoke-FpsApply -Rows (Get-MemStates @(New-CleanRow t @{ detect = '-1'; apply = '$unused = 1' }))
+            (Get-MemResult $r t).Status | Should -BeExactly 'fixed'
+            (Get-MemResult $r t).Freed | Should -Be 0
+            $global:FpsMem['a'] = 0
+            (Get-MemResult (Invoke-FpsApply -Rows (Get-MemStates @(New-MemRow a))) a).Freed | Should -Be 0
+        }
+
         It 'takes no restore point for cleanup rows alone' {
             $global:FpsMem['c'] = 5MB
             $r = Invoke-FpsApply -Rows (Get-MemStates @(New-CleanRow c))

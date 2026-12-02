@@ -925,6 +925,154 @@ Describe 'Cleanup rows in the summary' {
     }
 }
 
+Describe 'The cleanup screen (#133 K1)' {
+    BeforeAll {
+        function script:New-Clean([string]$Name, [string]$Group, [string]$Bytes, [bool]$Default = $false, [string]$Caution, $RiskNote) {
+            $data = [pscustomobject]@{ kind = 'cleanup'; group = $Group; default = $Default; risk = 'low'; title = [pscustomobject]@{ en = "Remove $Name"; tr = "$Name sil" } }
+            if ($Caution) { $data | Add-Member -NotePropertyName caution -NotePropertyValue $Caution }
+            if ($RiskNote) { $data | Add-Member -NotePropertyName riskNote -NotePropertyValue $RiskNote }
+            $state = New-Row "cleanup:$Name" 'cleanup' $null ([pscustomobject]@{ Id = "cleanup:$Name"; Data = $data })
+            $state.Current = $Bytes
+            $state
+        }
+        $note = [pscustomobject]@{ en = 'Every recorded error is erased.'; tr = 'Her hata silinir.' }
+        # In catalogue order, which is not the order of the groups on the screen.
+        $script:clean = @(
+            (New-Clean 'browser' 'browsers' '2254857830')
+            (New-Clean 'docker' 'containers' '-1' $false 'destructive')
+            (New-Clean 'events' 'logs' '-1' $false 'evidence-erasing' $note)
+            (New-Clean 'npm' 'developer' '1610612736')
+            (New-Clean 'temp' 'system' '1288490188' $true)
+            (New-Clean 'thumbs' 'system' '94371840')
+            (New-Clean 'wer' 'logs' '15728640' $false 'evidence-erasing' $note)
+        )
+        $script:en = Read-Strings 'en'
+    }
+
+    It 'has a display name for every group of the schema, in both languages' {
+        $schema = [IO.File]::ReadAllText((Join-Path $PSScriptRoot '../../schema/tweak.schema.json'), $script:utf8) | ConvertFrom-Json
+        $groups = @($schema.properties.group.enum)
+        $groups.Count | Should -BeGreaterThan 5
+        ($script:FpsCleanupGroupOrder -join ',') | Should -BeExactly ($groups -join ',')
+        foreach ($name in 'en', 'tr') {
+            $s = Read-Strings $name
+            foreach ($group in $groups) { [string]$s."cleanup.group.$group" | Should -Not -BeNullOrEmpty -Because "$name cleanup.group.$group" }
+        }
+    }
+
+    It 'numbers the groups in the fixed order, each with the sum of what was measured in it' {
+        $groups = @(Get-FpsCleanupGroups -Rows $script:clean)
+        ($groups | ForEach-Object { $_.Key }) -join ',' | Should -BeExactly 'system,logs,browsers,developer,containers'
+        ($groups | ForEach-Object { $_.Rows.Count }) -join ',' | Should -BeExactly '2,2,1,1,1'
+        $groups[0].Bytes | Should -Be (1288490188 + 94371840)
+        $groups[1].Bytes | Should -Be 15728640 -Because 'a size that is not known beforehand adds nothing'
+        $groups[4].Bytes | Should -Be 0
+    }
+
+    It 'lists every item under its group with its measured size, and marks the basic set and the ones that ask first' {
+        $lines = @(Format-FpsCleanupScreen -Rows $script:clean -Language en)
+        $lines[0] | Should -BeExactly ''
+        $lines[1] | Should -BeExactly ([string]::Format($script:en.'cleanup.heading', 7))
+        $at = [Array]::IndexOf($lines, " 1. $($script:en.'cleanup.group.system') (1.3 GB)")
+        $at | Should -BeGreaterThan 1
+        $lines[$at + 1] | Should -BeExactly '    * Remove temp (1.2 GB)'
+        $lines[$at + 2] | Should -BeExactly '    - Remove thumbs (90 MB)'
+        $lines[$at + 3] | Should -BeExactly " 2. $($script:en.'cleanup.group.logs') (15 MB)"
+        $lines[$at + 4] | Should -BeExactly '    ! Remove events'
+        $lines[$at + 5] | Should -BeExactly '    ! Remove wer (15 MB)'
+        $lines | Should -Contain " 5. $($script:en.'cleanup.group.containers')"
+        $lines | Should -Contain '    ! Remove docker'
+        (Get-Text $lines).Contains($script:en.'cleanup.legendBasic') | Should -BeTrue
+        (Get-Text $lines).Contains(@(Format-FpsWrapped -Text $script:en.'cleanup.legendCaution' -Prefix '  ')[0]) | Should -BeTrue
+    }
+
+    It 'explains a mark only when an item carries it' {
+        $text = Get-Text (Format-FpsCleanupScreen -Rows @($script:clean[0]) -Language en)
+        $text.Contains($script:en.'cleanup.legendBasic') | Should -BeFalse
+        $text.Contains('  ! ') | Should -BeFalse
+    }
+
+    It 'states no size that was not measured: an item at -1 shows none, and no line carries a percentage' {
+        $lines = @(Format-FpsCleanupScreen -Rows $script:clean -Language en)
+        $lines | Should -Contain '    ! Remove events'
+        (Get-Text $lines) | Should -Not -MatchExactly '%'
+    }
+
+    It 'offers a group number, the basic set and everything; the basic set only when it has an item' {
+        $with = @(Format-FpsCleanupPrompt -Rows $script:clean -Language en)
+        $text = Get-Text $with
+        $text | Should -MatchExactly '1 to 5'
+        $text.Contains("  $($script:en.'cleanup.wordBasic')") | Should -BeTrue
+        $text.Contains("  $($script:en.'cleanup.wordAll')") | Should -BeTrue
+        $with[-1] | Should -BeExactly $script:en.'cleanup.question'
+        $without = Get-Text (Format-FpsCleanupPrompt -Rows @($script:clean | Where-Object { -not $_.Entry.Data.default }) -Language en)
+        $without.Contains("  $($script:en.'cleanup.wordBasic')") | Should -BeFalse
+    }
+
+    It 'chooses <Expected> for the answer "<Answer>"' -ForEach @(
+        @{ Answer = '1'; Expected = 'temp,thumbs' }, @{ Answer = ' 2 '; Expected = 'events,wer' }, @{ Answer = '5'; Expected = 'docker' }
+        @{ Answer = 'basic'; Expected = 'temp' }, @{ Answer = 'BASIC'; Expected = 'temp' }
+        @{ Answer = 'all'; Expected = 'temp,thumbs,events,wer,browser,npm,docker' }, @{ Answer = ' All'; Expected = 'temp,thumbs,events,wer,browser,npm,docker' }
+        @{ Answer = ''; Expected = '' }, @{ Answer = '0'; Expected = '' }, @{ Answer = '6'; Expected = '' }, @{ Answer = 'yes'; Expected = '' }
+        @{ Answer = '1 2'; Expected = '' }, @{ Answer = '-1'; Expected = '' }, @{ Answer = 'everything'; Expected = '' }
+    ) {
+        $chosen = @(Select-FpsCleanup -Rows $script:clean -Answer $Answer -Language en)
+        (($chosen | ForEach-Object { ([string]$_.Id).Split(':')[1] }) -join ',') | Should -BeExactly $Expected
+    }
+
+    It 'takes the Turkish words under tr, also under a Turkish culture' {
+        $tr = Read-Strings 'tr'
+        $old = [Threading.Thread]::CurrentThread.CurrentCulture
+        try {
+            [Threading.Thread]::CurrentThread.CurrentCulture = New-Object Globalization.CultureInfo('tr-TR')
+            @(Select-FpsCleanup -Rows $script:clean -Answer $tr.'cleanup.wordAll' -Language tr).Count | Should -Be 7
+            @(Select-FpsCleanup -Rows $script:clean -Answer $tr.'cleanup.wordBasic' -Language tr).Count | Should -Be 1
+            @(Select-FpsCleanup -Rows $script:clean -Answer 'all' -Language tr).Count | Should -Be 0
+        }
+        finally { [Threading.Thread]::CurrentThread.CurrentCulture = $old }
+    }
+
+    It 'asks about a marked item with its own question: its name, what is lost, and the word to type (<_>)' -ForEach 'en', 'tr' {
+        $s = Read-Strings $_
+        $lines = @(Format-FpsCautionPrompt -Row $script:clean[2] -Language $_)
+        $text = (Get-Text $lines) -replace '\s+', ' '
+        $text.Contains((Get-FpsRowName -Row $script:clean[2] -Language $_)) | Should -BeTrue
+        $text.Contains([string]$script:clean[2].Entry.Data.riskNote.$_) | Should -BeTrue
+        $text.Contains([string]$s.'cleanup.noWayBack') | Should -BeTrue
+        $text.Contains(" $($s.'main.advancedWord') ") | Should -BeTrue
+        foreach ($line in $lines) { $line.Length | Should -BeLessOrEqual 78 }
+    }
+
+    It 'says what kind of loss it is when the row has no note of its own (<_>)' -ForEach 'destructive', 'evidence-erasing' {
+        $row = New-Clean 'x' 'logs' '5' $false $_
+        ((Get-Text (Format-FpsCautionPrompt -Row $row -Language en)) -replace '\s+', ' ').Contains([string]$script:en."cleanup.caution.$_") | Should -BeTrue
+    }
+
+    It 'closes with the counts and the measured total, and with no total when nothing was measured' {
+        $lines = @(Format-FpsCleanupClosing -Cleaned 3 -Failed 1 -FreedBytes 1610612736 -Language en)
+        $lines[0] | Should -BeExactly ''
+        $lines[1] | Should -BeExactly ([string]::Format($script:en.'cleanup.closing', 3, 1))
+        $lines[2] | Should -BeExactly ([string]::Format($script:en.'cleanup.total', '1.5 GB'))
+        @(Format-FpsCleanupClosing -Cleaned 1 -Failed 0 -FreedBytes 0 -Language en).Count | Should -Be 2
+    }
+
+    It 'keeps every line of the shipped cleanup rows within 80 columns (<_>)' -ForEach 'en', 'tr' {
+        . (Join-Path $PSScriptRoot '../Catalogue.ps1')
+        $states = @(Get-FpsCatalogue -Root (Join-Path $PSScriptRoot '../../tweaks') | Where-Object { $_.Data.kind -ceq 'cleanup' } | ForEach-Object {
+                $state = New-Row $_.Id 'cleanup' $null $_
+                $state.Current = '123456789012'
+                $state
+            })
+        $states.Count | Should -BeGreaterThan 20
+        $lines = @(Format-FpsCleanupScreen -Rows $states -Language $_) + @(Format-FpsCleanupPrompt -Rows $states -Language $_)
+        foreach ($state in @($states | Where-Object { $_.Entry.Data.PSObject.Properties['caution'] })) { $lines += @(Format-FpsCautionPrompt -Row $state -Language $_) }
+        $lines += @(Format-FpsCleanupClosing -Cleaned 25 -Failed 25 -FreedBytes 123456789012 -Language $_)
+        $lines.Count | Should -BeGreaterThan 40
+        foreach ($line in $lines) { $line.Length | Should -BeLessOrEqual 80 -Because $line }
+        @(Get-FpsCleanupGroups -Rows $states | ForEach-Object { $_.Rows.Count } | Measure-Object -Sum).Sum | Should -Be $states.Count -Because 'every row has a group on the screen'
+    }
+}
+
 Describe 'Summary.ps1 surface' {
     It 'has no function that prints: Main owns the one Write-FpsLine' {
         Get-Command Show-FpsSummary -ErrorAction SilentlyContinue | Should -BeNullOrEmpty

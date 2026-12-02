@@ -674,3 +674,42 @@ Describe 'windows:driver_verifier (guard)' {
         $data.apply | Should -Not -Match 'bcdedit|testsigning|debug'
     }
 }
+
+Describe 'windows:scheduled_drive_optimization (guard)' {
+    BeforeAll {
+        # $Enabled: $true or $false for the task's own switch, $null for a PC without the task.
+        function script:New-DefragPc($Enabled) {
+            New-FpsTestPc -State @{ Enabled = $Enabled } -Commands @{
+                'Get-ScheduledTask'    = {
+                    param($TaskPath, $TaskName)
+                    if ($TaskPath -cne '\Microsoft\Windows\Defrag\' -or $TaskName -cne 'ScheduledDefrag') { throw "unexpected task $TaskPath$TaskName" }
+                    if ($null -ne $FpsPc.State.Enabled) { [pscustomobject]@{ TaskName = $TaskName; Settings = [pscustomobject]@{ Enabled = $FpsPc.State.Enabled } } }
+                }
+                'Enable-ScheduledTask' = { param($TaskPath, $TaskName) $FpsPc.State.Enabled = $true }
+            }
+        }
+    }
+
+    It 'turns a disabled task back on' {
+        $r = Test-FpsRow 'windows:scheduled_drive_optimization' (New-DefragPc $false)
+        $r.Before | Should -Be 'will-fix'
+        $r.Applied | Should -Be 'fixed'
+        $r.Writes | Should -Be @('call Enable-ScheduledTask -TaskPath \Microsoft\Windows\Defrag\ -TaskName ScheduledDefrag')
+        $r.After | Should -Be 'already-right'
+        $r.Reverted | Should -Be 'skipped'
+        $r.RevertWrites.Count | Should -Be 0
+    }
+
+    It 'leaves an enabled task alone' {
+        $pc = New-DefragPc $true
+        $r = Test-FpsRow 'windows:scheduled_drive_optimization' $pc
+        $r.Before | Should -Be 'already-right'
+        $pc.Log.Count | Should -Be 0
+    }
+
+    It 'does not apply where the task does not exist' {
+        $pc = New-DefragPc $null
+        (Test-FpsRow 'windows:scheduled_drive_optimization' $pc).Before | Should -Be 'not-applicable'
+        $pc.Log.Count | Should -Be 0
+    }
+}

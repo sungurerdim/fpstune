@@ -1,0 +1,30 @@
+{
+  "kind": "tweak",
+  "guard": true,
+  "title": {
+    "en": "Turn scheduled drive optimization back on",
+    "tr": "Zamanlanmış sürücü iyileştirmesini yeniden aç"
+  },
+  "why": {
+    "en": "Windows runs a scheduled task that sends trim to SSDs again and defragments hard drives. Another tool can turn it off, and the drives then slowly lose speed.",
+    "tr": "Windows, SSD'lere yeniden trim gönderen ve sabit diskleri birleştiren zamanlanmış bir görev çalıştırır. Başka bir araç bunu kapatabilir; o zaman sürücüler yavaş yavaş hız kaybeder."
+  },
+  "fixed": {
+    "en": "Scheduled drive optimization is on again, so Windows keeps the drives in shape by itself.",
+    "tr": "Zamanlanmış sürücü iyileştirmesi yeniden açık, bu yüzden Windows sürücüleri kendiliğinden bakımlı tutuyor."
+  },
+  "risk": "safe",
+  "sources": [
+    "https://learn.microsoft.com/en-us/windows-server/administration/windows-commands/defrag"
+  ],
+  "gain": [
+    "experience"
+  ],
+  "restart": "none",
+  "applicable": "[bool](Get-ScheduledTask -TaskPath '\\Microsoft\\Windows\\Defrag\\' -TaskName 'ScheduledDefrag' -ErrorAction SilentlyContinue)",
+  "detect": "[bool](Get-ScheduledTask -TaskPath '\\Microsoft\\Windows\\Defrag\\' -TaskName 'ScheduledDefrag' -ErrorAction Stop).Settings.Enabled",
+  "target": {
+    "value": true
+  },
+  "apply": "Enable-ScheduledTask -TaskPath '\\Microsoft\\Windows\\Defrag\\' -TaskName 'ScheduledDefrag' -ErrorAction Stop | Out-Null"
+}

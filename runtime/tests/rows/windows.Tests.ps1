@@ -334,3 +334,71 @@ Describe 'windows:<Name> (boot guard, BCD read as registry data)' -ForEach @(
         $r.After | Should -Be 'will-fix'
     }
 }
+
+Describe 'windows:delivery_optimization (policy)' {
+    BeforeAll {
+        $script:delivery = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\DeliveryOptimization'
+        function script:New-DeliveryPc([string]$Edition, $Mode) {
+            $registry = @{ 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion' = @{ EditionID = $Edition }; 'HKLM:\SOFTWARE\Policies\Microsoft\Windows' = @{} }
+            if ($null -ne $Mode) { $registry['HKLM:\SOFTWARE\Policies\Microsoft\Windows\DeliveryOptimization'] = @{ DODownloadMode = $Mode } }
+            New-FpsTestPc -Registry $registry
+        }
+    }
+
+    It 'writes download mode 0 where no policy is set, and removes it again' {
+        $r = Test-FpsRow 'windows:delivery_optimization' (New-DeliveryPc 'Professional' $null)
+        $r.Before | Should -Be 'will-fix'
+        $r.Writes | Should -Be @("new-key $($script:delivery)", "set $($script:delivery) DODownloadMode=0 (DWord)")
+        $r.After | Should -Be 'already-right'
+        $r.RevertWrites | Should -Be @("remove $($script:delivery) DODownloadMode")
+        $r.Final | Should -Be 'will-fix'
+    }
+
+    It 'turns mode <Mode> into 0' -ForEach @(@{ Mode = 100 }, @{ Mode = 3 }, @{ Mode = 1 }) {
+        $r = Test-FpsRow 'windows:delivery_optimization' (New-DeliveryPc 'Professional' $Mode)
+        $r.Before | Should -Be 'will-fix'
+        $r.Current | Should -Be ([string]$Mode)
+        $r.Writes | Should -Be @("set $($script:delivery) DODownloadMode=0 (DWord)")
+        $r.After | Should -Be 'already-right'
+    }
+
+    It 'leaves mode 0 alone' {
+        $pc = New-DeliveryPc 'Education' 0
+        $r = Test-FpsRow 'windows:delivery_optimization' $pc
+        $r.Before | Should -Be 'already-right'
+        $r.Writes.Count | Should -Be 0
+    }
+
+    It 'does not apply on a Home edition' {
+        $pc = New-DeliveryPc 'Core' 3
+        (Test-FpsRow 'windows:delivery_optimization' $pc).Before | Should -Be 'not-applicable'
+        $pc.Log.Count | Should -Be 0
+    }
+}
+
+Describe 'windows:onedrive_upload_yield (policy)' {
+    BeforeAll { $script:oneDrive = 'HKLM:\SOFTWARE\Policies\Microsoft\OneDrive' }
+
+    It 'turns automatic upload management on, and writes 0 to take it back' {
+        $pc = New-FpsTestPc -Registry @{ 'HKLM:\SOFTWARE\Microsoft\OneDrive' = @{}; 'HKLM:\SOFTWARE\Policies\Microsoft' = @{} }
+        $r = Test-FpsRow 'windows:onedrive_upload_yield' $pc
+        $r.Before | Should -Be 'will-fix'
+        $r.Writes | Should -Be @("new-key $($script:oneDrive)", "set $($script:oneDrive) EnableAutomaticUploadBandwidthManagement=1 (DWord)")
+        $r.After | Should -Be 'already-right'
+        $r.RevertWrites | Should -Be @("set $($script:oneDrive) EnableAutomaticUploadBandwidthManagement=0 (DWord)")
+        $r.Final | Should -Be 'will-fix'
+    }
+
+    It 'leaves a PC that already has it alone, and keeps the other policies' {
+        $pc = New-FpsTestPc -Registry @{ 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\OneDrive' = @{}; $script:oneDrive = @{ EnableAutomaticUploadBandwidthManagement = 1; SilentAccountConfig = 1 } }
+        $r = Test-FpsRow 'windows:onedrive_upload_yield' $pc
+        $r.Before | Should -Be 'already-right'
+        $r.Writes.Count | Should -Be 0
+    }
+
+    It 'does not apply where OneDrive is not installed' {
+        $pc = New-FpsTestPc -Registry @{ 'HKLM:\SOFTWARE\Microsoft\Windows' = @{} }
+        (Test-FpsRow 'windows:onedrive_upload_yield' $pc).Before | Should -Be 'not-applicable'
+        $pc.Log.Count | Should -Be 0
+    }
+}

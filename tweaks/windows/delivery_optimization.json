@@ -1,0 +1,34 @@
+{
+  "kind": "tweak",
+  "title": {
+    "en": "Stop Windows Update from sharing updates with other PCs",
+    "tr": "Güncellemelerin başka bilgisayarlarla paylaşılmasını durdur"
+  },
+  "why": {
+    "en": "Windows can share downloaded updates with other PCs on the network or the internet, which takes bandwidth a game needs. Updates still download from Microsoft.",
+    "tr": "Windows, indirdiği güncellemeleri ağdaki ya da internetteki başka bilgisayarlarla paylaşabilir; bu da oyunun ihtiyaç duyduğu bant genişliğini kullanır. Güncellemeler yine Microsoft'tan indirilir."
+  },
+  "fixed": {
+    "en": "Update sharing with other PCs is now off, so it no longer takes bandwidth from a game.",
+    "tr": "Güncellemelerin başka bilgisayarlarla paylaşımı artık kapalı, bu yüzden oyunun bant genişliğini kullanmıyor."
+  },
+  "risk": "low",
+  "riskNote": {
+    "en": "Settings shows the delivery option as managed by your organization.",
+    "tr": "Ayarlar, teslim seçeneğini kuruluşunuz tarafından yönetiliyor olarak gösterir."
+  },
+  "sources": [
+    "https://learn.microsoft.com/en-us/windows/deployment/do/waas-delivery-optimization-reference"
+  ],
+  "gain": [
+    "network"
+  ],
+  "restart": "none",
+  "applicable": "[string](Get-ItemProperty -Path 'HKLM:\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion' -Name EditionID -ErrorAction Stop).EditionID -cnotlike 'Core*'",
+  "detect": "$p = Get-ItemProperty -Path 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\DeliveryOptimization' -Name DODownloadMode -ErrorAction SilentlyContinue; if ($null -eq $p) { -1 } else { [int]$p.DODownloadMode }",
+  "target": {
+    "value": 0
+  },
+  "apply": "$k = 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\DeliveryOptimization'; if (-not (Test-Path -LiteralPath $k)) { New-Item -Path $k -Force | Out-Null }; Set-ItemProperty -LiteralPath $k -Name DODownloadMode -Value ([int]$Target) -Type DWord -ErrorAction Stop",
+  "revert": "Remove-ItemProperty -Path 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\DeliveryOptimization' -Name DODownloadMode -ErrorAction SilentlyContinue"
+}

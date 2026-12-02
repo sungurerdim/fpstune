@@ -1,0 +1,35 @@
+{
+  "kind": "tweak",
+  "title": {
+    "en": "Let OneDrive uploads yield to other traffic",
+    "tr": "OneDrive yüklemelerinin diğer trafiğe yol vermesini sağla"
+  },
+  "why": {
+    "en": "A OneDrive sync burst can fill the upload side of the line and delay every packet a game sends. With automatic management OneDrive uploads only with bandwidth nothing else is using.",
+    "tr": "OneDrive eşitlemesi hattın yükleme yönünü doldurup oyunun gönderdiği her paketi geciktirebilir. Otomatik yönetimde OneDrive yalnızca başka hiçbir şeyin kullanmadığı bant genişliğiyle yükleme yapar."
+  },
+  "fixed": {
+    "en": "OneDrive now adjusts its upload rate automatically, so a sync no longer crowds out game traffic.",
+    "tr": "OneDrive artık yükleme hızını otomatik ayarlıyor, bu yüzden eşitleme oyun trafiğini sıkıştırmıyor."
+  },
+  "risk": "low",
+  "riskNote": {
+    "en": "The upload rate option in the OneDrive settings is locked to automatic for every account on this PC.",
+    "tr": "OneDrive ayarlarındaki yükleme hızı seçeneği bu bilgisayardaki tüm hesaplar için otomatiğe kilitlenir."
+  },
+  "sources": [
+    "https://learn.microsoft.com/en-us/sharepoint/use-group-policy"
+  ],
+  "gain": [
+    "network",
+    "latency"
+  ],
+  "restart": "none",
+  "applicable": "[bool]((Test-Path -LiteralPath 'HKLM:\\SOFTWARE\\Microsoft\\OneDrive') -or (Test-Path -LiteralPath 'HKLM:\\SOFTWARE\\WOW6432Node\\Microsoft\\OneDrive'))",
+  "detect": "$p = Get-ItemProperty -Path 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\OneDrive' -Name EnableAutomaticUploadBandwidthManagement -ErrorAction SilentlyContinue; if ($null -eq $p) { 0 } else { [int]$p.EnableAutomaticUploadBandwidthManagement }",
+  "target": {
+    "value": 1
+  },
+  "apply": "$k = 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\OneDrive'; if (-not (Test-Path -LiteralPath $k)) { New-Item -Path $k -Force | Out-Null }; Set-ItemProperty -LiteralPath $k -Name EnableAutomaticUploadBandwidthManagement -Value ([int]$Target) -Type DWord -ErrorAction Stop",
+  "revert": "Set-ItemProperty -LiteralPath 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\OneDrive' -Name EnableAutomaticUploadBandwidthManagement -Value 0 -Type DWord -ErrorAction Stop"
+}

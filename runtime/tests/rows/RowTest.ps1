@@ -326,6 +326,7 @@ $script:FpsRowFakes = {
         if (-not $file.StartsWith('FpsFakeTool-', [StringComparison]::Ordinal)) { throw "Start-Process '$file': not a System32 tool path." }
         Invoke-FpsTestTool $file.Substring(12) @($call.Named['ArgumentList'])
     }
+    function Import-FpsLazyModule { $true }
     function Get-FpsFreeBytes { param([string]$Drive) if ($Drive -and $FpsPc.DriveFreeBytes.ContainsKey($Drive)) { $FpsPc.DriveFreeBytes[$Drive] } else { $FpsPc.FreeBytes } }
     function Get-FpsGameValue {
         param([string]$Path, [string]$Format, [string[]]$Key, [switch]$ScopeOptional)

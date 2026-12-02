@@ -604,6 +604,48 @@ Describe 'Per-user rows when another account approved the elevation (U15)' {
         $s[0].Reason | Should -BeExactly 'other-user'
     }
 
+    Context 'a row that needs the native module (needs: native)' {
+        BeforeAll {
+            # Main.ps1 owns the loader; here it is a stand-in that says what was asked.
+            function script:Import-FpsLazyModule { param([string]$Name) $script:asked += $Name; $script:loads -ccontains $Name }
+        }
+        BeforeEach { $script:asked = @(); $script:loads = @('Native', 'Wlan') }
+
+        It 'loads Native before any command of the row runs, and reads the row as usual' {
+            $s = @(Get-FpsRowState -Row (New-UserRow @{ needs = @('native'); applicable = '$script:asked -ccontains ''Native''' }))
+            $s[0].Class | Should -BeExactly 'will-fix'
+            $script:asked | Should -Be @('Native')
+        }
+
+        It 'is not applicable, with the reason native-unavailable, when Native cannot load' {
+            $script:loads = @()
+            $s = @(Get-FpsRowState -Row (New-UserRow @{ needs = @('native'); applicable = 'throw "must not run"'; detect = 'throw "must not run"' }))
+            $s.Count | Should -Be 1
+            $s[0].Class | Should -BeExactly 'not-applicable'
+            $s[0].Reason | Should -BeExactly 'native-unavailable'
+            $s[0].Error | Should -BeNullOrEmpty
+        }
+
+        It 'loads Wlan too for a row whose commands ask the Wi-Fi reader' {
+            $s = @(Get-FpsRowState -Row (New-UserRow @{ needs = @('native'); kind = 'manual'; applicable = '$false -and (Get-FpsWlanLinks)' }))
+            $s[0].Class | Should -BeExactly 'not-applicable'
+            $s[0].Reason | Should -BeNullOrEmpty
+            $script:asked | Should -Be @('Native', 'Wlan')
+        }
+
+        It 'is not applicable when Wlan cannot load and the row asks the Wi-Fi reader' {
+            $script:loads = @('Native')
+            $s = @(Get-FpsRowState -Row (New-UserRow @{ needs = @('native'); applicable = 'Get-FpsWlanLinks; throw "must not run"' }))
+            $s[0].Class | Should -BeExactly 'not-applicable'
+            $s[0].Reason | Should -BeExactly 'native-unavailable'
+        }
+
+        It 'asks for no module for a row that needs none' {
+            (Get-FpsRowState -Row (New-UserRow @{ applicable = '$true' })).Class | Should -BeExactly 'will-fix'
+            $script:asked.Count | Should -Be 0
+        }
+    }
+
     It 'covers a manual per-user row too' {
         (Get-FpsRowState -Row (New-UserRow @{ kind = 'manual'; perUser = $true }) -OtherUser).Class | Should -BeExactly 'not-applicable'
     }

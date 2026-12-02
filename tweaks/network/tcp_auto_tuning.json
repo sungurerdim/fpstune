@@ -15,14 +15,15 @@
   "risk": "low",
   "sources": [
     "https://learn.microsoft.com/en-us/windows-server/networking/technologies/network-subsystem/net-sub-performance-tuning-nics",
-    "https://learn.microsoft.com/en-us/windows-server/administration/windows-commands/netsh-interface"
+    "https://learn.microsoft.com/en-us/windows-server/administration/windows-commands/netsh-interface",
+    "https://learn.microsoft.com/en-us/windows/win32/fwp/wmi/nettcpipprov/msft-nettcpsetting"
   ],
   "gain": [
     "network"
   ],
   "restart": "none",
   "guard": true,
-  "detect": "[string](Get-NetTCPSetting -SettingName Internet -ErrorAction Stop).AutoTuningLevelLocal -ceq 'Normal'",
+  "detect": "$s = @(Get-CimInstance -Namespace 'root\\StandardCimv2' -ClassName MSFT_NetTCPSetting -ErrorAction Stop | Where-Object { $_.SettingName -ceq 'Internet' }); if ($s.Count -ne 1) { throw 'The Internet template could not be read.' }; [int]$s[0].AutoTuningLevelLocal -eq 3",
   "target": {
     "value": true
   },

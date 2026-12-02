@@ -15,13 +15,14 @@
   "risk": "low",
   "sources": [
     "https://learn.microsoft.com/en-us/powershell/module/networktransition/set-netteredoconfiguration",
-    "https://learn.microsoft.com/en-us/powershell/module/networktransition/get-netteredostate"
+    "https://learn.microsoft.com/en-us/powershell/module/networktransition/get-netteredostate",
+    "https://learn.microsoft.com/en-us/windows/win32/fwp/wmi/netttcimprov/msft-netteredoconfiguration"
   ],
   "gain": ["network", "experience"],
   "restart": "none",
   "guard": true,
-  "applicable": "[bool](Get-NetTeredoConfiguration -ErrorAction SilentlyContinue)",
-  "detect": "[string](Get-NetTeredoConfiguration -ErrorAction Stop).Type -cne 'Disabled'",
+  "applicable": "@(Get-CimInstance -Namespace 'root\\StandardCimv2' -ClassName MSFT_NetTeredoConfiguration -ErrorAction SilentlyContinue).Count -gt 0",
+  "detect": "$s = @(Get-CimInstance -Namespace 'root\\StandardCimv2' -ClassName MSFT_NetTeredoConfiguration -ErrorAction Stop); if ($s.Count -ne 1) { throw 'The Teredo configuration could not be read.' }; [int]$s[0].Type -ne 4",
   "target": { "value": true },
   "apply": "Set-NetTeredoConfiguration -Type Default -ErrorAction Stop"
 }

@@ -1,0 +1,35 @@
+{
+  "kind": "manual",
+  "title": {
+    "en": "Let your games through Controlled folder access",
+    "tr": "Oyunlarınıza Denetimli klasör erişiminde izin ver"
+  },
+  "why": {
+    "en": "Controlled folder access is on, so Windows stops apps it does not trust from changing files in protected folders. A game that keeps its settings or saves in one of them can fail to write them.",
+    "tr": "Denetimli klasör erişimi açık, bu yüzden Windows güvenmediği uygulamaların korunan klasörlerdeki dosyaları değiştirmesini engeller. Ayarlarını ya da kayıtlarını bu klasörlerden birinde tutan bir oyun bunları yazamayabilir."
+  },
+  "risk": "low",
+  "sources": [
+    "https://learn.microsoft.com/en-us/defender-endpoint/enable-controlled-folders"
+  ],
+  "gain": [
+    "experience"
+  ],
+  "applicable": "$p = $null; try { $p = Get-MpPreference -ErrorAction Stop } catch { $p = $null }; ($null -ne $p) -and ([int]$p.EnableControlledFolderAccess -eq 1)",
+  "steps": {
+    "en": [
+      "Open Windows Security and select Virus and threat protection.",
+      "Under Virus and threat protection settings, select Manage settings, then Manage Controlled folder access.",
+      "Select Allow an app through Controlled folder access, then Add an allowed app.",
+      "Pick the game from Recently blocked apps, or select Browse all apps and choose the game's program file.",
+      "Keep Controlled folder access on; it protects your files from ransomware."
+    ],
+    "tr": [
+      "Windows Güvenliği'ni açın ve Virüs ve tehdit koruması'nı seçin.",
+      "Virüs ve tehdit koruması ayarları altında Ayarları yönet'i, ardından Denetimli klasör erişimini yönet'i seçin.",
+      "Bir uygulamaya Denetimli klasör erişimi üzerinden izin ver'i, ardından İzin verilen bir uygulama ekle'yi seçin.",
+      "Oyunu Son engellenen uygulamalar listesinden seçin ya da Tüm uygulamalara gözat'ı seçip oyunun program dosyasını gösterin.",
+      "Denetimli klasör erişimini açık bırakın; dosyalarınızı fidye yazılımlarından korur."
+    ]
+  }
+}

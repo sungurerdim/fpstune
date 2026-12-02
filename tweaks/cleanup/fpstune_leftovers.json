@@ -1,0 +1,30 @@
+{
+  "kind": "cleanup",
+  "title": {
+    "en": "Remove the files the old fpstune app left behind",
+    "tr": "Eski fpstune uygulamasının bıraktığı dosyaları kaldır"
+  },
+  "why": {
+    "en": "The earlier fpstune app kept its logs, measurements and downloaded test tools in a folder of its own in your profile, and its updater left a spare copy of the app beside it. The new tool uses none of them.",
+    "tr": "Önceki fpstune uygulaması günlüklerini, ölçümlerini ve indirdiği test araçlarını profilinizdeki kendi klasöründe tuttu, güncelleyicisi de uygulamanın yedek bir kopyasını yanına bıraktı. Yeni araç bunların hiçbirini kullanmaz."
+  },
+  "risk": "low",
+  "riskNote": {
+    "en": "The old app's logs, measurement results and settings are deleted for good. Skip this if you still use the old app.",
+    "tr": "Eski uygulamanın günlükleri, ölçüm sonuçları ve ayarları kalıcı olarak silinir. Eski uygulamayı hâlâ kullanıyorsanız bunu atlayın."
+  },
+  "sources": [
+    "https://github.com/sungurerdim/fpstune/blob/29aed8a4ec805e34ca89de82b7b8df7ee899cdcb/src/fpstune/utils/user_paths.py",
+    "https://github.com/sungurerdim/fpstune/blob/29aed8a4ec805e34ca89de82b7b8df7ee899cdcb/src/fpstune/utils/updates.py"
+  ],
+  "gain": [
+    "disk"
+  ],
+  "default": false,
+  "group": "system",
+  "caution": "destructive",
+  "perUser": true,
+  "applicable": "-not [bool](Get-Process -Name fpstune -ErrorAction SilentlyContinue)",
+  "detect": "$files = @(& { param($base, $spots) $rp = [IO.FileAttributes]::ReparsePoint; $todo = [Collections.ArrayList]@(Get-ChildItem -LiteralPath $base -Filter '.fpstune' -Directory -Force -ErrorAction SilentlyContinue | Where-Object { -not ($_.Attributes -band $rp) }); $link = $false; for ($n = 0; $n -lt $todo.Count; $n++) { foreach ($i in @(Get-ChildItem -LiteralPath $todo[$n].FullName -Force -ErrorAction SilentlyContinue)) { if ($i.Attributes -band $rp) { $link = $true; continue }; if ($i.PSIsContainer) { [void]$todo.Add($i) } else { $i } } }; foreach ($s in @($spots | Where-Object { $_ } | Sort-Object -Unique)) { Get-ChildItem -LiteralPath $s -Filter 'fpstune.exe.old' -File -Force -ErrorAction SilentlyContinue | Where-Object { -not ($_.Attributes -band $rp) } }; if (-not $link) { for ($n = $todo.Count - 1; $n -ge 0; $n--) { $todo[$n] } } } $env:USERPROFILE @(& { $u = Get-ItemProperty -Path 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\User Shell Folders' -ErrorAction SilentlyContinue; if ($u) { $u.Desktop; $u.'{374DE290-123F-4565-9164-39C4925E467B}' }; Join-Path $env:USERPROFILE 'Desktop'; Join-Path $env:USERPROFILE 'Downloads' })); [long]($files | Where-Object { -not $_.PSIsContainer } | Measure-Object -Property Length -Sum).Sum",
+  "apply": "$files = @(& { param($base, $spots) $rp = [IO.FileAttributes]::ReparsePoint; $todo = [Collections.ArrayList]@(Get-ChildItem -LiteralPath $base -Filter '.fpstune' -Directory -Force -ErrorAction SilentlyContinue | Where-Object { -not ($_.Attributes -band $rp) }); $link = $false; for ($n = 0; $n -lt $todo.Count; $n++) { foreach ($i in @(Get-ChildItem -LiteralPath $todo[$n].FullName -Force -ErrorAction SilentlyContinue)) { if ($i.Attributes -band $rp) { $link = $true; continue }; if ($i.PSIsContainer) { [void]$todo.Add($i) } else { $i } } }; foreach ($s in @($spots | Where-Object { $_ } | Sort-Object -Unique)) { Get-ChildItem -LiteralPath $s -Filter 'fpstune.exe.old' -File -Force -ErrorAction SilentlyContinue | Where-Object { -not ($_.Attributes -band $rp) } }; if (-not $link) { for ($n = $todo.Count - 1; $n -ge 0; $n--) { $todo[$n] } } } $env:USERPROFILE @(& { $u = Get-ItemProperty -Path 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\User Shell Folders' -ErrorAction SilentlyContinue; if ($u) { $u.Desktop; $u.'{374DE290-123F-4565-9164-39C4925E467B}' }; Join-Path $env:USERPROFILE 'Desktop'; Join-Path $env:USERPROFILE 'Downloads' })); $files | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue"
+}

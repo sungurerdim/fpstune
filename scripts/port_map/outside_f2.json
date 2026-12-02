@@ -1,7 +1,7 @@
 {
   "stream": "outside_f2",
   "ids": [
-    {"id": "game:vrr", "state": "moved", "to": 129},
+    {"id": "game:vrr", "state": "ported", "row": "display:vrr"},
     {"id": "gpu-hardware:gpu_assignment", "state": "moved", "to": 129},
     {"id": "gpu-hardware:resizable_bar", "state": "moved", "to": 129},
     {"id": "gpu-nvidia:fan_curve", "state": "moved", "to": 131},

@@ -1,0 +1,36 @@
+{
+  "kind": "manual",
+  "title": {
+    "en": "Check the Wi-Fi signal of this PC",
+    "tr": "Bu bilgisayarın Wi-Fi sinyalini kontrol et"
+  },
+  "why": {
+    "en": "The Wi-Fi signal this PC receives is weak. A weak signal lowers the speed of the connection and makes the delay in online games jump, and no adapter setting makes up for it.",
+    "tr": "Bu bilgisayarın aldığı Wi-Fi sinyali zayıf. Zayıf sinyal bağlantı hızını düşürür ve çevrimiçi oyunlarda gecikmenin sıçramasına yol açar; hiçbir bağdaştırıcı ayarı bunu telafi etmez."
+  },
+  "steps": {
+    "en": [
+      "Move the PC or the router so that there is less distance and there are fewer walls between them.",
+      "Keep the router in the open, away from metal objects and other wireless devices.",
+      "Use a network cable instead of Wi-Fi if you can."
+    ],
+    "tr": [
+      "Bilgisayarı ya da yönlendiriciyi, aralarında daha az mesafe ve daha az duvar kalacak şekilde taşıyın.",
+      "Yönlendiriciyi açıkta, metal eşyalardan ve diğer kablosuz cihazlardan uzakta tutun.",
+      "Mümkünse Wi-Fi yerine ağ kablosu kullanın."
+    ]
+  },
+  "risk": "safe",
+  "sources": [
+    "https://learn.microsoft.com/en-us/windows/win32/api/wlanapi/ns-wlanapi-wlan_association_attributes",
+    "https://learn.microsoft.com/en-us/windows/win32/api/wlanapi/nf-wlanapi-wlanqueryinterface"
+  ],
+  "gain": [
+    "network",
+    "latency"
+  ],
+  "needs": [
+    "native"
+  ],
+  "applicable": "$found = $false; foreach ($l in @(Get-FpsWlanLinks)) { if ([int]$l.SignalQuality -lt 60) { $found = $true } }; $found"
+}

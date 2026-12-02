@@ -1,6 +1,6 @@
 {
   "kind": "tweak",
-  "title": { "en": "Native output piped in applicable", "tr": "Applicable icinde borulanan yerel cikti" },
+  "title": { "en": "Check native output piped in applicable", "tr": "Applicable icinde borulanan yerel cikti" },
   "why": { "en": "LN1 fixture: applicable pipes what an exe printed.", "tr": "LN1 fiksturu: applicable bir exe ciktisini borular." },
   "fixed": { "en": "Fixture fixed.", "tr": "Fikstur duzeldi." },
   "risk": "safe",

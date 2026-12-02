@@ -1,6 +1,6 @@
 {
   "kind": "tweak",
-  "title": { "en": "A number claimed in the copy", "tr": "Metinde iddia edilen bir sayi" },
+  "title": { "en": "Check a number claimed in the copy", "tr": "Metinde iddia edilen bir sayi" },
   "why": { "en": "Games run up to 10% faster.", "tr": "C11 fiksturu: neden metni olculmemis bir sayi icerir." },
   "fixed": { "en": "Fixture fixed.", "tr": "Fikstur duzeldi." },
   "risk": "safe",

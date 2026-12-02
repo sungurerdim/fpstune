@@ -1,6 +1,6 @@
 {
   "kind": "tweak",
-  "title": { "en": "Native output in a target expression", "tr": "Target ifadesinde yerel cikti" },
+  "title": { "en": "Check native output in a target expression", "tr": "Target ifadesinde yerel cikti" },
   "why": { "en": "LN1 fixture: target computes from what an exe printed.", "tr": "LN1 fiksturu: target bir exe ciktisindan hesaplanir." },
   "fixed": { "en": "Fixture fixed.", "tr": "Fikstur duzeldi." },
   "risk": "safe",

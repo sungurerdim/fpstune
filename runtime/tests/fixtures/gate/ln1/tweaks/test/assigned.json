@@ -1,6 +1,6 @@
 {
   "kind": "tweak",
-  "title": { "en": "Native output assigned in detect", "tr": "Detect icinde atanan yerel cikti" },
+  "title": { "en": "Check native output assigned in detect", "tr": "Detect icinde atanan yerel cikti" },
   "why": { "en": "LN1 fixture: detect keeps what an exe printed.", "tr": "LN1 fiksturu: detect bir exe ciktisini saklar." },
   "fixed": { "en": "Fixture fixed.", "tr": "Fikstur duzeldi." },
   "risk": "safe",

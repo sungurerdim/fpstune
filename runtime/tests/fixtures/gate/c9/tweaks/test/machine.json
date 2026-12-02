@@ -1,6 +1,6 @@
 {
   "kind": "tweak",
-  "title": { "en": "A machine literal in a command", "tr": "Komutta makineye ozgu bir sabit" },
+  "title": { "en": "Check a machine literal in a command", "tr": "Komutta makineye ozgu bir sabit" },
   "why": { "en": "C9 fixture: the test puts one machine literal into detect.", "tr": "C9 fiksturu: test detect icine makineye ozgu bir sabit koyar." },
   "fixed": { "en": "Fixture fixed.", "tr": "Fikstur duzeldi." },
   "risk": "safe",

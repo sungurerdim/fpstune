@@ -1,6 +1,6 @@
 {
   "kind": "tweak",
-  "title": { "en": "Two registry writes in one tweak", "tr": "Tek tweakte iki kayit defteri yazimi" },
+  "title": { "en": "Check two registry writes in one tweak", "tr": "Tek tweakte iki kayit defteri yazimi" },
   "why": { "en": "C8 fixture: apply writes two values and names no compound.", "tr": "C8 fiksturu: apply iki deger yazar ve bir bilesik adlandirmaz." },
   "fixed": { "en": "Fixture fixed.", "tr": "Fikstur duzeldi." },
   "risk": "safe",

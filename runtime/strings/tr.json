@@ -32,10 +32,10 @@
   "closing.done": "Bitti: {0} düzeltildi, {1} düzeltilemedi.",
   "closing.doneSkipped": "Bitti: {0} düzeltildi, {1} düzeltilemedi, {2} atlandı.",
   "closing.failedName": "Düzeltilemeyen: {0}",
-  "closing.undo": "Geri almak için: Windows Sistem Geri Yükleme ya da sitede her ayarın geri alma komutu.",
+  "closing.undo": "Geri almak için: Windows Sistem Geri Yükleme ya da sitedeki geri alma komutları.",
   "closing.undoNoSite": "Geri almak için: Windows Sistem Geri Yükleme.",
   "closing.site": "Tüm ayarlar ve komutları: {0}",
   "closing.nothing": "fpstune'un düzeltebileceği her şey zaten doğru. Hiçbir şey değiştirilmedi.",
   "applyStopped": "Durduruldu: {0}",
-  "applyReboot": "Bitirmek için bilgisayarı yeniden başlatın."
+  "applyReboot": "Değişikliklerin tamamlanması için bilgisayarı yeniden başlatın."
 }

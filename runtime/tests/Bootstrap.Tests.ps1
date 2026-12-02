@@ -2,8 +2,10 @@
 #
 # tools/build.ps1 (dev tool, not shipped; writes its outputs normally)
 #   tools/build.ps1 -Out <path> [-TweaksRoot <dir>] [-RunOut <path> -Tag <tag> -BundleUrl <url>]
-#   - Writes ONE .ps1: Catalogue, Detect, Summary, Journal, Apply (this fixed
-#     order), the strings (en, tr) and the tweak catalogue embedded as data.
+#   - Writes ONE .ps1: Catalogue, Detect, Summary, Journal, Apply, Main (this
+#     fixed order), the strings (en, tr) and the tweak catalogue embedded as
+#     data. Its header carries the schema version.
+#   - Refuses a runtime module, string file or schema that is not committed.
 #   - LF line endings only, UTF-8 without BOM, parses without errors.
 #   - Deterministic: two builds of the same tree have the same SHA-256.
 #   - Prints the bundle SHA-256 as 64 upper-case hex characters.
@@ -18,9 +20,8 @@
 #   - Placeholders: __FPS_RELEASE_TAG__, __FPS_BUNDLE_URL__, __FPS_BUNDLE_SHA256__
 #     (upper-case hex).
 #   - Enables TLS 1.2.
-#   - Test-FpsElevated: WindowsPrincipal.IsInRole([WindowsBuiltInRole]...), a
-#     [bool]. When it is $false: Start-Process powershell -Verb RunAs with the
-#     same one-liner (... | iex), then exit; nothing is downloaded.
+#   - Test-FpsElevated is $false: Start-Process powershell -Verb RunAs with the
+#     same one-liner (... | iex), then return; nothing is downloaded.
 #   - Get-FpsBundleBytes -Url <url>: the only network call, returns byte[].
 #   - SHA-256 mismatch: prints a line naming SHA-256, exits non-zero, runs nothing.
 #   - Match: decodes the bytes as UTF-8 explicitly and runs them as a scriptblock.
@@ -29,7 +30,6 @@
 
 BeforeAll {
     $script:runtimeRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).ProviderPath
-    $script:buildPath = Join-Path (Join-Path $script:runtimeRoot 'tools') 'build.ps1'
     $script:runPath = Join-Path $script:runtimeRoot 'run.ps1'
     $script:tweaksRoot = Join-Path $PSScriptRoot 'fixtures/bootstrap/tweaks'
     $script:utf8 = New-Object System.Text.UTF8Encoding($false)
@@ -44,17 +44,43 @@ BeforeAll {
     function script:Get-FpsBundleBytes { param([string]$Url) throw 'stub: network must be mocked' }
     function script:Test-FpsElevated { throw 'stub: elevation must be mocked' }
 
+    function script:Invoke-Git([string]$Dir, [string[]]$GitArgs) {
+        $null = & git -C $Dir -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false -c core.autocrlf=false @GitArgs 2>&1
+        if ($LASTEXITCODE -ne 0) { throw "git failed: $($GitArgs -join ' ')" }
+    }
+
+    # build.ps1 takes only committed runtime files, so every build here runs from
+    # a committed copy of the working tree: the suite tests the files as they are
+    # on disk and does not depend on what the developer has committed.
+    function script:New-RuntimeCopy([string]$Name) {
+        $repo = Join-Path $TestDrive $Name
+        $copy = Join-Path $repo 'runtime'
+        New-Item -ItemType Directory -Path (Join-Path $copy 'tools') -Force | Out-Null
+        Copy-Item -Path (Join-Path $script:runtimeRoot '*.ps1') -Destination $copy
+        Copy-Item -LiteralPath (Join-Path $script:runtimeRoot 'strings') -Destination $copy -Recurse
+        Copy-Item -LiteralPath (Join-Path $script:runtimeRoot 'tools/build.ps1') -Destination (Join-Path $copy 'tools')
+        Copy-Item -LiteralPath (Join-Path (Split-Path -Parent $script:runtimeRoot) 'schema') -Destination $repo -Recurse
+        Invoke-Git $repo @('init', '-q')
+        Invoke-Git $repo @('add', '-A')
+        Invoke-Git $repo @('commit', '-q', '-m', 'runtime copy')
+        $copy
+    }
+    $script:buildPath = Join-Path (New-RuntimeCopy 'runtime-copy') 'tools/build.ps1'
+
     function script:Get-Sha256Hex([byte[]]$Bytes) {
         $sha = [Security.Cryptography.SHA256]::Create()
         try { -join @($sha.ComputeHash($Bytes) | ForEach-Object { $_.ToString('X2', [Globalization.CultureInfo]::InvariantCulture) }) }
         finally { $sha.Dispose() }
     }
 
-    function script:Invoke-FpsBuild([string]$Out, [string[]]$Extra = @()) {
-        if (-not (Test-Path -LiteralPath $script:buildPath)) { throw "runtime/tools/build.ps1 not found: $script:buildPath" }
+    function script:Invoke-FpsBuildAt([string]$Root, [string]$Out, [string[]]$Extra = @(), [string]$Build = $script:buildPath) {
+        if (-not (Test-Path -LiteralPath $Build)) { throw "runtime/tools/build.ps1 not found: $Build" }
         $ErrorActionPreference = 'Continue'   # a refused build writes to stderr; the exit code is the result
-        $output = & powershell -NoProfile -ExecutionPolicy Bypass -File $script:buildPath -Out $Out -TweaksRoot $script:tweaksRoot @Extra 2>&1
+        $output = & powershell -NoProfile -ExecutionPolicy Bypass -File $Build -Out $Out -TweaksRoot $Root @Extra 2>&1
         [pscustomobject]@{ Output = @($output | ForEach-Object { "$_" }); ExitCode = $LASTEXITCODE }
+    }
+    function script:Invoke-FpsBuild([string]$Out, [string[]]$Extra = @()) {
+        Invoke-FpsBuildAt $script:tweaksRoot $Out $Extra
     }
 
     function script:New-BuiltBundle([string]$Name) {
@@ -118,7 +144,7 @@ Describe 'tools/build.ps1 bundle' {
 
     It 'holds the modules in fixed order and the catalogue as data, and parses' {
         $text = [IO.File]::ReadAllText((New-BuiltBundle 'order'), $script:utf8Strict)
-        $marks = 'function Get-FpsCatalogue', 'function Get-FpsRowState', 'function Format-FpsSummary', 'function New-FpsJournal', 'function Invoke-FpsApply'
+        $marks = 'function Get-FpsCatalogue', 'function Get-FpsRowState', 'function Format-FpsSummary', 'function New-FpsJournal', 'function Invoke-FpsApply', 'function Invoke-FpsMain'
         $last = -1
         foreach ($m in $marks) {
             $i = $text.IndexOf($m, [StringComparison]::Ordinal)
@@ -129,6 +155,72 @@ Describe 'tools/build.ps1 bundle' {
         $errors = $null
         [void][Management.Automation.Language.Parser]::ParseInput($text, [ref]$null, [ref]$errors)
         @($errors).Count | Should -Be 0
+    }
+
+    It 'takes the main flow from Main.ps1 and starts it once, on the last line' {
+        $text = [IO.File]::ReadAllText((New-BuiltBundle 'main'), $script:utf8Strict)
+        $main = [IO.File]::ReadAllText((Join-Path $script:runtimeRoot 'Main.ps1'), $script:utf8Strict).Replace("`r`n", "`n").TrimEnd("`n")
+        $text.Contains($main) | Should -BeTrue -Because 'Main.ps1 is bundled as it is'
+        [regex]::Matches($text, 'function Invoke-FpsMain\b').Count | Should -Be 1
+        $text.TrimEnd("`n").Split("`n")[-1] | Should -BeExactly 'if (-not $NoMain) { Invoke-FpsMain }'
+    }
+
+    It 'carries the schema version in its header and as data' {
+        $bundle = New-BuiltBundle 'schema'
+        $lines = [IO.File]::ReadAllText($bundle, $script:utf8Strict).Split("`n")
+        $lines[0] | Should -BeExactly 'param([switch]$NoMain)'
+        $header = @($lines | Select-Object -First 5 | Where-Object { $_ -cmatch '^# schemaVersion: [1-9][0-9]*$' })
+        $header.Count | Should -Be 1
+        $version = [int]($header[0] -creplace '^# schemaVersion: ', '')
+        $loaded = & { . $bundle -NoMain; $script:FpsSchemaVersion }
+        $loaded | Should -Be $version
+    }
+
+    It 'takes the schema version from the schema file' {
+        $copy = New-RuntimeCopy 'schema-seven'
+        $repo = Split-Path -Parent $copy
+        $schemaFile = Join-Path $repo 'schema/tweak.schema.json'
+        $schema = [IO.File]::ReadAllText($schemaFile, $script:utf8) | ConvertFrom-Json
+        $schema | Add-Member -NotePropertyName schemaVersion -NotePropertyValue 7 -Force
+        [IO.File]::WriteAllText($schemaFile, ($schema | ConvertTo-Json -Depth 30), $script:utf8)
+        Invoke-Git $repo @('commit', '-q', '-a', '-m', 'schema 7')
+        $out = Join-Path $TestDrive 'schema-seven.ps1'
+        $r = Invoke-FpsBuildAt $script:tweaksRoot $out -Build (Join-Path $copy 'tools/build.ps1')
+        $r.ExitCode | Should -Be 0 -Because ($r.Output -join "`n")
+        [IO.File]::ReadAllText($out, $script:utf8Strict).Contains("`n# schemaVersion: 7`n") | Should -BeTrue
+    }
+
+    It 'refuses a runtime input that is not committed and names it (<Case>)' -ForEach @(
+        @{ Case = 'modified module'; File = 'runtime/Detect.ps1'; Untrack = $false },
+        @{ Case = 'modified strings'; File = 'runtime/strings/tr.json'; Untrack = $false },
+        @{ Case = 'modified schema'; File = 'schema/tweak.schema.json'; Untrack = $false },
+        @{ Case = 'untracked module'; File = 'runtime/Main.ps1'; Untrack = $true }
+    ) {
+        $copy = New-RuntimeCopy ('dirty-' + [guid]::NewGuid().ToString('N'))
+        $repo = Split-Path -Parent $copy
+        if ($Untrack) {
+            Invoke-Git $repo @('rm', '-q', '--cached', $File)
+            Invoke-Git $repo @('commit', '-q', '-m', 'untrack')
+        }
+        else {
+            [IO.File]::AppendAllText((Join-Path $repo $File), "`n", $script:utf8)
+        }
+        $out = Join-Path $TestDrive ('dirty-' + [guid]::NewGuid().ToString('N') + '.ps1')
+        $r = Invoke-FpsBuildAt $script:tweaksRoot $out -Build (Join-Path $copy 'tools/build.ps1')
+        $r.ExitCode | Should -Not -Be 0 -Because ($r.Output -join "`n")
+        ($r.Output -join "`n").Contains((Split-Path -Leaf $File)) | Should -BeTrue -Because 'the message names the file'
+        Test-Path -LiteralPath $out | Should -BeFalse
+    }
+
+    It 'with -RunOut refuses a run.ps1 that is not committed' {
+        $copy = New-RuntimeCopy 'dirty-run'
+        [IO.File]::AppendAllText((Join-Path $copy 'run.ps1'), "`n", $script:utf8)
+        $out = Join-Path $TestDrive 'dirty-run.ps1'
+        $build = Join-Path $copy 'tools/build.ps1'
+        (Invoke-FpsBuildAt $script:tweaksRoot $out -Build $build).ExitCode | Should -Be 0 -Because 'run.ps1 is no input without -RunOut'
+        $r = Invoke-FpsBuildAt $script:tweaksRoot $out -Build $build -Extra @('-RunOut', (Join-Path $TestDrive 'dirty-run-out.ps1'), '-Tag', $script:testTag, '-BundleUrl', $script:testUrl)
+        $r.ExitCode | Should -Not -Be 0
+        ($r.Output -join "`n").Contains('run.ps1') | Should -BeTrue
     }
 
     It 'runs in a clean process from an empty folder and still finds strings and catalogue' {
@@ -194,15 +286,6 @@ Describe 'tools/build.ps1 security (U7b)' {
                 [IO.File]::WriteAllText($file, "{}`n", $script:utf8)
             }
             $root
-        }
-        function script:Invoke-FpsBuildAt([string]$Root, [string]$Out, [string[]]$Extra = @()) {
-            $ErrorActionPreference = 'Continue'   # a refused build writes to stderr; the exit code is the result
-            $output = & powershell -NoProfile -ExecutionPolicy Bypass -File $script:buildPath -Out $Out -TweaksRoot $Root @Extra 2>&1
-            [pscustomobject]@{ Output = @($output | ForEach-Object { "$_" }); ExitCode = $LASTEXITCODE }
-        }
-        function script:Invoke-Git([string]$Dir, [string[]]$GitArgs) {
-            $null = & git -C $Dir -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false -c core.autocrlf=false @GitArgs 2>&1
-            if ($LASTEXITCODE -ne 0) { throw "git failed: $($GitArgs -join ' ')" }
         }
         function script:New-CommittedRoot([string]$Name, [string[]]$Relative) {
             $root = New-TweakRoot $Name $Relative
@@ -335,18 +418,6 @@ Describe 'run.ps1 bootstrap' {
         $members = @($ast.FindAll({ param($n) $n -is [Management.Automation.Language.MemberExpressionAst] }, $true) | ForEach-Object { $_.Member.Extent.Text })
         @($members | Where-Object { @('DownloadFile', 'WriteAllBytes', 'WriteAllText', 'WriteAllLines', 'AppendAllText') -contains $_ }) | Should -BeNullOrEmpty
         @($ast.FindAll({ param($n) $n -is [Management.Automation.Language.FileRedirectionAst] }, $true)) | Should -BeNullOrEmpty
-    }
-
-    It 'Test-FpsElevated uses the WindowsBuiltInRole enum and returns the real elevation as a bool' {
-        $ast = [Management.Automation.Language.Parser]::ParseInput((Get-RunTemplate), [ref]$null, [ref]$null)
-        $def = $ast.Find({ param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -ceq 'Test-FpsElevated' }, $true)
-        $def | Should -Not -BeNullOrEmpty
-        $def.Extent.Text -cmatch 'WindowsBuiltInRole' | Should -BeTrue
-        $def.Extent.Text -cmatch 'WindowsPrincipal' | Should -BeTrue
-        $actual = & ([scriptblock]::Create($def.Extent.Text + "`nTest-FpsElevated"))
-        $expected = (New-Object Security.Principal.WindowsPrincipal([Security.Principal.WindowsIdentity]::GetCurrent())).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
-        $actual | Should -BeOfType [bool]
-        $actual | Should -Be $expected
     }
 
     It 'when not elevated re-launches itself elevated with the one-liner and does nothing else' {

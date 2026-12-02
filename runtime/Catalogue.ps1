@@ -2,7 +2,11 @@
 # Dot-sourced by the runtime; Windows PowerShell 5.1 compatible. Defines
 # functions only, so loading it has no side effects.
 
+# The tweak schema version this runtime reads. A bundle states the version of
+# the rows it embeds (build.ps1 sets $script:FpsEmbeddedSchemaVersion).
+$script:FpsSchemaVersion = 1
 $script:FpsEmbeddedCatalogue = $null
+$script:FpsEmbeddedSchemaVersion = $null
 
 function Get-FpsCatalogue {
     <#
@@ -12,9 +16,12 @@ function Get-FpsCatalogue {
       The row id is "<category>:<name>" derived from the path; it is never read
       from the file. A file that is not valid JSON (or not a JSON object) makes
       the whole load fail with the file named, so a broken row can never be
-      silently dropped. Rows come back in ordinal path order.
+      silently dropped; hidden files are listed for the same reason. Rows come
+      back in ordinal path order.
       Without -Root it returns the rows embedded in the bundle (build.ps1 sets
-      $script:FpsEmbeddedCatalogue); outside a bundle that is an error.
+      $script:FpsEmbeddedCatalogue); outside a bundle that is an error. Embedded
+      rows are refused unless $script:FpsEmbeddedSchemaVersion is the integer
+      $script:FpsSchemaVersion: rows of another schema are never half-read.
     #>
     [CmdletBinding()]
     param([string]$Root)
@@ -22,6 +29,10 @@ function Get-FpsCatalogue {
     if (-not $Root) {
         if ($null -eq $script:FpsEmbeddedCatalogue) {
             throw 'Get-FpsCatalogue needs -Root: this is not a bundle with an embedded catalogue.'
+        }
+        $embedded = $script:FpsEmbeddedSchemaVersion
+        if ($embedded -isnot [int] -or $embedded -ne $script:FpsSchemaVersion) {
+            throw "The embedded catalogue has schema version '$embedded'; this runtime reads schema version $($script:FpsSchemaVersion)."
         }
         foreach ($row in $script:FpsEmbeddedCatalogue) {
             [pscustomobject]@{ Id = $row.Id; Category = $row.Category; Name = $row.Name; Path = $null; Data = $row.Data }
@@ -33,7 +44,7 @@ function Get-FpsCatalogue {
     }
     $rootFull = (Resolve-Path -LiteralPath $Root).ProviderPath.TrimEnd('\', '/')
 
-    $paths = [string[]]@(Get-ChildItem -LiteralPath $rootFull -Filter '*.json' -Recurse -File | ForEach-Object { $_.FullName })
+    $paths = [string[]]@(Get-ChildItem -LiteralPath $rootFull -Filter '*.json' -Recurse -File -Force | ForEach-Object { $_.FullName })
     [Array]::Sort($paths, [StringComparer]::Ordinal)
 
     foreach ($path in $paths) {

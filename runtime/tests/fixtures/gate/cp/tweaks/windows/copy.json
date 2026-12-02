@@ -1,0 +1,20 @@
+{
+  "kind": "tweak",
+  "title": { "en": "Turn off the fixture switch", "tr": "Fikstur anahtarini kapat" },
+  "why": {
+    "en": "The fixture switch slows the game while it is on. Turning it off costs nothing.",
+    "tr": "Fikstur anahtari acikken oyunu yavaslatir. Kapatmanin bir bedeli yoktur."
+  },
+  "fixed": { "en": "The fixture switch is now off.", "tr": "Fikstur anahtari artik kapali." },
+  "risk": "moderate",
+  "riskNote": { "en": "The switch saves a little power while it is on.", "tr": "Anahtar acikken biraz guc tasarrufu saglar." },
+  "sources": [
+    "https://learn.microsoft.com/powershell/module/microsoft.powershell.management/set-itemproperty",
+    "https://learn.microsoft.com/powershell/module/microsoft.powershell.management/get-itemproperty"
+  ],
+  "gain": ["fps"],
+  "detect": "[string](Get-ItemProperty -Path 'HKCU:\\Software\\FpsTuneFixture' -Name Value -ErrorAction Stop).Value",
+  "target": { "value": "1" },
+  "apply": "Set-ItemProperty -Path 'HKCU:\\Software\\FpsTuneFixture' -Name Value -Value $Target",
+  "revert": "Remove-ItemProperty -Path 'HKCU:\\Software\\FpsTuneFixture' -Name Value -ErrorAction SilentlyContinue"
+}

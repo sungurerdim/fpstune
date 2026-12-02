@@ -5,7 +5,7 @@
     "tr": "Edge'in arka planda çalışmasını durdur"
   },
   "why": {
-    "en": "Edge keeps running after its last window closes, which holds memory and processor time while you play. Turning this off by policy makes Edge show \"managed by your organization\", which is harmless.",
+    "en": "Edge keeps running after its last window closes, which holds memory and CPU time while you play. Turning this off by policy makes Edge show \"managed by your organization\", which is harmless.",
     "tr": "Edge son penceresi kapandıktan sonra da çalışmaya devam eder ve siz oynarken bellek ile işlemci zamanı tutar. Bunu ilke ile kapatmak Edge'in \"kuruluşunuz tarafından yönetiliyor\" yazmasına yol açar, bu zararsızdır."
   },
   "fixed": {

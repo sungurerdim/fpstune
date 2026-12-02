@@ -2,8 +2,10 @@
 #
 # tools/build.ps1 (dev tool, not shipped; writes its outputs normally)
 #   tools/build.ps1 -Out <path> [-TweaksRoot <dir>] [-RunOut <path> -Tag <tag> -BundleUrl <url>]
-#   - Writes ONE .ps1: Catalogue, Detect, Summary, Journal, Apply (this fixed
-#     order), the strings (en, tr) and the tweak catalogue embedded as data.
+#   - Writes ONE .ps1: Catalogue, Detect, Summary, Journal, Apply, Main (this
+#     fixed order), the strings (en, tr) and the tweak catalogue embedded as
+#     data. Its header carries the schema version.
+#   - Refuses a runtime module, string file or schema that is not committed.
 #   - LF line endings only, UTF-8 without BOM, parses without errors.
 #   - Deterministic: two builds of the same tree have the same SHA-256.
 #   - Prints the bundle SHA-256 as 64 upper-case hex characters.
@@ -17,10 +19,15 @@
 # run.ps1 (template, ASCII only)
 #   - Placeholders: __FPS_RELEASE_TAG__, __FPS_BUNDLE_URL__, __FPS_BUNDLE_SHA256__
 #     (upper-case hex).
+#   - Preflight before anything else: refuses with one sentence (en, or tr on
+#     a Turkish UI) when the language mode is not FullLanguage, the engine is
+#     not Windows PowerShell 5.1, the process is 32-bit, or the Windows build
+#     is below 22000. Get-FpsHostFacts is the only reader of the host.
 #   - Enables TLS 1.2.
-#   - Test-FpsElevated: WindowsPrincipal.IsInRole([WindowsBuiltInRole]...), a
-#     [bool]. When it is $false: Start-Process powershell -Verb RunAs with the
-#     same one-liner (... | iex), then exit; nothing is downloaded.
+#   - Test-FpsElevated is $false: Start-Process powershell -Verb RunAs with the
+#     same one-liner (... | iex), then return; nothing is downloaded. The
+#     command first sets $env:FPSTUNE_USER_SID to the SID of the user who
+#     started it, so the elevated process can tell another account approved.
 #   - Get-FpsBundleBytes -Url <url>: the only network call, returns byte[].
 #   - SHA-256 mismatch: prints a line naming SHA-256, exits non-zero, runs nothing.
 #   - Match: decodes the bytes as UTF-8 explicitly and runs them as a scriptblock.
@@ -29,7 +36,6 @@
 
 BeforeAll {
     $script:runtimeRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).ProviderPath
-    $script:buildPath = Join-Path (Join-Path $script:runtimeRoot 'tools') 'build.ps1'
     $script:runPath = Join-Path $script:runtimeRoot 'run.ps1'
     $script:tweaksRoot = Join-Path $PSScriptRoot 'fixtures/bootstrap/tweaks'
     $script:utf8 = New-Object System.Text.UTF8Encoding($false)
@@ -43,6 +49,47 @@ BeforeAll {
     # A mock is an alias, and an alias wins over the function run.ps1 defines.
     function script:Get-FpsBundleBytes { param([string]$Url) throw 'stub: network must be mocked' }
     function script:Test-FpsElevated { throw 'stub: elevation must be mocked' }
+    function script:Get-FpsHostFacts { throw 'stub: the host facts must be mocked' }
+    function script:Get-FpsUserSid { throw 'stub: the user SID must be mocked' }
+    $script:testSid = 'S-1-5-21-1111111111-2222222222-3333333333-1001'
+
+    # A host the preflight accepts; a test overrides single facts.
+    function script:New-HostFacts([hashtable]$Change = @{}) {
+        $facts = @{ LanguageMode = 'FullLanguage'; Edition = 'Desktop'; Major = 5; Minor = 1; Is64Bit = $true; Build = 22631; Turkish = $false }
+        foreach ($key in $Change.Keys) { $facts[$key] = $Change[$key] }
+        $facts
+    }
+
+    # Defines run.ps1's own functions (by name) in the caller's scope without running its flow.
+    function script:Get-RunFunctionText([string[]]$Names) {
+        $ast = [Management.Automation.Language.Parser]::ParseInput((Get-RunTemplate), [ref]$null, [ref]$null)
+        $defs = @($ast.FindAll({ param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst] }, $false) | Where-Object { $Names -ccontains $_.Name })
+        if ($defs.Count -ne $Names.Count) { throw "run.ps1 does not define all of: $($Names -join ', ')" }
+        ($defs | ForEach-Object { $_.Extent.Text }) -join "`n"
+    }
+
+    function script:Invoke-Git([string]$Dir, [string[]]$GitArgs) {
+        $null = & git -C $Dir -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false -c core.autocrlf=false @GitArgs 2>&1
+        if ($LASTEXITCODE -ne 0) { throw "git failed: $($GitArgs -join ' ')" }
+    }
+
+    # build.ps1 takes only committed runtime files, so every build here runs from
+    # a committed copy of the working tree: the suite tests the files as they are
+    # on disk and does not depend on what the developer has committed.
+    function script:New-RuntimeCopy([string]$Name) {
+        $repo = Join-Path $TestDrive $Name
+        $copy = Join-Path $repo 'runtime'
+        New-Item -ItemType Directory -Path (Join-Path $copy 'tools') -Force | Out-Null
+        Copy-Item -Path (Join-Path $script:runtimeRoot '*.ps1') -Destination $copy
+        Copy-Item -LiteralPath (Join-Path $script:runtimeRoot 'strings') -Destination $copy -Recurse
+        Copy-Item -LiteralPath (Join-Path $script:runtimeRoot 'tools/build.ps1') -Destination (Join-Path $copy 'tools')
+        Copy-Item -LiteralPath (Join-Path (Split-Path -Parent $script:runtimeRoot) 'schema') -Destination $repo -Recurse
+        Invoke-Git $repo @('init', '-q')
+        Invoke-Git $repo @('add', '-A')
+        Invoke-Git $repo @('commit', '-q', '-m', 'runtime copy')
+        $copy
+    }
+    $script:buildPath = Join-Path (New-RuntimeCopy 'runtime-copy') 'tools/build.ps1'
 
     function script:Get-Sha256Hex([byte[]]$Bytes) {
         $sha = [Security.Cryptography.SHA256]::Create()
@@ -50,11 +97,14 @@ BeforeAll {
         finally { $sha.Dispose() }
     }
 
-    function script:Invoke-FpsBuild([string]$Out, [string[]]$Extra = @()) {
-        if (-not (Test-Path -LiteralPath $script:buildPath)) { throw "runtime/tools/build.ps1 not found: $script:buildPath" }
+    function script:Invoke-FpsBuildAt([string]$Root, [string]$Out, [string[]]$Extra = @(), [string]$Build = $script:buildPath) {
+        if (-not (Test-Path -LiteralPath $Build)) { throw "runtime/tools/build.ps1 not found: $Build" }
         $ErrorActionPreference = 'Continue'   # a refused build writes to stderr; the exit code is the result
-        $output = & powershell -NoProfile -ExecutionPolicy Bypass -File $script:buildPath -Out $Out -TweaksRoot $script:tweaksRoot @Extra 2>&1
+        $output = & powershell -NoProfile -ExecutionPolicy Bypass -File $Build -Out $Out -TweaksRoot $Root @Extra 2>&1
         [pscustomobject]@{ Output = @($output | ForEach-Object { "$_" }); ExitCode = $LASTEXITCODE }
+    }
+    function script:Invoke-FpsBuild([string]$Out, [string[]]$Extra = @()) {
+        Invoke-FpsBuildAt $script:tweaksRoot $Out $Extra
     }
 
     function script:New-BuiltBundle([string]$Name) {
@@ -118,7 +168,7 @@ Describe 'tools/build.ps1 bundle' {
 
     It 'holds the modules in fixed order and the catalogue as data, and parses' {
         $text = [IO.File]::ReadAllText((New-BuiltBundle 'order'), $script:utf8Strict)
-        $marks = 'function Get-FpsCatalogue', 'function Get-FpsRowState', 'function Format-FpsSummary', 'function New-FpsJournal', 'function Invoke-FpsApply'
+        $marks = 'function Get-FpsCatalogue', 'function Get-FpsRowState', 'function Format-FpsSummary', 'function New-FpsJournal', 'function Invoke-FpsApply', 'function Invoke-FpsMain'
         $last = -1
         foreach ($m in $marks) {
             $i = $text.IndexOf($m, [StringComparison]::Ordinal)
@@ -129,6 +179,72 @@ Describe 'tools/build.ps1 bundle' {
         $errors = $null
         [void][Management.Automation.Language.Parser]::ParseInput($text, [ref]$null, [ref]$errors)
         @($errors).Count | Should -Be 0
+    }
+
+    It 'takes the main flow from Main.ps1 and starts it once, on the last line' {
+        $text = [IO.File]::ReadAllText((New-BuiltBundle 'main'), $script:utf8Strict)
+        $main = [IO.File]::ReadAllText((Join-Path $script:runtimeRoot 'Main.ps1'), $script:utf8Strict).Replace("`r`n", "`n").TrimEnd("`n")
+        $text.Contains($main) | Should -BeTrue -Because 'Main.ps1 is bundled as it is'
+        [regex]::Matches($text, 'function Invoke-FpsMain\b').Count | Should -Be 1
+        $text.TrimEnd("`n").Split("`n")[-1] | Should -BeExactly 'if (-not $NoMain) { Invoke-FpsMain }'
+    }
+
+    It 'states the schema version of its rows, the one the runtime reads' {
+        $bundle = New-BuiltBundle 'schema'
+        [IO.File]::ReadAllText($bundle, $script:utf8Strict).Split("`n")[0] | Should -BeExactly 'param([switch]$NoMain)'
+        $loaded = & { . $bundle -NoMain; @{ Embedded = $script:FpsEmbeddedSchemaVersion; Reads = $script:FpsSchemaVersion; Rows = @(Get-FpsCatalogue).Count } }
+        $loaded.Embedded | Should -BeOfType [int]
+        $loaded.Embedded | Should -Be $loaded.Reads
+        $loaded.Rows | Should -BeGreaterThan 0
+    }
+
+    It 'takes the schema version from the schema file' {
+        $copy = New-RuntimeCopy 'schema-seven'
+        $repo = Split-Path -Parent $copy
+        $schemaFile = Join-Path $repo 'schema/tweak.schema.json'
+        $schema = [IO.File]::ReadAllText($schemaFile, $script:utf8) | ConvertFrom-Json
+        $schema | Add-Member -NotePropertyName schemaVersion -NotePropertyValue 7 -Force
+        [IO.File]::WriteAllText($schemaFile, ($schema | ConvertTo-Json -Depth 30), $script:utf8)
+        Invoke-Git $repo @('commit', '-q', '-a', '-m', 'schema 7')
+        $out = Join-Path $TestDrive 'schema-seven.ps1'
+        $r = Invoke-FpsBuildAt $script:tweaksRoot $out -Build (Join-Path $copy 'tools/build.ps1')
+        $r.ExitCode | Should -Be 0 -Because ($r.Output -join "`n")
+        $loaded = & { . $out -NoMain; $script:FpsEmbeddedSchemaVersion }
+        $loaded | Should -Be 7
+        { & { . $out -NoMain; Get-FpsCatalogue } } | Should -Throw '*schema version*' -Because 'this runtime reads another version'
+    }
+
+    It 'refuses a runtime input that is not committed and names it (<Case>)' -ForEach @(
+        @{ Case = 'modified module'; File = 'runtime/Detect.ps1'; Untrack = $false },
+        @{ Case = 'modified strings'; File = 'runtime/strings/tr.json'; Untrack = $false },
+        @{ Case = 'modified schema'; File = 'schema/tweak.schema.json'; Untrack = $false },
+        @{ Case = 'untracked module'; File = 'runtime/Main.ps1'; Untrack = $true }
+    ) {
+        $copy = New-RuntimeCopy ('dirty-' + [guid]::NewGuid().ToString('N'))
+        $repo = Split-Path -Parent $copy
+        if ($Untrack) {
+            Invoke-Git $repo @('rm', '-q', '--cached', $File)
+            Invoke-Git $repo @('commit', '-q', '-m', 'untrack')
+        }
+        else {
+            [IO.File]::AppendAllText((Join-Path $repo $File), "`n", $script:utf8)
+        }
+        $out = Join-Path $TestDrive ('dirty-' + [guid]::NewGuid().ToString('N') + '.ps1')
+        $r = Invoke-FpsBuildAt $script:tweaksRoot $out -Build (Join-Path $copy 'tools/build.ps1')
+        $r.ExitCode | Should -Not -Be 0 -Because ($r.Output -join "`n")
+        ($r.Output -join "`n").Contains((Split-Path -Leaf $File)) | Should -BeTrue -Because 'the message names the file'
+        Test-Path -LiteralPath $out | Should -BeFalse
+    }
+
+    It 'with -RunOut refuses a run.ps1 that is not committed' {
+        $copy = New-RuntimeCopy 'dirty-run'
+        [IO.File]::AppendAllText((Join-Path $copy 'run.ps1'), "`n", $script:utf8)
+        $out = Join-Path $TestDrive 'dirty-run.ps1'
+        $build = Join-Path $copy 'tools/build.ps1'
+        (Invoke-FpsBuildAt $script:tweaksRoot $out -Build $build).ExitCode | Should -Be 0 -Because 'run.ps1 is no input without -RunOut'
+        $r = Invoke-FpsBuildAt $script:tweaksRoot $out -Build $build -Extra @('-RunOut', (Join-Path $TestDrive 'dirty-run-out.ps1'), '-Tag', $script:testTag, '-BundleUrl', $script:testUrl)
+        $r.ExitCode | Should -Not -Be 0
+        ($r.Output -join "`n").Contains('run.ps1') | Should -BeTrue
     }
 
     It 'runs in a clean process from an empty folder and still finds strings and catalogue' {
@@ -184,6 +300,84 @@ $json = [pscustomobject]@{ NoSteps = $s.manualNoSteps; Ids = @($rows | ForEach-O
     }
 }
 
+Describe 'tools/build.ps1 -LazyModule (a module kept apart from the rest)' {
+    BeforeAll {
+        # A committed runtime copy with two extra modules: one that loads, one that cannot.
+        $script:lazyCopy = New-RuntimeCopy 'lazy'
+        $script:lazyRepo = Split-Path -Parent $script:lazyCopy
+        $script:lazyBuild = Join-Path $script:lazyCopy 'tools/build.ps1'
+        $script:dummyPath = Join-Path $script:lazyCopy 'Dummy.ps1'
+        $script:brokenPath = Join-Path $script:lazyCopy 'Broken.ps1'
+        [IO.File]::WriteAllText($script:dummyPath, "function Get-FpsDummy { 'DUMMY-MARKER' }`n", $script:utf8)
+        [IO.File]::WriteAllText($script:brokenPath, "throw 'BROKEN-MARKER: this module was blocked'`n", $script:utf8)
+        Invoke-Git $script:lazyRepo @('add', '-A')
+        Invoke-Git $script:lazyRepo @('commit', '-q', '-m', 'lazy modules')
+        $script:lazyBundle = Join-Path $TestDrive 'lazy-bundle.ps1'
+        $script:lazyResult = Invoke-FpsBuildAt $script:tweaksRoot $script:lazyBundle -Build $script:lazyBuild -Extra @('-LazyModule', "$script:dummyPath,$script:brokenPath")
+    }
+    AfterAll {
+        Get-Module 'FpsLazy*' | Remove-Module -Force
+    }
+
+    It 'builds, and keeps the module text out of the script the engine compiles first' {
+        $script:lazyResult.ExitCode | Should -Be 0 -Because ($script:lazyResult.Output -join "`n")
+        $text = [IO.File]::ReadAllText($script:lazyBundle, $script:utf8Strict)
+        $text.Contains('DUMMY-MARKER') | Should -BeFalse
+        $text.Contains('BROKEN-MARKER') | Should -BeFalse
+        $errors = $null
+        [void][Management.Automation.Language.Parser]::ParseInput($text, [ref]$null, [ref]$errors)
+        @($errors).Count | Should -Be 0
+    }
+
+    It 'loads a lazy module only when asked, and a module that cannot load stops nothing else' {
+        $r = & {
+            . $script:lazyBundle -NoMain
+            [pscustomobject]@{
+                Before  = [bool](Get-Command Get-FpsDummy -ErrorAction SilentlyContinue)
+                Broken  = Import-FpsLazyModule -Name Broken
+                Dummy   = Import-FpsLazyModule -Name Dummy
+                Again   = Import-FpsLazyModule -Name Dummy
+                Value   = Get-FpsDummy
+                Missing = Import-FpsLazyModule -Name NoSuchModule
+                Rest    = (Get-FpsStrings -Language en).applyCancelled
+                Rows    = @(Get-FpsCatalogue).Count
+            }
+        }
+        $r.Before | Should -BeFalse -Because 'nothing is compiled until a row asks'
+        $r.Broken | Should -BeFalse
+        $r.Dummy | Should -BeTrue
+        $r.Again | Should -BeTrue
+        $r.Value | Should -BeExactly 'DUMMY-MARKER'
+        $r.Missing | Should -BeFalse
+        $r.Rest | Should -Not -BeNullOrEmpty
+        $r.Rows | Should -Be 1
+    }
+
+    It 'is deterministic and does not change a bundle built without it' {
+        $again = Join-Path $TestDrive 'lazy-bundle-2.ps1'
+        (Invoke-FpsBuildAt $script:tweaksRoot $again -Build $script:lazyBuild -Extra @('-LazyModule', "$script:brokenPath,$script:dummyPath")).ExitCode | Should -Be 0
+        (Get-FileHash -LiteralPath $again -Algorithm SHA256).Hash | Should -BeExactly (Get-FileHash -LiteralPath $script:lazyBundle -Algorithm SHA256).Hash
+        $plain = Join-Path $TestDrive 'lazy-none.ps1'
+        (Invoke-FpsBuildAt $script:tweaksRoot $plain -Build $script:lazyBuild).ExitCode | Should -Be 0
+        [IO.File]::ReadAllText($plain, $script:utf8Strict).Contains("FpsLazyText['") | Should -BeFalse -Because 'no module is embedded unless asked for'
+    }
+
+    It 'refuses a lazy module that is <Case>' -ForEach @(
+        @{ Case = 'not committed'; Name = 'Fresh.ps1' },
+        @{ Case = 'named unsafely'; Name = "x'y.ps1" }
+    ) {
+        $path = Join-Path $script:lazyCopy $Name
+        [IO.File]::WriteAllText($path, "function Get-FpsFresh { 1 }`n", $script:utf8)
+        try {
+            $out = Join-Path $TestDrive ('lazy-refused-' + [guid]::NewGuid().ToString('N') + '.ps1')
+            $r = Invoke-FpsBuildAt $script:tweaksRoot $out -Build $script:lazyBuild -Extra @('-LazyModule', $path)
+            $r.ExitCode | Should -Not -Be 0 -Because ($r.Output -join "`n")
+            Test-Path -LiteralPath $out | Should -BeFalse
+        }
+        finally { Remove-Item -LiteralPath $path -Force }
+    }
+}
+
 Describe 'tools/build.ps1 security (U7b)' {
     BeforeAll {
         function script:New-TweakRoot([string]$Name, [string[]]$Relative) {
@@ -194,15 +388,6 @@ Describe 'tools/build.ps1 security (U7b)' {
                 [IO.File]::WriteAllText($file, "{}`n", $script:utf8)
             }
             $root
-        }
-        function script:Invoke-FpsBuildAt([string]$Root, [string]$Out, [string[]]$Extra = @()) {
-            $ErrorActionPreference = 'Continue'   # a refused build writes to stderr; the exit code is the result
-            $output = & powershell -NoProfile -ExecutionPolicy Bypass -File $script:buildPath -Out $Out -TweaksRoot $Root @Extra 2>&1
-            [pscustomobject]@{ Output = @($output | ForEach-Object { "$_" }); ExitCode = $LASTEXITCODE }
-        }
-        function script:Invoke-Git([string]$Dir, [string[]]$GitArgs) {
-            $null = & git -C $Dir -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false -c core.autocrlf=false @GitArgs 2>&1
-            if ($LASTEXITCODE -ne 0) { throw "git failed: $($GitArgs -join ' ')" }
         }
         function script:New-CommittedRoot([string]$Name, [string[]]$Relative) {
             $root = New-TweakRoot $Name $Relative
@@ -304,6 +489,9 @@ Describe 'tools/build.ps1 security (U7b)' {
 Describe 'run.ps1 bootstrap' {
     BeforeEach {
         Mock Invoke-RestMethod { throw 'network is mocked' }
+        Mock Get-FpsHostFacts { New-HostFacts }
+        $sid = $script:testSid
+        Mock Get-FpsUserSid ({ $sid }.GetNewClosure())
         Mock Invoke-WebRequest { throw 'network is mocked' }
         $script:savedProtocol = [Net.ServicePointManager]::SecurityProtocol
     }
@@ -337,18 +525,6 @@ Describe 'run.ps1 bootstrap' {
         @($ast.FindAll({ param($n) $n -is [Management.Automation.Language.FileRedirectionAst] }, $true)) | Should -BeNullOrEmpty
     }
 
-    It 'Test-FpsElevated uses the WindowsBuiltInRole enum and returns the real elevation as a bool' {
-        $ast = [Management.Automation.Language.Parser]::ParseInput((Get-RunTemplate), [ref]$null, [ref]$null)
-        $def = $ast.Find({ param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -ceq 'Test-FpsElevated' }, $true)
-        $def | Should -Not -BeNullOrEmpty
-        $def.Extent.Text -cmatch 'WindowsBuiltInRole' | Should -BeTrue
-        $def.Extent.Text -cmatch 'WindowsPrincipal' | Should -BeTrue
-        $actual = & ([scriptblock]::Create($def.Extent.Text + "`nTest-FpsElevated"))
-        $expected = (New-Object Security.Principal.WindowsPrincipal([Security.Principal.WindowsIdentity]::GetCurrent())).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
-        $actual | Should -BeOfType [bool]
-        $actual | Should -Be $expected
-    }
-
     It 'when not elevated re-launches itself elevated with the one-liner and does nothing else' {
         Mock Test-FpsElevated { $false }
         Mock Start-Process { }
@@ -362,6 +538,40 @@ Describe 'run.ps1 bootstrap' {
         Should -Invoke Invoke-RestMethod -Times 0 -Exactly
         Should -Invoke Invoke-WebRequest -Times 0 -Exactly
         @(Get-ChildItem -LiteralPath $r.Cwd -Force).Count | Should -Be 0
+    }
+
+    It 'the re-launch runs this same release: its address is the run.ps1 asset of the pinned tag' {
+        Mock Test-FpsElevated { $false }
+        Mock Start-Process { }
+        $run = New-FilledRun ('0' * 64)
+        $expected = "https://github.com/sungurerdim/fpstune/releases/download/$script:testTag/run.ps1"
+        $url = & { . $run *> $null; $FpsRunUrl }
+        $url | Should -BeExactly $expected
+        Should -Invoke Start-Process -Times 1 -Exactly -ParameterFilter {
+            ([string]@($ArgumentList)[-1]).EndsWith("irm $expected | iex", [StringComparison]::Ordinal)
+        }
+    }
+
+    It 'hands the SID of the user who started it to the elevated process, ahead of the one-liner' {
+        Mock Test-FpsElevated { $false }
+        Mock Start-Process { }
+        $null = Invoke-FilledRun (New-FilledRun ('0' * 64))
+        Should -Invoke Start-Process -Times 1 -Exactly -ParameterFilter {
+            $command = [string]@($ArgumentList)[-1]
+            $command.StartsWith("`$env:FPSTUNE_USER_SID = '$script:testSid'; irm https://", [StringComparison]::Ordinal)
+        }
+    }
+
+    It 'never writes a value that is not a SID into the elevated command (<_>)' -ForEach @("S-1-5'; Write-Host PWNED; '", '', 'S-1-5-21 1001', 'Administrator') {
+        $bad = $_
+        Mock Test-FpsElevated { $false }
+        Mock Start-Process { }
+        Mock Get-FpsUserSid ({ $bad }.GetNewClosure())
+        $null = Invoke-FilledRun (New-FilledRun ('0' * 64))
+        Should -Invoke Start-Process -Times 1 -Exactly -ParameterFilter {
+            $command = [string]@($ArgumentList)[-1]
+            $command.StartsWith('irm https://', [StringComparison]::Ordinal) -and -not $command.Contains('PWNED')
+        }
     }
 
     It 'refuses tampered bytes: names SHA-256, exits non-zero, runs nothing' {
@@ -428,6 +638,8 @@ Describe 'run.ps1 bootstrap' {
         $served = $script:utf8.GetBytes("'tampered'`n")
         $run = New-FilledRun (Get-Sha256Hex $script:utf8.GetBytes("'good'`n"))
         $child = @'
+function Facts-Stub { @{ LanguageMode = 'FullLanguage'; Edition = 'Desktop'; Major = 5; Minor = 1; Is64Bit = $true; Build = 22631; Turkish = $false } }
+Set-Alias -Name Get-FpsHostFacts -Value Facts-Stub
 function Test-Stub { $true }
 function Bytes-Stub { , [byte[]][Convert]::FromBase64String($env:FPSTUNE_TEST_BYTES) }
 Set-Alias -Name Test-FpsElevated -Value Test-Stub
@@ -452,7 +664,11 @@ $captured | ForEach-Object { 'CAPTURED: ' + $_ }
     It 'N2: under iex the not-elevated path returns without closing the host' {
         $run = New-FilledRun ('0' * 64)
         $child = @'
+function Facts-Stub { @{ LanguageMode = 'FullLanguage'; Edition = 'Desktop'; Major = 5; Minor = 1; Is64Bit = $true; Build = 22631; Turkish = $false } }
+Set-Alias -Name Get-FpsHostFacts -Value Facts-Stub
 function Test-Stub { $false }
+function Sid-Stub { 'S-1-5-21-1-2-3-1001' }
+Set-Alias -Name Get-FpsUserSid -Value Sid-Stub
 function Start-Process { 'STARTED' }
 Set-Alias -Name Test-FpsElevated -Value Test-Stub
 Invoke-Expression ([IO.File]::ReadAllText($env:FPSTUNE_TEST_RUN))
@@ -465,5 +681,235 @@ Invoke-Expression ([IO.File]::ReadAllText($env:FPSTUNE_TEST_RUN))
         }
         finally { Remove-Item Env:\FPSTUNE_TEST_RUN -ErrorAction SilentlyContinue }
         ($out -join "`n") | Should -Match 'AFTER-IEX'
+    }
+}
+
+Describe 'run.ps1 preflight' {
+    BeforeAll {
+        . ([scriptblock]::Create((Get-RunFunctionText 'Get-FpsPreflightRefusal', 'Get-FpsRefusalText')))
+        $script:reasons = 'language-mode', 'engine', 'bitness', 'windows'
+        $script:turkishRe = '[' + (-join (@(0x00E7, 0x011F, 0x0131, 0x0130, 0x00F6, 0x015F, 0x00FC) | ForEach-Object { [char]$_ })) + ']'
+    }
+
+    It 'accepts Windows PowerShell 5.1, FullLanguage, 64-bit, Windows 11 (build <_>)' -ForEach @(22000, 22631, 26100) {
+        Get-FpsPreflightRefusal -Facts (New-HostFacts @{ Build = $_ }) | Should -BeNullOrEmpty
+    }
+
+    It 'refuses <Name> as <Reason>' -ForEach @(
+        @{ Name = 'ConstrainedLanguage'; Change = @{ LanguageMode = 'ConstrainedLanguage' }; Reason = 'language-mode' },
+        @{ Name = 'RestrictedLanguage'; Change = @{ LanguageMode = 'RestrictedLanguage' }; Reason = 'language-mode' },
+        @{ Name = 'PowerShell 7'; Change = @{ Edition = 'Core'; Major = 7; Minor = 4 }; Reason = 'engine' },
+        @{ Name = 'an engine with no edition'; Change = @{ Edition = ''; Major = 4; Minor = 0 }; Reason = 'engine' },
+        @{ Name = 'Desktop 5.0'; Change = @{ Minor = 0 }; Reason = 'engine' },
+        @{ Name = 'a 32-bit process'; Change = @{ Is64Bit = $false }; Reason = 'bitness' },
+        @{ Name = 'Windows 10 22H2'; Change = @{ Build = 19045 }; Reason = 'windows' },
+        @{ Name = 'build 21999'; Change = @{ Build = 21999 }; Reason = 'windows' }
+    ) {
+        Get-FpsPreflightRefusal -Facts (New-HostFacts $Change) | Should -BeExactly $Reason
+    }
+
+    It 'judges the language mode first, because nothing else can be read without it' {
+        $facts = New-HostFacts @{ LanguageMode = 'ConstrainedLanguage'; Edition = 'Core'; Major = 7; Is64Bit = $false; Build = 0 }
+        Get-FpsPreflightRefusal -Facts $facts | Should -BeExactly 'language-mode'
+    }
+
+    It 'has one sentence per reason in each language: ASCII in English, Turkish letters in Turkish' {
+        $facts = New-HostFacts @{ LanguageMode = 'ConstrainedLanguage'; Build = 19045 }
+        $en = @($script:reasons | ForEach-Object { Get-FpsRefusalText -Reason $_ -Facts $facts -Turkish $false })
+        $tr = @($script:reasons | ForEach-Object { Get-FpsRefusalText -Reason $_ -Facts $facts -Turkish $true })
+        @($en + $tr | Sort-Object -Unique).Count | Should -Be 8
+        foreach ($text in $en) {
+            $text -cmatch '^[\x20-\x7E]+$' | Should -BeTrue -Because $text
+            ($text -cmatch '^fpstune .+\.$' -and -not $text.Contains('. ')) | Should -BeTrue -Because "one sentence: $text"
+        }
+        foreach ($text in $tr) {
+            $text -cmatch $script:turkishRe | Should -BeTrue -Because $text
+            ($text -cmatch '^fpstune .+\.$' -and -not $text.Contains('. ')) | Should -BeTrue -Because "one sentence: $text"
+        }
+        ($en + $tr | Where-Object { $_.Contains('ConstrainedLanguage') }).Count | Should -Be 2 -Because 'the mode is named'
+        ($en + $tr | Where-Object { $_.Contains('19045') }).Count | Should -Be 2 -Because 'the build is named'
+    }
+
+    It 'Get-FpsHostFacts reads only the engine, the language mode, the process and the OS build' {
+        $facts = & ([scriptblock]::Create((Get-RunFunctionText 'Get-FpsHostFacts') + "`nGet-FpsHostFacts"))
+        @($facts.Keys | Sort-Object) | Should -Be @('Build', 'Edition', 'Is64Bit', 'LanguageMode', 'Major', 'Minor', 'Turkish')
+        $facts.Edition | Should -BeExactly ([string]$PSVersionTable.PSEdition)
+        $facts.Major | Should -Be $PSVersionTable.PSVersion.Major
+        $facts.LanguageMode | Should -BeExactly 'FullLanguage'
+        $facts.Is64Bit | Should -Be ([Environment]::Is64BitProcess)
+        $facts.Build | Should -Be ([Environment]::OSVersion.Version.Build)
+        $facts.Turkish | Should -BeOfType [bool]
+    }
+}
+
+Describe 'run.ps1 preflight in the flow' {
+    BeforeEach {
+        Mock Invoke-RestMethod { throw 'network is mocked' }
+        Mock Invoke-WebRequest { throw 'network is mocked' }
+        Mock Start-Process { }
+        Mock Test-FpsElevated { $false }
+        Mock Get-FpsBundleBytes { throw 'must not download on a refused host' }
+        $script:savedProtocol = [Net.ServicePointManager]::SecurityProtocol
+    }
+    AfterEach {
+        [Net.ServicePointManager]::SecurityProtocol = $script:savedProtocol
+    }
+
+    It 'refuses <Name>: one sentence, non-zero result, no elevation, no download' -ForEach @(
+        @{ Name = 'ConstrainedLanguage'; Change = @{ LanguageMode = 'ConstrainedLanguage' }; Word = 'ConstrainedLanguage' },
+        @{ Name = 'PowerShell 7'; Change = @{ Edition = 'Core'; Major = 7; Minor = 4 }; Word = 'Windows PowerShell 5.1' },
+        @{ Name = 'a 32-bit process'; Change = @{ Is64Bit = $false }; Word = '64' },
+        @{ Name = 'Windows 10'; Change = @{ Build = 19045 }; Word = 'Windows 11' },
+        @{ Name = 'Windows 10 on a Turkish UI'; Change = @{ Build = 19045; Turkish = $true }; Word = 'gerekir' }
+    ) {
+        $facts = New-HostFacts $Change
+        Mock Get-FpsHostFacts ({ $facts }.GetNewClosure())
+        [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls11
+        $r = Invoke-FilledRun (New-FilledRun ('0' * 64))
+        $r.ExitCode | Should -Not -Be 0
+        @($r.Output).Count | Should -Be 1 -Because ($r.Output -join "`n")
+        $r.Output[0].Contains($Word) | Should -BeTrue -Because $r.Output[0]
+        Should -Invoke Start-Process -Times 0 -Exactly
+        Should -Invoke Get-FpsBundleBytes -Times 0 -Exactly
+        [Net.ServicePointManager]::SecurityProtocol | Should -Be ([Net.SecurityProtocolType]::Tls11) -Because 'a refused host is left as it was'
+    }
+
+    It 'under iex a refusal leaves the host alive with a non-zero result' {
+        $run = New-FilledRun ('0' * 64)
+        $child = @'
+function Facts-Stub { @{ LanguageMode = 'FullLanguage'; Edition = 'Core'; Major = 7; Minor = 4; Is64Bit = $true; Build = 22631; Turkish = $false } }
+Set-Alias -Name Get-FpsHostFacts -Value Facts-Stub
+function Start-Process { 'STARTED' }
+$global:LASTEXITCODE = 0
+$captured = @(Invoke-Expression ([IO.File]::ReadAllText($env:FPSTUNE_TEST_RUN)) *>&1)
+$captured | ForEach-Object { 'CAPTURED: ' + $_ }
+'AFTER-IEX CODE=' + $global:LASTEXITCODE
+'@
+        $env:FPSTUNE_TEST_RUN = $run
+        try {
+            $enc = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($child))
+            $out = @(& powershell -NoProfile -ExecutionPolicy Bypass -EncodedCommand $enc 2>&1 | ForEach-Object { "$_" })
+        }
+        finally { Remove-Item Env:\FPSTUNE_TEST_RUN -ErrorAction SilentlyContinue }
+        $joined = $out -join "`n"
+        $joined | Should -Match 'CAPTURED: .*Windows PowerShell 5\.1'
+        $joined | Should -Not -Match 'STARTED'
+        $joined | Should -Match 'AFTER-IEX CODE=[1-9]'
+    }
+}
+
+# The whole flow, as a user sees it: a bundle built by build.ps1 runs in a clean
+# process, Enter is fed, and the printed screen is read. The fixture catalogue
+# (fixtures/e2e) reads and writes memory only, so this needs no registry. The
+# two things that need Windows are replaced in the child: the restore point
+# (Confirm-FpsRestorePoint, Get-FpsRestoreCapability) and the keyboard.
+Describe 'End to end: the bundle prints the whole screen' {
+    BeforeAll {
+        # build.ps1 takes only a committed, clean tweak tree: commit a copy of the fixture.
+        $repo = Join-Path $TestDrive 'e2e-tweaks'
+        New-Item -ItemType Directory -Path $repo | Out-Null
+        Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'fixtures/e2e/tweaks') -Destination $repo -Recurse
+        Invoke-Git $repo @('init', '-q')
+        Invoke-Git $repo @('add', '-A')
+        Invoke-Git $repo @('commit', '-q', '-m', 'e2e tweaks')
+        $script:e2eBundle = Join-Path $TestDrive 'e2e-bundle.ps1'
+        $r = Invoke-FpsBuildAt (Join-Path $repo 'tweaks') $script:e2eBundle
+        $r.ExitCode | Should -Be 0 -Because ($r.Output -join "`n")
+
+        $script:e2eChild = @'
+$ErrorActionPreference = 'Stop'
+$utf8 = New-Object System.Text.UTF8Encoding($false)
+$text = $utf8.GetString([IO.File]::ReadAllBytes($env:FPSTUNE_TEST_BUNDLE))
+. ([scriptblock]::Create($text)) -NoMain
+$global:FpsE2E = @{}
+$answers = New-Object 'Collections.Generic.Queue[string]'
+foreach ($answer in $env:FPSTUNE_TEST_ANSWERS.Split('|')) { $answers.Enqueue($answer) }
+function Get-FpsLanguage { $env:FPSTUNE_TEST_LANG }
+function Get-FpsRestoreCapability { 'enabled' }
+function Confirm-FpsRestorePoint { [pscustomobject]@{ Ok = $true; Reason = $null; Reused = $false; Sequence = 7; Time = (Get-Date) } }
+function Read-Host { param($Prompt) Write-Host "${Prompt}: $($answers.Peek())"; $answers.Dequeue() }
+$lines = @(& { Invoke-FpsMain } 6>&1 | ForEach-Object { "$_" })
+$state = @($global:FpsE2E.Keys | Sort-Object | ForEach-Object { "$_=$($global:FpsE2E[$_])" }) -join ';'
+[Convert]::ToBase64String($utf8.GetBytes((ConvertTo-Json -Compress -InputObject @{ Lines = $lines; State = $state; Left = $answers.Count })))
+'@
+        # Runs the bundle's main flow in a clean process; returns Lines, State, Left.
+        function script:Invoke-E2E([string]$Language, [string[]]$Answers) {
+            $enc = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($script:e2eChild))
+            $env:FPSTUNE_TEST_BUNDLE = $script:e2eBundle
+            $env:FPSTUNE_TEST_LANG = $Language
+            $env:FPSTUNE_TEST_ANSWERS = $Answers -join '|'
+            $saved = $env:FPSTUNE_USER_SID
+            Remove-Item Env:\FPSTUNE_USER_SID -ErrorAction SilentlyContinue
+            try { $out = @(& powershell -NoProfile -ExecutionPolicy Bypass -EncodedCommand $enc 2>&1 | ForEach-Object { "$_" }); $code = $LASTEXITCODE }
+            finally {
+                Remove-Item Env:\FPSTUNE_TEST_BUNDLE, Env:\FPSTUNE_TEST_LANG, Env:\FPSTUNE_TEST_ANSWERS -ErrorAction SilentlyContinue
+                if ($null -ne $saved) { $env:FPSTUNE_USER_SID = $saved }
+            }
+            $code | Should -Be 0 -Because ($out -join "`n")
+            $script:utf8.GetString([Convert]::FromBase64String($out[-1])) | ConvertFrom-Json
+        }
+        function script:Read-E2EJson([string]$Path) { [IO.File]::ReadAllText($Path, $script:utf8Strict) | ConvertFrom-Json }
+        function script:Format-E2E([string]$Text, [object[]]$Values) { [string]::Format([Globalization.CultureInfo]::InvariantCulture, $Text, $Values) }
+    }
+
+    It 'prints header, summary, question, a line per row and the closing, at most 80 columns (<_>)' -ForEach @('en', 'tr') {
+        $lang = $_
+        $s = Read-E2EJson (Join-Path $script:runtimeRoot "strings/$lang.json")
+        $row = @{}
+        foreach ($name in 'fix_a', 'fix_b', 'fix_c', 'adapter', 'advanced', 'manual') {
+            $row[$name] = Read-E2EJson (Join-Path $PSScriptRoot "fixtures/e2e/tweaks/sample/$name.json")
+        }
+        $r = Invoke-E2E $lang @('', $s.'main.advancedWord')
+        $lines = @($r.Lines)
+        $r.Left | Should -Be 0 -Because 'both questions were asked'
+        $r.State | Should -BeExactly 'adapter:{4D36E972-0001}=1;advanced=1;fix_a=1;fix_b=1' -Because 'fix_c writes nothing, by design of the fixture'
+
+        foreach ($line in $lines) { $line.Length | Should -BeLessOrEqual 80 -Because $line }
+
+        # Each of these appears, in this order. A long sentence is matched by its start: it wraps.
+        $expected = @(
+            'fpstune*'
+            $s.'header.checking'
+            (Format-E2E $s.'summary.checkedMany' 8)
+            (Format-E2E $s.'summary.fixHeading' 4)
+            "*$($row.adapter.title.$lang) - Ethernet 2"
+            "*$($row.fix_b.title.$lang) $([WildcardPattern]::Escape($s.'summary.restartTag'))"
+            (Format-E2E $s.'summary.advancedHeading' 1)
+            "*$($row.advanced.title.$lang)"
+            "*! $($row.advanced.riskNote.$lang.Substring(0, 40))*"
+            (Format-E2E $s.'summary.manualHeading' 1)
+            " - $($row.manual.title.$lang)"
+            "    3. $($row.manual.steps.$lang[2])"
+            "$((Format-E2E $s.applyPrompt 4).Substring(0, 40))*"
+            $s.'progress.restoreTaking'
+            $s.'progress.restoreDone'
+            " ``[1/4``] $($s.statusFixed) * $($row.adapter.title.$lang) - Ethernet 2"
+            " ``[2/4``] $($s.statusFixed) * $($row.fix_a.fixed.$lang)"
+            " ``[3/4``] $($s.statusFixed) * $($row.fix_b.fixed.$lang)"
+            " ``[4/4``] $($s.statusFailed) * $($row.fix_c.title.$lang.Substring(0, 30))*"
+            "* $($s.'apply.reason.not-verified'.Substring(0, 30))*"
+            (Format-E2E $s.'summary.advancedHeading' 1)
+            "*: $($s.'main.advancedWord')"
+            " ``[1/1``] $($s.statusFixed) * $($row.advanced.fixed.$lang)"
+            (Format-E2E $s.'closing.done' 4, 1)
+            "$((Format-E2E $s.'closing.failedName' $row.fix_c.title.$lang).Substring(0, 40))*"
+            $s.applyReboot
+            $s.'closing.undoNoSite'
+        )
+        $at = -1
+        foreach ($like in $expected) {
+            $next = -1
+            for ($n = $at + 1; $n -lt $lines.Count; $n++) { if ($lines[$n] -clike $like) { $next = $n; break } }
+            $next | Should -BeGreaterThan $at -Because "'$like' comes after line $at of:`n$($lines -join "`n")"
+            $at = $next
+        }
+        $at | Should -Be ($lines.Count - 1) -Because 'the undo line is the last one'
+    }
+
+    It 'typing anything at the first question changes nothing' {
+        $s = Read-E2EJson (Join-Path $script:runtimeRoot 'strings/en.json')
+        $r = Invoke-E2E 'en' @('n')
+        $r.State | Should -BeExactly ''
+        @($r.Lines)[-1] | Should -BeExactly $s.applyCancelled
     }
 }

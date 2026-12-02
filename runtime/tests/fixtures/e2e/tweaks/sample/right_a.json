@@ -1,0 +1,24 @@
+{
+  "kind": "tweak",
+  "title": {
+    "en": "Game Mode on",
+    "tr": "Oyun Modu açık"
+  },
+  "why": {
+    "en": "Fixture for the end-to-end screen test; it reads and writes memory only.",
+    "tr": "Uçtan uca ekran testi için örnek; yalnızca belleği okur ve yazar."
+  },
+  "risk": "low",
+  "sources": [
+    "https://learn.microsoft.com/powershell/"
+  ],
+  "gain": [
+    "experience"
+  ],
+  "detect": "1",
+  "target": {
+    "value": 1
+  },
+  "apply": "$global:FpsE2E['right_a'] = $Target",
+  "revert": "$global:FpsE2E['right_a'] = 0"
+}

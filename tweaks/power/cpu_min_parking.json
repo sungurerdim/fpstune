@@ -1,16 +1,16 @@
 {
   "kind": "tweak",
   "title": {
-    "en": "Restore Windows' own core parking minimum",
-    "tr": "Çekirdek park etme alt sınırını Windows'un kendi değerine döndür"
+    "en": "Restore the Windows default core parking minimum",
+    "tr": "Çekirdek park etme alt sınırını Windows varsayılanına döndür"
   },
   "why": {
-    "en": "Another optimizer or guide can lower how many cores stay unparked, so a frame that needs a parked core waits for it to wake.",
-    "tr": "Başka bir iyileştirici ya da rehber park edilmeyen çekirdek sayısını düşürebilir; park edilmiş bir çekirdeğe ihtiyaç duyan kare, çekirdeğin uyanmasını bekler."
+    "en": "Another tool can lower how many cores stay unparked, so a frame that needs a parked core waits for it to wake.",
+    "tr": "Başka bir araç park edilmeyen çekirdek sayısını düşürebilir; park edilmiş bir çekirdeğe ihtiyaç duyan kare, çekirdeğin uyanmasını bekler."
   },
   "fixed": {
-    "en": "The minimum of unparked cores is back to Windows' own value, so no core has to wake up for a frame.",
-    "tr": "Park edilmeyen çekirdeklerin alt sınırı Windows'un kendi değerine döndü, bu yüzden bir kare için hiçbir çekirdeğin uyanması gerekmiyor."
+    "en": "The minimum of unparked cores is back to the Windows default, so no core has to wake up for a frame.",
+    "tr": "Park edilmeyen çekirdeklerin alt sınırı Windows varsayılanına döndü, bu yüzden bir kare için hiçbir çekirdeğin uyanması gerekmiyor."
   },
   "risk": "safe",
   "sources": [

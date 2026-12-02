@@ -397,8 +397,12 @@ Describe 'The shipped catalogue and LN6, LN7, LN8, ED1' {
         $lines.Count | Should -Be 0 -Because ($lines -join [Environment]::NewLine)
     }
 
-    It 'keeps enum text only in the two rows that say why' {
+    It 'keeps enum text only in the rows that say why' {
         $noted = @($script:shipped | Where-Object { $_.Data.PSObject.Properties['gateNote'] -and $_.Data.gateNote.PSObject.Properties['LN6'] } | ForEach-Object { $_.Id } | Sort-Object)
-        ($noted -join ' ') | Should -Be 'network:congestion_provider windows:exploit_protection'
+        # The game rows compare words the game's own config file or the frame
+        # pacing helper writes, never a word Windows translates.
+        $expected = @('game_hots:vsync', 'game_mw3:vsync', 'game_mw4:nvidia_reflex', 'game_mw4:vsync', 'network:congestion_provider', 'windows:exploit_protection')
+        @($noted | Where-Object { $expected -cnotcontains $_ }) -join ' ' | Should -Be ''
+        @($expected | Where-Object { $noted -cnotcontains $_ }) -join ' ' | Should -Be ''
     }
 }

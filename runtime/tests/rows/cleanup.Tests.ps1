@@ -527,6 +527,6 @@ Describe 'cleanup: the catalogue as a whole' {
             }
         }
         @($script:cleanupRows | Where-Object { $_.Data.PSObject.Properties['caution'] } | ForEach-Object { $_.Name } | Sort-Object) |
-            Should -Be @('docker_prune', 'docker_prune_all', 'event_logs', 'maven_cache', 'wer_reports')
+            Should -Be @('docker_prune', 'docker_prune_all', 'event_logs', 'fpstune_leftovers', 'maven_cache', 'wer_reports')
     }
 }

@@ -25,11 +25,11 @@
     {"id": "power:disk_timeout", "state": "ported", "row": "power:disk_timeout"},
     {"id": "power:fps_balanced_plan", "state": "pending-owner", "note": "Port it, or retire it and let the migration row of #132 remove the plan the old exe created. Default: drop."},
     {"id": "power:hibernation", "state": "ported", "row": "power:hibernation"},
-    {"id": "power:pcie_link_state", "state": "pending", "unit": "S1d"},
+    {"id": "power:pcie_link_state", "state": "dropped", "reason": "S1d: Microsoft Learn (customize/power-settings/pci-express-settings-link-state-power-management) defines the values but states no latency or frame cost for the stock value; the stutter claim rests on a blog, so the row has no primary source for its gain."},
     {"id": "power:power_throttling", "state": "ported", "row": "power:power_throttling"},
     {"id": "power:ryzen_balanced_plan", "state": "dropped", "reason": "The only source is a blog; the row needs a CPU model list (C10) and finds the plan by its display name or by parsing powercfg output, which read fields may not do (LN1, LN2). No AMD or Microsoft page shows the plan matters on Windows 11."},
     {"id": "power:thermal_cooling", "state": "ported", "row": "power:thermal_cooling"},
-    {"id": "power:usb_selective_suspend", "state": "pending", "unit": "S1d"},
+    {"id": "power:usb_selective_suspend", "state": "dropped", "reason": "S1d: no primary source for turning it off. Microsoft Learn (windows-hardware/drivers/usbcon/usb-selective-suspend) strongly recommends not disabling selective suspend, because a device that is never suspended can keep the CPU out of its deeper idle states; the old source was a forum thread."},
     {"id": "power:wlan_power_saving", "state": "dropped", "reason": "No primary source names the power setting: the GUID is absent from the Windows SDK constants and from Microsoft Learn (checked 2026-12-02), and the old row had no source. Intel's own page advises leaving the wireless power settings at their defaults, which is what an untouched plan already holds."}
   ]
 }

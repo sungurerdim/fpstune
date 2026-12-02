@@ -1,0 +1,31 @@
+{
+  "kind": "tweak",
+  "title": {
+    "en": "Restore large send offload",
+    "tr": "Büyük gönderme boşaltmasını geri yükle"
+  },
+  "why": {
+    "en": "Another tool can turn large send offload off, which makes the CPU cut every large upload into packets itself; game packets are small and never pass through it, so nothing is gained.",
+    "tr": "Başka bir araç büyük gönderme boşaltmasını kapatabilir; bu durumda her büyük yüklemeyi paketlere işlemci kendisi böler, oyun paketleri ise küçük olduğu için bu özellikten hiç geçmez ve hiçbir kazanç sağlanmaz."
+  },
+  "fixed": {
+    "en": "This adapter splits large uploads itself again, which takes that work off the CPU.",
+    "tr": "Bu bağdaştırıcı büyük yüklemeleri yeniden kendisi bölüyor ve bu işi işlemcinin üzerinden alıyor."
+  },
+  "risk": "low",
+  "sources": [
+    "https://learn.microsoft.com/en-us/windows-server/networking/technologies/network-subsystem/net-sub-performance-tuning-nics",
+    "https://learn.microsoft.com/en-us/windows-hardware/drivers/network/enumeration-keywords"
+  ],
+  "gain": [
+    "network"
+  ],
+  "restart": "none",
+  "guard": true,
+  "instances": "foreach ($a in @(Get-NetAdapter -Physical -ErrorAction Stop)) { $p = @(Get-NetAdapterAdvancedProperty -Name $a.Name -ErrorAction SilentlyContinue | Where-Object { @('*LsoV2IPv4', '*LsoV2IPv6') -contains [string]$_.RegistryKeyword }); if ($p.Count -gt 0) { [pscustomobject]@{ id = $a.PnPDeviceID; label = $a.Name } } }",
+  "detect": "$a = Get-NetAdapter -Physical -ErrorAction Stop | Where-Object { $_.PnPDeviceID -ceq $Instance }; $p = @(Get-NetAdapterAdvancedProperty -Name $a.Name -ErrorAction SilentlyContinue | Where-Object { @('*LsoV2IPv4', '*LsoV2IPv6') -contains [string]$_.RegistryKeyword }); $off = @($p | Where-Object { [string]@($_.RegistryValue)[0] -eq '0' -and [string]$_.DefaultRegistryValue -ne '' -and [string]$_.DefaultRegistryValue -ne '0' }); $off.Count",
+  "target": {
+    "value": 0
+  },
+  "apply": "$a = Get-NetAdapter -Physical -ErrorAction Stop | Where-Object { $_.PnPDeviceID -ceq $Instance }; $p = @(Get-NetAdapterAdvancedProperty -Name $a.Name -ErrorAction SilentlyContinue | Where-Object { @('*LsoV2IPv4', '*LsoV2IPv6') -contains [string]$_.RegistryKeyword }); $off = @($p | Where-Object { [string]@($_.RegistryValue)[0] -eq '0' -and [string]$_.DefaultRegistryValue -ne '' -and [string]$_.DefaultRegistryValue -ne '0' }); foreach ($x in $off) { Reset-NetAdapterAdvancedProperty -InputObject $x -ErrorAction Stop }"
+}

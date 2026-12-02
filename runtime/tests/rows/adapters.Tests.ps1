@@ -112,3 +112,120 @@ Describe 'adapters:eee' {
         (Test-FpsRow 'adapters:eee' $pc).Before | Should -Be 'not-applicable'
     }
 }
+
+Describe 'adapters:lso' {
+    It 'resets only the keyword that is off against a driver default of on' {
+        $pc = New-NicPc @(@{ Name = 'Ethernet'; Id = 'PCI\VEN_10EC&DEV_8125\1'; Props = @{
+                    '*LsoV2IPv4' = @{ Value = 0; Valid = @('0', '1'); Default = '1' }
+                    '*LsoV2IPv6' = @{ Value = 1; Valid = @('0', '1'); Default = '1' } } })
+        $r = Test-FpsRow 'adapters:lso' $pc
+        $r.Before | Should -Be 'will-fix'
+        $r.Current | Should -Be '1'
+        $r.Writes | Should -Be @($reset)
+        $r.After | Should -Be 'already-right'
+        $r.Reverted | Should -Be 'skipped'
+        Get-NicValue $pc '*LsoV2IPv4' | Should -Be '1'
+    }
+
+    It 'leaves alone an adapter that is on, and one whose driver ships it off' {
+        $pc = New-NicPc @(
+            @{ Name = 'Ethernet'; Id = 'PCI\VEN_8086&DEV_15F3\1'; Props = @{ '*LsoV2IPv4' = @{ Value = 1; Valid = @('0', '1'); Default = '1' } } }
+            @{ Name = 'Ethernet 2'; Id = 'PCI\VEN_14E4&DEV_16B1\2'; Props = @{ '*LsoV2IPv6' = @{ Value = 0; Valid = @('0', '1'); Default = '0' } } })
+        $r = @(Test-FpsRow 'adapters:lso' $pc)
+        $r.Count | Should -Be 2
+        $r[0].Before | Should -Be 'already-right'
+        $r[1].Before | Should -Be 'already-right'
+        $pc.Log.Count | Should -Be 0
+    }
+
+    It 'does not apply when no adapter has the keywords' {
+        $pc = New-NicPc @(@{ Name = 'Wi-Fi'; Id = 'PCI\VEN_8086&DEV_2725\1'; Medium = 9; Props = @{ '*LsoV1IPv4' = @{ Value = 0; Valid = @('0', '1'); Default = '1' } } })
+        (Test-FpsRow 'adapters:lso' $pc).Before | Should -Be 'not-applicable'
+    }
+}
+
+Describe 'adapters:checksum_offload' {
+    It 'resets every checksum keyword that is off against a driver default of on' {
+        $pc = New-NicPc @(@{ Name = 'Ethernet'; Id = 'PCI\VEN_10EC&DEV_8125\1'; Props = @{
+                    '*TCPChecksumOffloadIPv4' = @{ Value = 0; Valid = @('0', '1', '2', '3'); Default = '3' }
+                    '*UDPChecksumOffloadIPv6' = @{ Value = 0; Valid = @('0', '1', '2', '3'); Default = '3' }
+                    '*IPChecksumOffloadIPv4'  = @{ Value = 1; Valid = @('0', '1', '2', '3'); Default = '3' }
+                    '*LsoV2IPv4'              = @{ Value = 0; Valid = @('0', '1'); Default = '1' } } })
+        $r = Test-FpsRow 'adapters:checksum_offload' $pc
+        $r.Before | Should -Be 'will-fix'
+        $r.Current | Should -Be '2'
+        $r.Writes | Should -Be @($reset, $reset)
+        $r.After | Should -Be 'already-right'
+        $r.Reverted | Should -Be 'skipped'
+        Get-NicValue $pc '*TCPChecksumOffloadIPv4' | Should -Be '3'
+        Get-NicValue $pc '*UDPChecksumOffloadIPv6' | Should -Be '3'
+        Get-NicValue $pc '*IPChecksumOffloadIPv4' | Should -Be '1'
+        Get-NicValue $pc '*LsoV2IPv4' | Should -Be '0'
+    }
+
+    It 'leaves alone an adapter whose checksum offload is on' {
+        $pc = New-NicPc @(@{ Name = 'Ethernet'; Id = 'PCI\VEN_8086&DEV_15F3\1'; Props = @{ '*TCPChecksumOffloadIPv4' = @{ Value = 3; Valid = @('0', '1', '2', '3'); Default = '3' } } })
+        $r = Test-FpsRow 'adapters:checksum_offload' $pc
+        $r.Before | Should -Be 'already-right'
+        $pc.Log.Count | Should -Be 0
+    }
+
+    It 'does not apply when no adapter has the keywords' {
+        $pc = New-NicPc @(@{ Name = 'Wi-Fi'; Id = 'PCI\VEN_8086&DEV_2725\1'; Medium = 9; Props = @{} })
+        (Test-FpsRow 'adapters:checksum_offload' $pc).Before | Should -Be 'not-applicable'
+    }
+}
+
+Describe 'adapters:interrupt_moderation' {
+    It 'writes 0 and resets to the driver default' {
+        $pc = New-NicPc @(
+            @{ Name = 'Ethernet'; Id = 'PCI\VEN_8086&DEV_15F3\1'; Props = @{ '*InterruptModeration' = @{ Value = 1; Valid = @('0', '1'); Default = '1' } } }
+            @{ Name = 'Ethernet 2'; Id = 'PCI\VEN_10EC&DEV_8125\2'; Props = @{ '*InterruptModeration' = @{ Value = 0; Valid = @('0', '1'); Default = '1' } } })
+        $r = @(Test-FpsRow 'adapters:interrupt_moderation' $pc)
+        $r[0].Before | Should -Be 'will-fix'
+        $r[0].Writes | Should -Be @("$set 0")
+        $r[0].After | Should -Be 'already-right'
+        $r[0].RevertWrites | Should -Be @($reset)
+        $r[0].Final | Should -Be 'will-fix'
+        Get-NicValue $pc '*InterruptModeration' | Should -Be '1'
+        $r[1].Before | Should -Be 'already-right'
+        $r[1].Writes.Count | Should -Be 0
+    }
+
+    It 'does not apply when the driver has no such keyword' {
+        $pc = New-NicPc @(@{ Name = 'Wi-Fi'; Id = 'PCI\VEN_8086&DEV_2725\1'; Medium = 9; Props = @{ '*InterruptModerationRate' = @{ Value = 1; Valid = @('0', '1'); Default = '1' } } })
+        (Test-FpsRow 'adapters:interrupt_moderation' $pc).Before | Should -Be 'not-applicable'
+    }
+}
+
+Describe 'adapters:<Name>' -ForEach @(
+    @{ Name = 'receive_buffers'; Keyword = '*ReceiveBuffers' }
+    @{ Name = 'transmit_buffers'; Keyword = '*TransmitBuffers' }
+) {
+    It 'writes the top of each driver''s own range or list' {
+        $pc = New-NicPc @(
+            @{ Name = 'Ethernet'; Id = 'PCI\VEN_8086&DEV_15F3\1'; Props = @{ $Keyword = @{ Value = 256; Valid = @(); Min = 80; Max = 2048; Default = '256' } } }
+            @{ Name = 'Ethernet 2'; Id = 'PCI\VEN_10EC&DEV_8125\2'; Props = @{ $Keyword = @{ Value = 128; Valid = @('64', '128', '512', '256'); Default = '128' } } }
+            @{ Name = 'Ethernet 3'; Id = 'PCI\VEN_10EC&DEV_8168\3'; Props = @{ $Keyword = @{ Value = 4096; Valid = @(); Min = 1; Max = 4096; Default = '1024' } } })
+        $r = @(Test-FpsRow "adapters:$Name" $pc)
+        $r.Count | Should -Be 3
+        $r[0].Target | Should -Be '2048'
+        $r[0].Before | Should -Be 'will-fix'
+        $r[0].Writes | Should -Be @("$set 2048")
+        $r[0].After | Should -Be 'already-right'
+        $r[0].RevertWrites | Should -Be @($reset)
+        $r[0].Final | Should -Be 'will-fix'
+        Get-NicValue $pc $Keyword | Should -Be '256'
+        $r[1].Target | Should -Be '512'
+        $r[1].Writes | Should -Be @("$set 512")
+        $r[2].Before | Should -Be 'already-right'
+        $r[2].Writes.Count | Should -Be 0
+    }
+
+    It 'does not apply when the driver has no such keyword or publishes no range' {
+        $pc = New-NicPc @(
+            @{ Name = 'Wi-Fi'; Id = 'PCI\VEN_8086&DEV_2725\1'; Medium = 9; Props = @{} }
+            @{ Name = 'Ethernet'; Id = 'PCI\VEN_14E4&DEV_16B1\2'; Props = @{ $Keyword = @{ Value = 256; Valid = @(); Default = '256' } } })
+        (Test-FpsRow "adapters:$Name" $pc).Before | Should -Be 'not-applicable'
+    }
+}

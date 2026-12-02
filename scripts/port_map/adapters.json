@@ -9,6 +9,11 @@
     {"id": "network:<adapter>:green_ethernet", "state": "dropped", "unit": "S3a", "reason": "No primary source: Realtek publishes no document that names EnableGreenEthernet or its values; the old row was experimental and cited a Microsoft page that does not mention it."},
     {"id": "network:<adapter>:gigalite", "state": "dropped", "unit": "S3a", "reason": "No primary source: Realtek publishes no document that names GigaLite or its values; the old row was experimental and cited a Microsoft page that does not mention it."},
     {"id": "network:<adapter>:nic_power_saving", "state": "dropped", "unit": "S3a", "reason": "No primary source: Realtek publishes no document that names PowerSavingMode or its values; the old row was experimental and cited a Microsoft page that does not mention it."},
-    {"id": "network:<adapter>:power_management", "state": "dropped", "unit": "S3a", "reason": "No current primary source: the Microsoft article that named PnPCapabilities 24 is retired (its address now opens a general power management page), and Set-NetAdapterPowerManagement has no parameter for the switch, so nothing shows Windows 11 24H2 reads the value."}
+    {"id": "network:<adapter>:power_management", "state": "dropped", "unit": "S3a", "reason": "No current primary source: the Microsoft article that named PnPCapabilities 24 is retired (its address now opens a general power management page), and Set-NetAdapterPowerManagement has no parameter for the switch, so nothing shows Windows 11 24H2 reads the value."},
+    {"id": "network:<adapter>:lso", "state": "ported", "row": "adapters:lso", "unit": "S3b"},
+    {"id": "network:<adapter>:checksum_offload", "state": "ported", "row": "adapters:checksum_offload", "unit": "S3b"},
+    {"id": "network:<adapter>:interrupt_moderation", "state": "ported", "row": "adapters:interrupt_moderation", "unit": "S3b"},
+    {"id": "network:<adapter>:receive_buffers", "state": "ported", "row": "adapters:receive_buffers", "unit": "S3b"},
+    {"id": "network:<adapter>:transmit_buffers", "state": "ported", "row": "adapters:transmit_buffers", "unit": "S3b"}
   ]
 }

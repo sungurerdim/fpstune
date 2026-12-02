@@ -21,7 +21,7 @@ default, its applicability and its copy, then pick exactly one answer:
 
 Evidence rule: every row needs a primary source that you re-read: Microsoft Learn, the
 vendor's own driver or INF documentation, or the game's own file. Old-tree text, forums,
-guides and other tools are not sources. A `moderate` or `advanced` row needs two sources.
+guides and other tools are not sources. A `moderate` or `advanced` row needs two sources (rule SR2, and the schema).
 A row ported on the old tree's word alone is listed in STATUS.md for a re-check, never
 passed off as verified.
 
@@ -56,6 +56,20 @@ Field notes:
   than one registry write (C8).
 - `after: ["<category>:<name>"]` orders apply. `restart` is `none` or `reboot`.
 - `needs: ["native"]` marks a row that calls the native invoker (D-24).
+- `okExit: [<code>, ...]` lists the exit codes, besides 0, with which the native tool of
+  `apply` or `revert` reports success (`verifier.exe /reset` answers 2, Dism answers 3010
+  for "restart needed"). Any other non-zero code fails the row.
+- `game: "<name>"` names the game or launcher whose own file the row writes, when the
+  folder does not say it (a Steam row under `tweaks/background`). A row under
+  `tweaks/game_<title>` needs no `game` field. While that program runs, the row is skipped.
+- `vendor` (`nvidia`, `amd` or `intel`) marks a row for one GPU vendor, and such a row must
+  carry `siblings`: for each of the other two vendors, the id of the row that does the same
+  thing there, or `{ "gap": "<the reason no such row ships>" }` (C10). Neither field is
+  allowed without the other.
+- `volume` (cleanup rows only) is a read command that returns the drive, for example `D:`,
+  on which the row frees space when that is not the system drive. A row whose detect
+  answers -1 is then measured by the free space of that drive.
+- `gateNote`: see "Every language and edition" in section 3.
 - Cleanup rows (`kind: cleanup`, with `default`, `group`, optional `caution`) have detect
   (bytes) and apply, no revert; see rule CL1 before writing one.
 
@@ -77,6 +91,28 @@ Windows PowerShell 5.1 syntax only: no ternary, `?.`, `??`, `&&` or `||`.
   `Test-Path` says it is missing: `New-Item -Force` on an existing key empties it.
 - A row writes no file. Only a cleanup row deletes; only a game row, through
   `runtime/GameConfig.ps1`, changes a game's own config file.
+
+### Every language and edition
+
+A row runs on every Windows 11 language and edition. Four rules hold that:
+
+| Rule | Wrong | Right |
+|---|---|---|
+| LN6: a read field compares no enum or display text | `$a.InterfaceOperationalStatus -ceq 'Up'` | `[int]$a.InterfaceOperationalStatus -eq 1` (cast to a number), or a property on the identifier list in `runtime/GateRules.ps1` (`PnPDeviceID`, `RegistryKeyword`, ...) |
+| LN7: an adapter's `.Name` reaches `-Name` of a `*-NetAdapter*` cmdlet only escaped | `Get-NetAdapterRss -Name $a.Name` | `Get-NetAdapterRss -Name ([WildcardPattern]::Escape($a.Name))` |
+| LN8: nothing is formatted or parsed by the thread culture | `'{0}' -f $v`, `$v.ToString()`, `$s.ToLower()`, `[int]::TryParse($s, [ref]$n)`, `Get-Date -Format`, `[datetime]$s` | `[string]$v`, `$s.ToLowerInvariant()`, `[int]::TryParse($s, [Globalization.NumberStyles]::Integer, [Globalization.CultureInfo]::InvariantCulture, [ref]$n)`, a date built from its numbers |
+| ED1: a row whose `apply` writes under `HKLM:\SOFTWARE\Policies\` reads `EditionID` in `applicable` | no `applicable`, or one that never reads the edition | `[string](Get-ItemProperty -Path 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion' -ErrorAction Stop).EditionID -cnotmatch '^Core'` |
+
+`gateNote` is a row's answer to a rule it cannot satisfy: an object keyed by the rule id,
+each value the reason, at least 20 characters. Only LN6 and ED1 accept one; LN7 and LN8
+have no excuse.
+
+- `"gateNote": { "LN6": "..." }`: the row compares enum text because no numeric value is
+  documented (`tweaks/network/congestion_provider.json`).
+- `"gateNote": { "ED1": "..." }`: the row writes a machine policy and does not check the
+  edition because the policy works on Home (`tweaks/background/edge_startup_boost.json`).
+
+The gate fails a note shorter than that, and a note on a row that has nothing to excuse.
 
 ## 4. Copy rules (en and tr, same shape)
 

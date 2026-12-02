@@ -161,6 +161,8 @@ Describe 'game_mw3 options rows' {
         @{ Row = 'ssao'; Key = 'SSAOTechnique'; Stock = 'GTAO'; To = 'Off' }
         @{ Row = 'ssr'; Key = 'SSRMode'; Stock = 'Deferred LQ'; To = 'Off' }
         @{ Row = 'deferred_physics'; Key = 'DeferredPhysics'; Stock = 'Medium Quality'; To = 'Low Quality' }
+        @{ Row = 'shader_quality'; Key = 'ShaderQuality'; Stock = 'Default'; To = 'Low' }
+        @{ Row = 'reflection_probe_half_res'; Key = 'ReflectionProbeHalfResolution'; Stock = 'false'; To = 'true' }
     ) {
         $text = New-OptionsText $Key $Stock
         $pc = New-Mw3Pc -Options $text
@@ -190,6 +192,10 @@ Describe 'game_mw3 options rows' {
         @{ Row = 'bullet_impacts'; Key = 'BulletImpacts'; Drift = 'false'; Stock = 'true' }
         @{ Row = 'fps_cap_out_of_focus'; Key = 'MaxFpsOutOfFocus'; Drift = '200'; Stock = '30' }
         @{ Row = 'vsync_menu'; Key = 'VSyncInMenu'; Drift = 'disabled'; Stock = '100%' }
+        @{ Row = 'tessellation'; Key = 'Tessellation'; Drift = '2_All'; Stock = '0_Off' }
+        @{ Row = 'path_tracing'; Key = 'PathTracing'; Drift = 'true'; Stock = 'false' }
+        @{ Row = 'water_wave_wetness'; Key = 'WaterWaveWetness'; Drift = 'true'; Stock = 'false' }
+        @{ Row = 'water_caustics'; Key = 'WaterCausticsMode'; Drift = 'High Quality'; Stock = 'Off' }
     ) {
         $pc = New-Mw3Pc -Options (New-OptionsText $Key $Drift)
         $r = Test-FpsRow "game_mw3:$Row" $pc

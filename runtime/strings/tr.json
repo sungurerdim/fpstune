@@ -24,7 +24,7 @@
   "applyPrompt": "{0} ayarı düzeltmek için Enter'a basın. Hiçbir şeyi değiştirmemek için h yazıp Enter'a basın",
   "prompt.noRestore": "Bunları ({0}) geri yükleme noktası olmadan düzeltmek için Enter'a basın. Hiçbir şeyi değiştirmemek için h yazıp Enter'a basın",
   "applyCancelled": "Hiçbir şey değiştirilmedi.",
-  "progress.restoreTaking": "Geri yükleme noktası oluşturuluyor ...",
+  "progress.restoreTaking": "Geri yükleme noktası hazırlanıyor ...",
   "progress.restoreDone": "Geri yükleme noktası: tamam.",
   "statusFixed": "tamam",
   "statusFailed": "DÜZELTİLEMEDİ",

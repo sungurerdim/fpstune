@@ -302,7 +302,7 @@ Describe 'Format-FpsRestorePoint' {
         $before[0] | Should -Not -BeExactly $after[0]
     }
     It 'says a restore point is being made (en)' {
-        @(Format-FpsRestorePoint -Stage taking -Language en)[0] | Should -BeExactly 'Making a restore point ...'
+        @(Format-FpsRestorePoint -Stage taking -Language en)[0] | Should -BeExactly 'Making sure there is a restore point ...'
     }
 }
 

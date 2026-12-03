@@ -279,7 +279,14 @@ function Invoke-FpsMainSettings {
     elseif ($restore -cne 'enabled') { Write-FpsLine ''; Write-FpsLine (Format-FpsWrapped -Text $s.'main.restoreUnknown') }
 
     if ($split.Default.Count -gt 0) {
-        $answer = Read-FpsAnswer -Lines (Format-FpsPrompt -Count $split.Default.Count -Language $language -NoRestorePoint:($restore -ceq 'disabled'))
+        # The doctor's word here measures the game first (decision D-41), once, and asks again.
+        $measureFirst = [bool](Test-FpsDoctorOffered)
+        while ($true) {
+            $answer = Read-FpsAnswer -Lines (Format-FpsPrompt -Count $split.Default.Count -Language $language -NoRestorePoint:($restore -ceq 'disabled') -MeasureFirst:$measureFirst)
+            if (-not $measureFirst -or -not [string]::Equals($answer.Trim(), [string]$s.'doctor.word', [StringComparison]::OrdinalIgnoreCase)) { break }
+            Invoke-FpsDoctor -Baseline
+            $measureFirst = $false
+        }
         if ($answer -cne '') { Write-FpsLine $s.applyCancelled; return $done }
         $run.NoPointOk = $restore -ceq 'disabled'
         Invoke-FpsMainApply -Rows $split.Default -Run $run -Strings $s -Language $language
@@ -352,6 +359,9 @@ function Invoke-FpsCleanup {
 # ---- The doctor (#131, units F1 and E1) ----
 # The measuring functions live in the lazy module Doctor (build.ps1 -Doctor);
 # the screen lines come from doctor/Report.ps1. This part is the flow only.
+
+# The frame times measured before the fixes of this run (decision D-41): memory only.
+$script:FpsDoctorBaseline = $null
 
 function Test-FpsDoctorOffered {
     # The doctor is offered only by a bundle that carries it.
@@ -459,8 +469,12 @@ function Invoke-FpsDoctor {
       Windows file repair, which has its own question (decision D-13). Only
       the exact confirmation word is a yes. With -NoFix nothing is asked
       after the screen and nothing is changed.
+      Before and after (decision D-41): with -Baseline the frame times are
+      kept in memory for this run and nothing is asked or changed; a later
+      measurement of the same game is then followed by the comparison.
     #>
-    param([switch]$NoFix, [int]$Seconds = 60, [int]$FrameSeconds = 30, [int]$LeadSeconds = 10, [int]$Days = 7)
+    param([switch]$NoFix, [switch]$Baseline, [int]$Seconds = 60, [int]$FrameSeconds = 30, [int]$LeadSeconds = 10, [int]$Days = 7)
+    if ($Baseline) { $NoFix = $true }
     $language = Get-FpsLanguage
     $s = Get-FpsStrings -Language $language
     if (-not (Test-FpsDoctorLoaded)) { Write-FpsLine (Format-FpsDoctorLine -Key 'doctor.unavailable' -Language $language); return }
@@ -500,6 +514,23 @@ function Invoke-FpsDoctor {
         }
     }
     Write-FpsLine (Format-FpsDoctorReport -Run $measured.Run -Results $measured.Results -Findings $findings -Unmeasured $unmeasured -Days $Days -Language $language)
+    $frameResult = @($measured.Results | Where-Object { $null -ne $_ -and [string]$_.Signal -ceq 'frame_times' -and [string]$_.Verdict -ceq 'measured' })
+    if ($Baseline) {
+        Write-FpsLine ''
+        if ($frameResult.Count -gt 0) {
+            $script:FpsDoctorBaseline = @{ Game = [string]$measured.Run.Game.Name; Frames = [object[]]@($frameResult[0].Samples) }
+            Write-FpsLine (Format-FpsDoctorLine -Key 'doctor.baseline.kept' -Language $language)
+        }
+        else { Write-FpsLine (Format-FpsDoctorLine -Key 'doctor.baseline.none' -Language $language) }
+        return
+    }
+    if ($null -ne $script:FpsDoctorBaseline) {
+        $comparison = $null
+        if ($frameResult.Count -gt 0 -and [string]::Equals([string]$script:FpsDoctorBaseline.Game, [string]$measured.Run.Game.Name, [StringComparison]::OrdinalIgnoreCase)) {
+            $comparison = Compare-FpsFrameTimes -Before $script:FpsDoctorBaseline.Frames -After @($frameResult[0].Samples)
+        }
+        Write-FpsLine (Format-FpsDoctorComparison -Comparison $comparison -Language $language)
+    }
     if ($NoFix) {
         Write-FpsLine ''
         Write-FpsLine (Format-FpsDoctorLine -Key 'doctor.noFix' -Language $language)

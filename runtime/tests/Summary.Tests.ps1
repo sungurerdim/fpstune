@@ -293,6 +293,19 @@ Describe 'Format-FpsHeader' {
     }
 }
 
+Describe 'Format-FpsPrompt -MeasureFirst (decision D-41)' {
+    It 'adds one line that names the doctor word, before the question (<_>)' -ForEach 'en', 'tr' {
+        $plain = @(Format-FpsPrompt -Count 3 -Language $_)
+        $offer = @(Format-FpsPrompt -Count 3 -Language $_ -MeasureFirst)
+        $offer.Count | Should -BeGreaterThan $plain.Count
+        $offer[-1] | Should -BeExactly $plain[-1] -Because 'the question itself does not change'
+        @($offer | Where-Object { ([string]$_).Length -gt 80 }).Count | Should -Be 0
+    }
+    It 'says what to type (en)' {
+        (@(Format-FpsPrompt -Count 3 -Language en -MeasureFirst) -join ' ') | Should -BeLike '*To measure your game first, so that the difference can be shown afterwards, type d and press Enter.*'
+    }
+}
+
 Describe 'Format-FpsRestorePoint' {
     It 'has a line for before and a line for after (<_>)' -ForEach 'en', 'tr' {
         $before = @(Format-FpsRestorePoint -Stage taking -Language $_)

@@ -164,7 +164,10 @@ function Invoke-FpsNativePointer {
         $parameterTypes = [type[]]@($Signature.ParameterTypes)
         $count = $parameterTypes.Length
         $methodTypes = [type[]](@($parameterTypes) + @([IntPtr]))
-        $method = New-Object Reflection.Emit.DynamicMethod -ArgumentList 'FpsNativeCall', $Signature.ReturnType, $methodTypes
+        # Owned by the core library's module: the .NET Framework verifies the
+        # IL of a method that has no owner, and a calli never passes that
+        # (VerificationException on Windows PowerShell 5.1).
+        $method = New-Object Reflection.Emit.DynamicMethod -ArgumentList 'FpsNativeCall', $Signature.ReturnType, $methodTypes, ([object].Module)
         $il = $method.GetILGenerator()
         for ($i = 0; $i -le $count; $i++) { $il.Emit([Reflection.Emit.OpCodes]::Ldarg, [int16]$i) }
         $il.EmitCalli([Reflection.Emit.OpCodes]::Calli, [Runtime.InteropServices.CallingConvention]::StdCall, $Signature.ReturnType, $parameterTypes)

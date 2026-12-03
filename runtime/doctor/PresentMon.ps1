@@ -59,6 +59,9 @@ $script:FpsPresentMonSession = 'fpstune-doctor'
 $script:FpsPresentMonFrameColumns = 'FrameTime', 'MsBetweenPresents', 'msBetweenPresents'
 # Fewer frames than this cannot carry a 99th percentile.
 $script:FpsPresentMonMinFrames = 100
+# A comparison (decision D-41) cuts each capture into this many equal lengths
+# of time; a part with fewer frames than the minimum is not compared.
+$script:FpsFrameCompareParts = 3
 # How long past the capture length the process may take to end on its own.
 $script:FpsPresentMonGraceSeconds = 30
 # Who may enter the folder the program is started in: Administrators and
@@ -157,6 +160,67 @@ function Get-FpsFrameTimeVerdict {
         return New-FpsDoctorResult -Signal 'frame_times' -Verdict 'unmeasured' -Reason 'too-few-frames' -Measured $measured -Samples $times
     }
     New-FpsDoctorResult -Signal 'frame_times' -Verdict 'measured' -Measured $measured -Samples $times
+}
+
+function Get-FpsFrameParts {
+    # Count, Median and P99 of each of -Parts equal lengths of time of one
+    # capture, in order; nothing when any part holds too few frames. Pure.
+    param([AllowNull()][AllowEmptyCollection()][object[]]$FrameTimesMs, [int]$Parts = $script:FpsFrameCompareParts)
+    $times = New-Object 'Collections.Generic.List[double]'
+    $total = [double]0
+    foreach ($value in @($FrameTimesMs)) {
+        $number = ConvertTo-FpsDoctorNumber $value
+        if ($null -ne $number -and $number -gt 0) { $times.Add($number); $total += $number }
+    }
+    if ($times.Count -eq 0) { return }
+    $buckets = @(for ($i = 0; $i -lt $Parts; $i++) { , (New-Object 'Collections.Generic.List[object]') })
+    $elapsed = [double]0
+    foreach ($time in $times) {
+        $index = [int][Math]::Floor($Parts * $elapsed / $total)
+        if ($index -ge $Parts) { $index = $Parts - 1 }
+        $buckets[$index].Add($time)
+        $elapsed += $time
+    }
+    foreach ($bucket in $buckets) { if ($bucket.Count -lt $script:FpsPresentMonMinFrames) { return } }
+    foreach ($bucket in $buckets) { Get-FpsDoctorStats -Values $bucket.ToArray() }
+}
+
+function Compare-FpsFrameTimes {
+    <#
+    .SYNOPSIS
+      Two captures of the same game compared, with the noise of the
+      measurement itself (decision D-41). Pure.
+    .DESCRIPTION
+      Each capture is cut into equal lengths of time. For the typical frame
+      (Median) and the slowest 1 in 100 (P99): Before and After are the mean
+      of the parts, Noise is the larger spread between the parts of either
+      capture, and Verdict is 'faster' or 'slower' only when the difference
+      is larger than that noise; else 'same'. Ok is false with Reason
+      too-few-frames when a part of either capture holds too few frames.
+    #>
+    param([AllowNull()][AllowEmptyCollection()][object[]]$Before, [AllowNull()][AllowEmptyCollection()][object[]]$After)
+    $partsBefore = @(Get-FpsFrameParts -FrameTimesMs $Before)
+    $partsAfter = @(Get-FpsFrameParts -FrameTimesMs $After)
+    if ($partsBefore.Count -eq 0 -or $partsAfter.Count -eq 0) { return [pscustomobject]@{ Ok = $false; Reason = 'too-few-frames'; Metrics = @{} } }
+    $metrics = @{}
+    foreach ($name in 'Median', 'P99') {
+        $side = foreach ($parts in @($partsBefore, $partsAfter)) {
+            $sum = [double]0; $low = [double]::MaxValue; $high = [double]::MinValue
+            foreach ($part in $parts) {
+                $value = [double]$part.$name
+                $sum += $value
+                if ($value -lt $low) { $low = $value }
+                if ($value -gt $high) { $high = $value }
+            }
+            [pscustomobject]@{ Mean = $sum / $parts.Count; Spread = $high - $low }
+        }
+        $noise = [Math]::Max($side[0].Spread, $side[1].Spread)
+        $delta = $side[1].Mean - $side[0].Mean
+        $verdict = 'same'
+        if ([Math]::Abs($delta) -gt $noise) { if ($delta -lt 0) { $verdict = 'faster' } else { $verdict = 'slower' } }
+        $metrics[$name] = [pscustomobject]@{ Before = $side[0].Mean; After = $side[1].Mean; Delta = $delta; Noise = $noise; Verdict = $verdict }
+    }
+    [pscustomobject]@{ Ok = $true; Reason = ''; Metrics = $metrics }
 }
 
 function Test-FpsPresentMonFile {

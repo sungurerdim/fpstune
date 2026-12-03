@@ -148,6 +148,39 @@ Describe 'Doctor PresentMon' {
         }
     }
 
+    Context 'before and after (decision D-41)' {
+        BeforeAll {
+            # 900 frames: three equal lengths of time, each steady at its own frame time.
+            function New-Run([double[]]$Thirds) { [double[]]@(foreach ($t in $Thirds) { $n = [int][Math]::Round(3000 / $t); @($t) * $n }) }
+        }
+        It 'calls a change faster only when it is larger than the measurement itself varies' {
+            $r = Compare-FpsFrameTimes -Before (New-Run 10, 10.4, 10.2) -After (New-Run 8, 8.2, 8.1)
+            $r.Ok | Should -BeTrue
+            $r.Metrics['Median'].Verdict | Should -BeExactly 'faster'
+            [Math]::Round($r.Metrics['Median'].Before, 2) | Should -Be 10.2
+            [Math]::Round($r.Metrics['Median'].After, 2) | Should -Be 8.1
+            [Math]::Round($r.Metrics['Median'].Noise, 2) | Should -Be 0.4
+        }
+        It 'calls it slower the same way' {
+            (Compare-FpsFrameTimes -Before (New-Run 8, 8.2, 8.1) -After (New-Run 10, 10.4, 10.2)).Metrics['Median'].Verdict | Should -BeExactly 'slower'
+        }
+        It 'claims nothing when the difference is inside the noise' {
+            $r = Compare-FpsFrameTimes -Before (New-Run 10, 11, 10.5) -After (New-Run 10.2, 10.1, 10.6)
+            $r.Metrics['Median'].Verdict | Should -BeExactly 'same'
+            $r.Metrics['P99'].Verdict | Should -BeExactly 'same'
+        }
+        It 'takes the noise from the more restless of the two measurements' {
+            $r = Compare-FpsFrameTimes -Before (New-Run 10, 10, 10) -After (New-Run 9, 12, 9.5)
+            [Math]::Round($r.Metrics['Median'].Noise, 2) | Should -Be 3
+            $r.Metrics['Median'].Verdict | Should -BeExactly 'same'
+        }
+        It 'does not compare a measurement with too few frames in a part' {
+            $r = Compare-FpsFrameTimes -Before (New-Run 10, 10, 10) -After ([double[]](@(10) * 120))
+            $r.Ok | Should -BeFalse
+            $r.Reason | Should -BeExactly 'too-few-frames'
+        }
+    }
+
     Context 'the run against a fake release' {
         It 'asks, downloads the pinned address, verifies, runs, measures, and leaves nothing' {
             $result = Invoke-FpsDoctorPresentMon -ProcessId 700 -Confirm $script:yes -Seconds 20 -Pin $script:fakePin -TempRoot $script:temp -NewFolder $script:plainFolder -Download $script:goodDownload -Run $script:goodRun -StopSession $script:stop

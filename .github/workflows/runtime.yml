@@ -59,13 +59,16 @@ jobs:
           if ($ha -cne $hb) { Write-Host "second build: $hb"; exit 1 }
 
   test:
-    name: Pester (${{ matrix.culture }})
-    timeout-minutes: 45
+    # Every test file runs under every culture; the files are dealt over three
+    # jobs per culture so that they run side by side (runtime/tools/shard.ps1).
+    name: Pester (${{ matrix.culture }}, ${{ matrix.shard }}/3)
+    timeout-minutes: 30
     runs-on: windows-latest
     strategy:
       fail-fast: false
       matrix:
         culture: [en-US, tr-TR, fr-FR]
+        shard: [1, 2, 3]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -77,10 +80,10 @@ jobs:
           & powershell -NoProfile -ExecutionPolicy Bypass -File runtime/tools/restore.ps1
           if ($LASTEXITCODE -ne 0) { exit 1 }
 
-      - name: Pester under ${{ matrix.culture }}
+      - name: Pester under ${{ matrix.culture }}, part ${{ matrix.shard }} of 3
         shell: powershell
         run: |
-          & powershell -NoProfile -ExecutionPolicy Bypass -File runtime/test.ps1 -Culture ${{ matrix.culture }}
+          & powershell -NoProfile -ExecutionPolicy Bypass -File runtime/test.ps1 -Culture ${{ matrix.culture }} -Shard ${{ matrix.shard }}/3
           exit $LASTEXITCODE
 
   # The catalogue page (#130): built from tweaks/, then checked as markup and

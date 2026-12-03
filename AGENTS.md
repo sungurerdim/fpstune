@@ -33,7 +33,7 @@ Run each script as `powershell -NoProfile -ExecutionPolicy Bypass -File <script>
 `pwsh -NoProfile -File <script>` and say in your report that 5.1 did not run it.
 
 - `runtime/tools/restore.ps1` restores the pinned Pester into `runtime/.modules` (once per checkout).
-- `runtime/test.ps1 [-Path <file or folder>] [-Culture en-US|tr-TR|fr-FR]` runs Pester; the exit code is the failed count.
+- `runtime/test.ps1 [-Path <file or folder>] [-Culture en-US|tr-TR|fr-FR] [-Shard <i>/<n>]` runs Pester; the exit code is the failed count. `-Shard` runs one of n equal parts (CI runs three side by side).
 - `runtime/gate.ps1 [-Root <dir>]` checks the catalogue and the runtime rules: one line per finding, then `rows: <n>`; exit 1 on any finding.
 - `runtime/tools/build.ps1 -Out <bundle.ps1> -LazyModule runtime/Native.ps1,runtime/Wlan.ps1 -Doctor [-RunOut <run.ps1> -Tag <tag> -BundleUrl <url>]` builds the deterministic bundle, the doctor included, and prints its SHA-256.
 - `runtime/tools/site.ps1 -Out <folder>` writes the static catalogue page (en and tr) from `tweaks/`.

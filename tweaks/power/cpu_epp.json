@@ -12,7 +12,7 @@
     "en": "The CPU now leans further toward speed when it picks a clock speed.",
     "tr": "İşlemci artık saat hızını seçerken hıza daha çok ağırlık veriyor."
   },
-  "risk": "moderate",
+  "risk": "advanced",
   "riskNote": {
     "en": "The CPU leans toward speed, so the CPU draws more power and runs warmer. On a CPU with two kinds of cores, the second kind has its own setting, which stays as it is.",
     "tr": "İşlemci hıza ağırlık verir, bu yüzden işlemci daha fazla güç çeker ve daha çok ısınır. İki tür çekirdeği olan işlemcilerde ikinci türün kendi ayarı vardır ve o değişmez."

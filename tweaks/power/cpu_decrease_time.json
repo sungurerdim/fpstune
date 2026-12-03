@@ -12,7 +12,7 @@
     "en": "The CPU now keeps its clock speed through short pauses instead of dropping it at once.",
     "tr": "İşlemci artık kısa duraklamalarda saat hızını hemen düşürmek yerine koruyor."
   },
-  "risk": "moderate",
+  "risk": "advanced",
   "riskNote": {
     "en": "The clock speed stays high longer after work ends, so the CPU draws more power and runs warmer. On a CPU with two kinds of cores, the second kind has its own setting, which stays as it is.",
     "tr": "İş bitince saat hızı daha uzun süre yüksek kalır, bu yüzden işlemci daha fazla güç çeker ve daha çok ısınır. İki tür çekirdeği olan işlemcilerde ikinci türün kendi ayarı vardır ve o değişmez."

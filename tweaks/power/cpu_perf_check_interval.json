@@ -12,7 +12,7 @@
     "en": "Windows now checks the CPU load more often, so the clock speed follows a burst of work sooner.",
     "tr": "Windows artık işlemci yükünü daha sık denetliyor, bu yüzden saat hızı ani iş yükünü daha erken izliyor."
   },
-  "risk": "moderate",
+  "risk": "advanced",
   "riskNote": {
     "en": "More frequent checks cost a little CPU time and let the clock speed rise more often, so the CPU can run slightly warmer.",
     "tr": "Daha sık denetim biraz işlemci zamanı harcar ve saat hızının daha sık yükselmesine yol açar; işlemci biraz daha sıcak çalışabilir."

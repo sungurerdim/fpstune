@@ -12,7 +12,7 @@
     "en": "The CPU now goes straight to its highest clock speed when work arrives.",
     "tr": "İşlemci artık iş geldiğinde doğrudan en yüksek saat hızına çıkıyor."
   },
-  "risk": "moderate",
+  "risk": "advanced",
   "riskNote": {
     "en": "Each burst of work runs at the highest clock speed, so the CPU draws more power and runs warmer. On a CPU with two kinds of cores, the second kind has its own setting, which stays as it is.",
     "tr": "Her iş yükü en yüksek saat hızında çalışır, bu yüzden işlemci daha fazla güç çeker ve daha çok ısınır. İki tür çekirdeği olan işlemcilerde ikinci türün kendi ayarı vardır ve o değişmez."

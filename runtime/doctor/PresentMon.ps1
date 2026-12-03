@@ -8,15 +8,31 @@
 # What happens, in order, and what each step refuses:
 #   1. The caller's -Confirm block asks the user. Anything but $true: nothing
 #      is downloaded ("declined"). It is asked on every call; no answer is kept.
-#   2. One pinned release is downloaded into a new folder under the temp
-#      folder. The pin is the version, the address, the byte count and the
-#      SHA-256 below; a file with another size or hash is never started.
+#   2. One pinned release is downloaded into a new folder. The pin is the
+#      version, the address, the byte count and the SHA-256 below; a file with
+#      another size or hash is never started.
+#      The doctor runs elevated, and the folder is where a file is verified
+#      and then started, so code of the same account that is NOT elevated must
+#      not be able to reach it (a DLL beside the program, or another file in
+#      its place between the hash check and the start):
+#        - it is made under the Windows temp folder, not the user's: there a
+#          user may add entries but cannot rename or delete another's;
+#        - its name carries 128 random bits, and a path that already exists
+#          is refused, never reused and never removed;
+#        - the call that creates it gives it its owner (Administrators) and a
+#          protected ACL of Administrators and SYSTEM only, by well-known SID,
+#          so it never exists with an inherited ACL; the ACL is read back and
+#          anything else is refused;
+#        - the verified file is held open, shared for reading only, from
+#          before the hash check until the program has ended.
 #   3. PresentMon runs for the asked number of seconds on the game's process
 #      id, under an ETW session name of this tool's own, writing CSV to its
 #      standard output. No capture file exists. A run that outlives its
 #      timeout is ended: only the process this file started.
 #   4. In "finally", whatever happened (a refusal, an error, Ctrl+C): the
-#      session of this tool's own name is stopped and the folder is removed.
+#      session of this tool's own name is stopped and the folder this run made
+#      is removed, entry by entry: a link in it is removed as a link and what
+#      it points at is never entered.
 #
 # The CSV is read by column name. Column names are fixed English words in
 # every PresentMon build; numbers use a point and are parsed with the
@@ -45,6 +61,9 @@ $script:FpsPresentMonFrameColumns = 'FrameTime', 'MsBetweenPresents', 'msBetween
 $script:FpsPresentMonMinFrames = 100
 # How long past the capture length the process may take to end on its own.
 $script:FpsPresentMonGraceSeconds = 30
+# Who may enter the folder the program is started in: Administrators and
+# SYSTEM, by SID. A group's name is translated; its SID is not.
+$script:FpsPresentMonFolderSids = 'S-1-5-32-544', 'S-1-5-18'
 
 function Test-FpsPresentMonPin {
     # True when a pin is complete and well formed. A pin that is not is never used.
@@ -153,6 +172,86 @@ function Test-FpsPresentMonFile {
     ''
 }
 
+function Get-FpsPresentMonTempRoot {
+    # <Windows>\Temp, or '' when Windows names no such folder. Not the user's
+    # temp folder: the user owns that one and can rename or replace anything
+    # in it, whatever ACL the entry itself carries.
+    $windows = [Environment]::GetFolderPath([Environment+SpecialFolder]::Windows)
+    if (-not $windows) { return '' }
+    Join-Path $windows 'Temp'
+}
+
+function New-FpsPresentMonFolderName {
+    # A name nobody can know before the folder exists: 128 bits from the
+    # system's cryptographic generator, as hex.
+    $bytes = New-Object byte[] 16
+    $generator = [Security.Cryptography.RandomNumberGenerator]::Create()
+    try { $generator.GetBytes($bytes) } finally { $generator.Dispose() }
+    'fpstune-presentmon-' + [BitConverter]::ToString($bytes).Replace('-', '')
+}
+
+function Test-FpsPresentMonFolderAcl {
+    # True when a folder's security is the one New-FpsPresentMonFolder asks
+    # for: owned by Administrators or SYSTEM, nothing inherited, and no entry
+    # for anybody else. SIDs as text. Pure.
+    param([AllowEmptyString()][string]$Owner, [bool]$Protected, [AllowEmptyCollection()][string[]]$Sids = @())
+    if (-not $Protected) { return $false }
+    if ($script:FpsPresentMonFolderSids -cnotcontains $Owner) { return $false }
+    if (@($Sids).Count -eq 0) { return $false }
+    foreach ($sid in $Sids) { if ($script:FpsPresentMonFolderSids -cnotcontains $sid) { return $false } }
+    $true
+}
+
+function New-FpsPresentMonFolder {
+    <#
+    .SYNOPSIS
+      Makes -Path as a folder only Administrators and SYSTEM may enter. Throws
+      when it cannot, and then removes nothing.
+    .DESCRIPTION
+      Owner and ACL are handed to the call that creates the folder, so it
+      never exists with the ACL of its parent. That call does not fail for a
+      folder that is already there, so the security is read back: a folder
+      somebody else made first has another owner and is refused.
+      Windows PowerShell 5.1 as an administrator only (the .NET Framework call).
+    #>
+    param([Parameter(Mandatory)][string]$Path)
+    $security = New-Object Security.AccessControl.DirectorySecurity
+    $security.SetAccessRuleProtection($true, $false)
+    $inherit = [Security.AccessControl.InheritanceFlags]'ContainerInherit, ObjectInherit'
+    foreach ($kind in [Security.Principal.WellKnownSidType]::BuiltinAdministratorsSid, [Security.Principal.WellKnownSidType]::LocalSystemSid) {
+        $sid = New-Object Security.Principal.SecurityIdentifier($kind, $null)
+        if ($kind -eq [Security.Principal.WellKnownSidType]::BuiltinAdministratorsSid) { $security.SetOwner($sid) }
+        $rule = New-Object Security.AccessControl.FileSystemAccessRule($sid, [Security.AccessControl.FileSystemRights]::FullControl, $inherit, [Security.AccessControl.PropagationFlags]::None, [Security.AccessControl.AccessControlType]::Allow)
+        $security.AddAccessRule($rule)
+    }
+    [void][IO.Directory]::CreateDirectory($Path, $security)
+
+    $made = New-Object IO.DirectoryInfo($Path)
+    if (($made.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) { throw 'The folder is a link.' }
+    $found = $made.GetAccessControl()
+    $owner = [string]$found.GetOwner([Security.Principal.SecurityIdentifier]).Value
+    $sids = [string[]]@($found.GetAccessRules($true, $true, [Security.Principal.SecurityIdentifier]) | ForEach-Object { [string]$_.IdentityReference.Value })
+    if (-not (Test-FpsPresentMonFolderAcl -Owner $owner -Protected ([bool]$found.AreAccessRulesProtected) -Sids $sids)) { throw 'The folder does not carry the security it was made with.' }
+    if (@($made.GetFileSystemInfos()).Count -ne 0) { throw 'The folder is not empty.' }
+}
+
+function Remove-FpsPresentMonFolder {
+    # Removes the folder and what is in it without entering a link: a link (a
+    # junction, a symbolic link), in it or in its place, is removed as the
+    # link it is, and what it points at is left alone. Never the recursive
+    # delete of a cmdlet, which decides that by its own rules.
+    param([Parameter(Mandatory)][string]$Path)
+    $folder = New-Object IO.DirectoryInfo($Path)
+    if (-not $folder.Exists) { return }
+    if (($folder.Attributes -band [IO.FileAttributes]::ReparsePoint) -eq 0) {
+        foreach ($entry in @($folder.GetFileSystemInfos())) {
+            if ($entry -is [IO.DirectoryInfo]) { Remove-FpsPresentMonFolder -Path $entry.FullName }
+            else { $entry.Delete() }
+        }
+    }
+    $folder.Delete()
+}
+
 function Save-FpsPresentMon {
     # Downloads -Url to -Path. Throws when it cannot.
     param([Parameter(Mandatory)][string]$Url, [Parameter(Mandatory)][string]$Path)
@@ -172,6 +271,8 @@ function Start-FpsPresentMonCapture {
     param([Parameter(Mandatory)][string]$ExePath, [Parameter(Mandatory)][string[]]$Arguments, [Parameter(Mandatory)][int]$TimeoutSeconds)
     $info = New-Object Diagnostics.ProcessStartInfo
     $info.FileName = $ExePath
+    # Its own folder, not the folder the shell happens to stand in.
+    $info.WorkingDirectory = [IO.Path]::GetDirectoryName($ExePath)
     $info.Arguments = ($Arguments -join ' ')
     $info.UseShellExecute = $false
     $info.CreateNoWindow = $true
@@ -228,15 +329,20 @@ function Invoke-FpsDoctorPresentMon {
       pin-invalid, declined, temp-failed, download-failed, size-mismatch,
       hash-mismatch, run-failed, timeout, no-header, no-frame-column,
       too-few-frames. Measured.TempRemoved says whether the temp folder is gone.
+      "temp-failed" also stands for a folder that was already there or
+      could not be made with its ACL: nothing is downloaded then.
       -Download, -Run and -StopSession exist so a test needs no network, no
-      program and no ETW session.
+      program and no ETW session; -NewFolder and -FolderName so a test needs
+      no Windows ACL and can name the folder.
     #>
     param(
         [Parameter(Mandatory)][int]$ProcessId,
         [Parameter(Mandatory)][scriptblock]$Confirm,
         [int]$Seconds = 60,
         $Pin = $script:FpsPresentMonPin,
-        [string]$TempRoot = [IO.Path]::GetTempPath(),
+        [string]$TempRoot = (Get-FpsPresentMonTempRoot),
+        [string]$FolderName = (New-FpsPresentMonFolderName),
+        [scriptblock]$NewFolder = { param($Path) New-FpsPresentMonFolder -Path $Path },
         [scriptblock]$Download = { param($Url, $Path) Save-FpsPresentMon -Url $Url -Path $Path },
         [scriptblock]$Run = { param($ExePath, $Arguments, $TimeoutSeconds) Start-FpsPresentMonCapture -ExePath $ExePath -Arguments $Arguments -TimeoutSeconds $TimeoutSeconds },
         [scriptblock]$StopSession = { Stop-FpsPresentMonSession }
@@ -248,13 +354,29 @@ function Invoke-FpsDoctorPresentMon {
     try { $agreed = ((& $Confirm $Pin) -eq $true) } catch { $agreed = $false }
     if (-not $agreed) { return (& $refuse 'declined') }
 
-    $folder = Join-Path $TempRoot ('fpstune-presentmon-' + [guid]::NewGuid().ToString('N'))
+    $folder = ''
+    $exe = ''
+    # Only a folder this call made is this call's to remove.
+    $made = $false
+    $held = $null
     $result = $null
     try {
-        try { $null = New-Item -ItemType Directory -Path $folder -ErrorAction Stop } catch { $result = & $refuse 'temp-failed' }
-        $exe = Join-Path $folder 'PresentMon.exe'
+        try {
+            if (-not $TempRoot -or -not $FolderName) { throw 'There is no place for the folder.' }
+            $folder = Join-Path $TempRoot $FolderName
+            if (Test-Path -LiteralPath $folder) { throw 'The folder is already there.' }
+            $null = & $NewFolder $folder
+            $made = $true
+            $exe = Join-Path $folder 'PresentMon.exe'
+        }
+        catch { $result = & $refuse 'temp-failed' }
         if ($null -eq $result) {
             try { $null = & $Download ([string]$Pin.Url) $exe } catch { $result = & $refuse 'download-failed' }
+        }
+        if ($null -eq $result) {
+            # Held open, shared for reading only, until the program has ended:
+            # the file that is hashed is the file that is started.
+            try { $held = [IO.File]::Open($exe, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::Read) } catch { $result = & $refuse 'hash-mismatch' }
         }
         if ($null -eq $result) {
             $mismatch = Test-FpsPresentMonFile -Path $exe -Pin $Pin
@@ -271,10 +393,11 @@ function Invoke-FpsDoctorPresentMon {
     }
     finally {
         try { $null = & $StopSession } catch { $agreed = $false }
-        if (Test-Path -LiteralPath $folder) { Remove-Item -LiteralPath $folder -Recurse -Force -ErrorAction SilentlyContinue }
+        if ($null -ne $held) { $held.Dispose() }
+        if ($made) { try { Remove-FpsPresentMonFolder -Path $folder } catch { $agreed = $false } }
     }
     if ($null -eq $result) { $result = & $refuse 'run-failed' }
-    $result.Measured['TempRemoved'] = (-not (Test-Path -LiteralPath $folder))
+    $result.Measured['TempRemoved'] = ((-not $made) -or (-not (Test-Path -LiteralPath $folder)))
     $result.Measured['Version'] = [string]$Pin.Version
     $result
 }

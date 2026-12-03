@@ -1,0 +1,41 @@
+{
+  "kind": "tweak",
+  "guard": true,
+  "title": {
+    "en": "Restore the steady aim sensitivity multiplier in MW3",
+    "tr": "MW3'te sabit nişan hassasiyeti çarpanını varsayılana döndür"
+  },
+  "why": {
+    "en": "This multiplier changes how fast the crosshair moves while you steady a scoped weapon. The game ships it at one, where steadying removes the sway and changes nothing else.",
+    "tr": "Bu çarpan, dürbünlü silahı sabitlerken nişangahın ne kadar hızlı hareket edeceğini değiştirir. Oyun bunu bir olarak sunar; bu değerde sabitleme yalnızca salınımı giderir, başka bir şeyi değiştirmez."
+  },
+  "fixed": {
+    "en": "The steady aim sensitivity multiplier is back at the value the game ships.",
+    "tr": "Sabit nişan hassasiyeti çarpanı oyunun sunduğu değere döndü."
+  },
+  "risk": "advanced",
+  "riskNote": {
+    "en": "If you changed this value on purpose, a steadied scope will move at a different speed after this until you set it again. Leave this one out in that case.",
+    "tr": "Bu değeri bilerek değiştirdiysen, sabitlenmiş dürbün bundan sonra sen yeniden ayarlayana kadar farklı bir hızda hareket eder. Öyleyse bunu dışarıda bırak."
+  },
+  "sources": [
+    {
+      "gameFile": "players/*/gamerprofile*.cst",
+      "quote": "ADSHoldBreathSensitivity@0"
+    },
+    "https://www.oneesports.gg/call-of-duty/mouse-and-keyboard-settings-mw3-wz/",
+    "https://charlieintel.com/call-of-duty/best-modern-warfare-3-mouse-keyboard-settings-279325",
+    "https://www.gfinityesports.com/guides/modern-warfare-3-best-mouse-keyboard-settings"
+  ],
+  "gain": [
+    "experience"
+  ],
+  "perUser": true,
+  "restart": "none",
+  "instances": "Get-FpsMw3ProfileFile | Where-Object { $f = $_; try { $null = Get-FpsGameValue -Path $f -Format line -Key 'ADSHoldBreathSensitivity@0' -ScopeOptional; $true } catch { if ($_.FullyQualifiedErrorId -cnotlike 'key-missing*' -and $_.FullyQualifiedErrorId -cnotlike 'file-missing*') { throw }; $false } } | ForEach-Object { $a = Split-Path -Path (Split-Path -Path $_ -Parent) -Leaf; [pscustomobject]@{ id = $a; label = $a } }",
+  "detect": "$f = Get-FpsMw3ProfileFile | Where-Object { (Split-Path -Path (Split-Path -Path $_ -Parent) -Leaf) -ceq $Instance }; [double]::Parse((Get-FpsGameValue -Path $f -Format line -Key 'ADSHoldBreathSensitivity@0' -ScopeOptional), [Globalization.CultureInfo]::InvariantCulture)",
+  "target": {
+    "value": 1
+  },
+  "apply": "$f = Get-FpsMw3ProfileFile | Where-Object { (Split-Path -Path (Split-Path -Path $_ -Parent) -Leaf) -ceq $Instance }; $null = Set-FpsGameValue -Path $f -Format line -Key 'ADSHoldBreathSensitivity@0' -Value ([string]$Target) -Game 'mw3' -ScopeOptional"
+}

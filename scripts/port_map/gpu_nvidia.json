@@ -2,12 +2,12 @@
   "stream": "gpu_nvidia",
   "ids": [
     {"id": "gpu-nvidia:aniso_sample_opt", "state": "ported", "row": "graphics:nvidia_aniso_sample_opt", "unit": "V2"},
-    {"id": "gpu-nvidia:battery_boost", "state": "pending", "unit": "V3", "note": "Blocked: NVIDIA laptop rows are a later lane (unit V3 of #129)."},
+    {"id": "gpu-nvidia:battery_boost", "state": "pending", "unit": "V3", "note": "No row: the switch lives in the NVIDIA app, and no NVIDIA page read on 2026-12-02 says where (the BatteryBoost page gives no menu path, the app's release notes name it only as something G-Assist controls). The one id in NvApiDriverSettings.h, BATTERY_BOOST_APP_FPS, is a per-application frame rate with the default 'no override', not the switch. The old tree used the app's local endpoint, which NVIDIA does not document. Owner question besides the path: off (no frame cap on battery, Product Goal 3) or left alone (it saves heat and battery, Product Goal 4)?"},
     {"id": "gpu-nvidia:bg_app_fps", "state": "pending-owner", "unit": "V2", "note": "The setting id the old tree wrote (0x10835005) is not in NVIDIA's NvApiDriverSettings.h, so no automatic row can ship (N4). Should a manual row tell the player to keep Background Application Max Frame Rate off (Product Goal 3: a background cap can cap the foreground game) or to turn it on (Product Goal 4: heat saved while the game is not in focus)?"},
     {"id": "gpu-nvidia:cuda_force_p2", "state": "dropped", "reason": "Out of scope by #129: a compute setting games do not use; its id is not in NVIDIA's NvApiDriverSettings.h either."},
     {"id": "gpu-nvidia:fps_limit", "state": "ported", "row": "graphics:nvidia_fps_limit", "unit": "V1"},
     {"id": "gpu-nvidia:low_latency", "state": "ported", "row": "graphics:nvidia_low_latency", "unit": "V1", "note": "Only the published pre-render limit is written (On); the Ultra switch and the control panel record are not in NvApiDriverSettings.h."},
-    {"id": "gpu-nvidia:nvapp_auto_optimize", "state": "pending", "unit": "V3", "note": "Blocked: NVIDIA laptop and NVIDIA App rows are a later lane (unit V3 of #129)."},
+    {"id": "gpu-nvidia:nvapp_auto_optimize", "state": "pending", "unit": "V3", "note": "No row: no NVIDIA page read on 2026-12-02 names a switch in the NVIDIA app that stops it applying its settings to a game by itself; the app's launch article describes only the Optimize button. The old tree wrote the app's own config.xml, which the runtime may not write (FS1) and NVIDIA does not document. A manual row needs an NVIDIA page with the menu path, or the path read on the owner's PC."},
     {"id": "gpu-nvidia:power_mode", "state": "ported", "row": "graphics:nvidia_power_mode", "unit": "V2"},
     {"id": "gpu-nvidia:shader_cache", "state": "ported", "row": "graphics:nvidia_shader_cache", "unit": "V2"},
     {"id": "gpu-nvidia:texture_lod_bias", "state": "dropped", "reason": "No primary source says Clamp is the better value: NVIDIA's own help only says a negative bias sharpens texture filtering. The driver default (Allow) is not a harmful state, so there is no guard either."},
@@ -17,6 +17,6 @@
     {"id": "gpu-nvidia:vrr_app_override", "state": "ported", "row": "graphics:nvidia_vrr_app_override", "unit": "V1"},
     {"id": "gpu-nvidia:vrr_mode", "state": "ported", "row": "graphics:nvidia_vrr_mode", "unit": "V1", "note": "A guard for G-SYNC disabled; the old target (fullscreen and windowed) has no primary source and is not written."},
     {"id": "gpu-nvidia:vsync", "state": "ported", "row": "graphics:nvidia_vsync", "unit": "V1", "note": "The fixed-refresh variant (force V-Sync off) is not ported: the driver default leaves V-Sync to the game."},
-    {"id": "gpu-nvidia:whisper_mode", "state": "pending", "unit": "V3", "note": "Blocked: NVIDIA laptop rows are a later lane (unit V3 of #129)."}
+    {"id": "gpu-nvidia:whisper_mode", "state": "pending", "unit": "V3", "note": "No row: its id is not in NvApiDriverSettings.h, and NVIDIA's pages give the switch only in GeForce Experience (the 2017 WhisperMode article; the Control Panel help says the control appears there only after GeForce Experience turned it on), not in the NVIDIA app that replaced it. NVIDIA's help does say it caps the frame rate. #76 pruned 'Whisper Mode off' as unverified on 2026-09-02. A manual row needs the NVIDIA app path from an NVIDIA page or read on the owner's PC."}
   ]
 }

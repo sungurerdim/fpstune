@@ -2,7 +2,7 @@
   "kind": "tweak",
   "title": {
     "en": "Set aim sensitivity to change at once in Modern Warfare 4",
-    "tr": "Modern Warfare 4'te nişan hassasiyeti anında değişsin"
+    "tr": "Modern Warfare 4'te nişan hassasiyetini anında değiştir"
   },
   "why": {
     "en": "While the weapon is raised to the eye, the game blends two mouse sensitivities. The same hand movement then lands in a different place depending on when it starts.",
@@ -12,12 +12,18 @@
     "en": "Aim sensitivity now switches the moment you start aiming.",
     "tr": "Nişan hassasiyeti artık nişan almaya başladığın anda değişiyor."
   },
-  "risk": "low",
+  "risk": "advanced",
+  "riskNote": {
+    "en": "Aiming feels different from the first shot, and your hand needs a few matches to learn it. The way back is one step.",
+    "tr": "Nişan alma ilk atıştan itibaren farklı hissedilir ve elinin buna alışması birkaç maç sürer. Geri dönüş tek adımdır."
+  },
   "sources": [
     {
       "gameFile": "players/*/g.*cod26.*.l.txt",
       "quote": "ADSTimingSensitivity@1"
-    }
+    },
+    "https://www.dexerto.com/wikis/modern-warfare-4/mouse-keyboard-settings/",
+    "https://allthings.how/modern-warfare-4-mouse-sensitivity-and-ads-multiplier-settings-pc-defaults/"
   ],
   "gain": ["experience"],
   "restart": "none",

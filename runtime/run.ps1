@@ -12,7 +12,10 @@
 #   2. enables TLS 1.2;
 #   3. when not elevated, starts itself again elevated with the same one-liner
 #      and returns (nothing is downloaded before elevation); the elevated
-#      process is told the SID of the user who started it;
+#      process is told the SID of the user who started it. The program started
+#      is powershell.exe by its full path under the system directory Windows
+#      reports, never a bare name the search path or the current folder could
+#      answer with another file;
 #   4. downloads the bundle into memory (the only network call);
 #   5. refuses to run it unless its SHA-256 equals the pinned value;
 #   6. decodes it as UTF-8 and runs it as a script block.
@@ -123,6 +126,12 @@ function Get-FpsUserSid {
     [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
 }
 
+function Get-FpsSystemDirectory {
+    # System32 as Windows reports it: not an environment variable and not the
+    # search path, which code of the same account can change before elevation.
+    [Environment]::SystemDirectory
+}
+
 function Get-FpsBundleBytes {
     param([Parameter(Mandatory)][string]$Url)
     $client = New-Object Net.WebClient
@@ -165,11 +174,15 @@ if (-not (Test-FpsElevated)) {
     if ($sid -cmatch '^S-1-[0-9]+(-[0-9]+)+\z') { $oneLiner = "`$env:FPSTUNE_USER_SID = '$sid'; $oneLiner" }
     # -NoExit: the elevated window stays open, whatever happens in it.
     try {
-        Start-Process -FilePath powershell -Verb RunAs -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-NoExit', '-Command', $oneLiner)
+        $system = [string](Get-FpsSystemDirectory)
+        if ($system.Length -eq 0) { throw 'The system directory could not be read.' }
+        $shell = $system.TrimEnd([char]92) + '\WindowsPowerShell\v1.0\powershell.exe'
+        Start-Process -FilePath $shell -Verb RunAs -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-NoExit', '-Command', $oneLiner)
         Write-Host (Get-FpsRunText -Key 'new-window' -Turkish $FpsHostFacts.Turkish)
     }
     catch {
-        # The administrator prompt was answered with No, or could not be shown.
+        # The administrator prompt was answered with No, or could not be shown,
+        # or there was no full path to start.
         Write-Warning (Get-FpsRunText -Key 'elevation-declined' -Turkish $FpsHostFacts.Turkish)
         $global:LASTEXITCODE = 1
     }

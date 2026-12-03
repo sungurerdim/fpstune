@@ -10,6 +10,8 @@
 #   - Deterministic: two builds of the same tree have the same SHA-256.
 #   - Prints the bundle SHA-256 as 64 upper-case hex characters.
 #   - With -RunOut it writes run.ps1 with the three placeholders filled.
+#   - With -Tag and -BundleUrl it refuses a URL that does not hold the tag
+#     as one of its path segments (R2r): run.ps1 never pins another release.
 # Bundle
 #   - param([switch]$NoMain): with -NoMain it only defines its functions and
 #     loads the embedded data; the main flow does not start.
@@ -24,7 +26,9 @@
 #     not Windows PowerShell 5.1, the process is 32-bit, or the Windows build
 #     is below 22000. Get-FpsHostFacts is the only reader of the host.
 #   - Enables TLS 1.2.
-#   - Test-FpsElevated is $false: Start-Process powershell -Verb RunAs with the
+#   - Test-FpsElevated is $false: Start-Process -Verb RunAs of powershell.exe
+#     by its full path under the system directory Windows reports
+#     (Get-FpsSystemDirectory; never a bare name, U5r), with the
 #     same one-liner (... | iex), then return; nothing is downloaded. The
 #     command first sets $env:FPSTUNE_USER_SID to the SID of the user who
 #     started it, so the elevated process can tell another account approved.
@@ -40,7 +44,7 @@ BeforeAll {
     $script:tweaksRoot = Join-Path $PSScriptRoot 'fixtures/bootstrap/tweaks'
     $script:utf8 = New-Object System.Text.UTF8Encoding($false)
     $script:utf8Strict = New-Object System.Text.UTF8Encoding($false, $true)
-    $script:testUrl = 'https://example.invalid/fpstune-bundle.ps1'
+    $script:testUrl = 'https://example.invalid/download/v0.0.0-test/fpstune-bundle.ps1'
     $script:testTag = 'v0.0.0-test'
 
     # Mock bodies run in the caller's scope (run.ps1 has its own script scope),
@@ -51,6 +55,8 @@ BeforeAll {
     function script:Test-FpsElevated { throw 'stub: elevation must be mocked' }
     function script:Get-FpsHostFacts { throw 'stub: the host facts must be mocked' }
     function script:Get-FpsUserSid { throw 'stub: the user SID must be mocked' }
+    function script:Get-FpsSystemDirectory { throw 'stub: the system directory must be mocked' }
+    $script:testSystem = 'C:\Windows\System32'
     $script:testSid = 'S-1-5-21-1111111111-2222222222-3333333333-1001'
 
     # A host the preflight accepts; a test overrides single facts.
@@ -439,7 +445,7 @@ Describe 'tools/build.ps1 -Doctor (the doctor as one lazy module)' {
                 Classes = @(Get-Command Test-FpsDoctorCimClasses -ErrorAction SilentlyContinue).Count
                 # The screen is not part of the lazy module: it needs the bundle's strings.
                 Screen  = $before -eq $false -and [bool](Get-Command Format-FpsDoctorReport -ErrorAction SilentlyContinue)
-                Lines   = @(Format-FpsDoctorOffer -Language tr).Count
+                Lines   = @(Format-FpsClosingMenu -Doctor -Language tr).Count
             }
         }
         $r.Before | Should -BeFalse
@@ -541,14 +547,48 @@ Describe 'tools/build.ps1 security (U7b)' {
     }
 
     It 'N3: -Tag and -BundleUrl with a trailing newline are refused' -ForEach @(
-        @{ Tag = "v1.0`n"; Url = 'https://example.invalid/b.ps1' },
-        @{ Tag = 'v1.0'; Url = "https://example.invalid/b.ps1`n" }
+        @{ Tag = "v1.0`n"; Url = 'https://example.invalid/v1.0/b.ps1' },
+        @{ Tag = 'v1.0'; Url = "https://example.invalid/v1.0/b.ps1`n" }
     ) {
         $dir = Join-Path $TestDrive ('n3-' + [guid]::NewGuid().ToString('N'))
         New-Item -ItemType Directory -Path $dir | Out-Null
         $r = Invoke-FpsBuild -Out (Join-Path $dir 'b.ps1') -Extra @('-RunOut', (Join-Path $dir 'run.ps1'), '-Tag', $Tag, '-BundleUrl', $Url)
         $r.ExitCode | Should -Not -Be 0 -Because ($r.Output -join "`n")
         Test-Path -LiteralPath (Join-Path $dir 'run.ps1') | Should -BeFalse
+    }
+
+    It 'R2r: refuses a -BundleUrl that <Why>, writing nothing' -ForEach @(
+        @{ Why = 'names no tag'; Url = 'https://example.invalid/releases/download/fpstune.ps1' }
+        @{ Why = 'names another tag'; Url = 'https://example.invalid/releases/download/v1.0.1/fpstune.ps1' }
+        @{ Why = 'holds the tag only inside a longer segment'; Url = 'https://example.invalid/releases/download/v1.0.0-rc1/fpstune.ps1' }
+        @{ Why = 'holds the tag only inside the file name'; Url = 'https://example.invalid/releases/download/fpstune-v1.0.0.ps1' }
+        @{ Why = 'holds the tag in another letter case'; Url = 'https://example.invalid/releases/download/V1.0.0/fpstune.ps1' }
+        @{ Why = 'holds the tag only in its query'; Url = 'https://example.invalid/releases/download/fpstune.ps1?tag=/v1.0.0/' }
+    ) {
+        $dir = Join-Path $TestDrive ('r2r-' + [guid]::NewGuid().ToString('N'))
+        New-Item -ItemType Directory -Path $dir | Out-Null
+        $r = Invoke-FpsBuild -Out (Join-Path $dir 'b.ps1') -Extra @('-RunOut', (Join-Path $dir 'run.ps1'), '-Tag', 'v1.0.0', '-BundleUrl', $Url)
+        $r.ExitCode | Should -Not -Be 0 -Because ($r.Output -join "`n")
+        ($r.Output -join "`n") | Should -Match 'v1\.0\.0'
+        ($r.Output -join "`n") | Should -Match '-BundleUrl'
+        @(Get-ChildItem -LiteralPath $dir -Force).Count | Should -Be 0 -Because 'neither the bundle nor run.ps1 is written'
+    }
+
+    It 'R2r: the same check holds without -RunOut' {
+        $dir = Join-Path $TestDrive ('r2r-' + [guid]::NewGuid().ToString('N'))
+        New-Item -ItemType Directory -Path $dir | Out-Null
+        $r = Invoke-FpsBuild -Out (Join-Path $dir 'b.ps1') -Extra @('-Tag', 'v1.0.0', '-BundleUrl', 'https://example.invalid/releases/download/v1.0.1/fpstune.ps1')
+        $r.ExitCode | Should -Not -Be 0 -Because ($r.Output -join "`n")
+        @(Get-ChildItem -LiteralPath $dir -Force).Count | Should -Be 0
+    }
+
+    It 'R2r: builds when the tag is a path segment of -BundleUrl' {
+        $dir = Join-Path $TestDrive ('r2r-' + [guid]::NewGuid().ToString('N'))
+        New-Item -ItemType Directory -Path $dir | Out-Null
+        $url = 'https://example.invalid/releases/download/v1.0.0/fpstune.ps1'
+        $r = Invoke-FpsBuild -Out (Join-Path $dir 'b.ps1') -Extra @('-RunOut', (Join-Path $dir 'run.ps1'), '-Tag', 'v1.0.0', '-BundleUrl', $url)
+        $r.ExitCode | Should -Be 0 -Because ($r.Output -join "`n")
+        [IO.File]::ReadAllText((Join-Path $dir 'run.ps1')).Contains("'$url'") | Should -BeTrue
     }
 
     It 'N4: builds a committed clean tweak tree' {
@@ -609,6 +649,8 @@ Describe 'run.ps1 bootstrap' {
         Mock Get-FpsHostFacts { New-HostFacts }
         $sid = $script:testSid
         Mock Get-FpsUserSid ({ $sid }.GetNewClosure())
+        $system = $script:testSystem
+        Mock Get-FpsSystemDirectory ({ $system }.GetNewClosure())
         Mock Invoke-WebRequest { throw 'network is mocked' }
         $script:savedProtocol = [Net.ServicePointManager]::SecurityProtocol
     }
@@ -655,6 +697,35 @@ Describe 'run.ps1 bootstrap' {
         Should -Invoke Invoke-RestMethod -Times 0 -Exactly
         Should -Invoke Invoke-WebRequest -Times 0 -Exactly
         @(Get-ChildItem -LiteralPath $r.Cwd -Force).Count | Should -Be 0
+    }
+
+    It 'starts powershell.exe by its full path under the system directory, never by a bare name (U5r)' {
+        Mock Test-FpsElevated { $false }
+        Mock Start-Process { }
+        $null = Invoke-FilledRun (New-FilledRun ('0' * 64))
+        Should -Invoke Start-Process -Times 1 -Exactly -ParameterFilter {
+            $FilePath -ceq ($script:testSystem + '\WindowsPowerShell\v1.0\powershell.exe')
+        }
+    }
+
+    It 'starts nothing when the system directory cannot be read (<Name>)' -ForEach @(
+        @{ Name = 'empty'; Answer = '' }, @{ Name = 'nothing'; Answer = $null }
+    ) {
+        $system = $Answer
+        Mock Get-FpsSystemDirectory ({ $system }.GetNewClosure())
+        Mock Test-FpsElevated { $false }
+        Mock Start-Process { }
+        Mock Get-FpsBundleBytes { throw 'must not download before elevation' }
+        $r = Invoke-FilledRun (New-FilledRun ('0' * 64))
+        Should -Invoke Start-Process -Times 0 -Exactly
+        Should -Invoke Get-FpsBundleBytes -Times 0 -Exactly
+        $r.ExitCode | Should -Not -Be 0
+    }
+
+    It 'reads the system directory from Windows, not from the environment or the search path' {
+        $text = Get-RunFunctionText 'Get-FpsSystemDirectory'
+        $text | Should -Match ([regex]::Escape('[Environment]::SystemDirectory'))
+        $text | Should -Not -Match '\$env:'
     }
 
     It 'the re-launch runs this same release: its address is the run.ps1 asset of the pinned tag' {
@@ -1090,8 +1161,9 @@ $state = @($global:FpsE2E.Keys | Sort-Object | ForEach-Object { "$_=$($global:Fp
             (Format-E2E $s.'summary.manualHeading' 1)
             " - $($row.manual.title.$lang)"
             "    3. $($row.manual.steps.$lang[2])"
-            "$((Format-E2E $s.'main.copyPrompt' $s.'main.copyWord').Substring(0, 40))*"
-            '*: '
+            $s.'menu.heading'
+            "  $($s.'main.copyWord')  *"
+            "$($s.'menu.question'): "
         )
         $at = -1
         foreach ($like in $expected) {
@@ -1100,7 +1172,7 @@ $state = @($global:FpsE2E.Keys | Sort-Object | ForEach-Object { "$_=$($global:Fp
             $next | Should -BeGreaterThan $at -Because "'$like' comes after line $at of:`n$($lines -join "`n")"
             $at = $next
         }
-        $at | Should -Be ($lines.Count - 1) -Because 'the report question is the last thing on the screen'
+        $at | Should -Be ($lines.Count - 1) -Because 'the closing menu is the last thing on the screen'
     }
 
     It 'typing anything at the first question changes nothing' {

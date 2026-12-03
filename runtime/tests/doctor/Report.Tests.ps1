@@ -126,14 +126,6 @@ Describe 'Doctor report' {
     }
 
     Context 'the questions and the progress lines' {
-        It 'offers the doctor in one question that says what happens and how to leave' {
-            $lines = @(Format-FpsDoctorOffer -Seconds 60 -Language en)
-            $lines[0] | Should -BeExactly ''
-            $text = ($lines | Select-Object -Skip 1) -join ' '
-            $text | Should -BeExactly 'Does a game stutter or run slowly? Start the game, come back to this window, type d and press Enter. fpstune then measures this PC for 60 seconds while you play. It changes nothing without asking. To finish now, just press Enter'
-            foreach ($line in $lines) { $line.Length | Should -BeLessOrEqual 78 }
-        }
-
         It 'asks before the PresentMon download with its version and its measured size (<_>)' -ForEach @('en', 'tr') {
             $pin = @{ Version = '2.5.1'; Url = 'https://example.invalid/p.exe'; Bytes = 956768; Sha256 = 'x' }
             $lines = @(Format-FpsDoctorConsent -Pin $pin -Language $_)

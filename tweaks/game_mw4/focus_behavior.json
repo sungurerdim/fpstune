@@ -1,0 +1,33 @@
+{
+  "kind": "manual",
+  "title": {
+    "en": "Set Focus to Hold in Modern Warfare 4",
+    "tr": "Modern Warfare 4'te Odaklanma ayarını Basılı Tut yap"
+  },
+  "why": {
+    "en": "Focus steadies a scoped weapon, and on Hold it lasts only while the key is down, so you decide when it starts and ends. The game keeps this choice where the tool cannot write, so it is a step for you.",
+    "tr": "Odaklanma dürbünlü silahı sabit tutar ve Basılı Tut seçiliyken yalnızca tuş basılıyken sürer; ne zaman başlayıp biteceğine sen karar verirsin. Oyun bu seçimi aracın yazamadığı bir yerde tutar, bu yüzden bu adım sana kalır."
+  },
+  "risk": "low",
+  "sources": [
+    "https://www.dexerto.com/wikis/modern-warfare-4/mouse-keyboard-settings/",
+    "https://tech.yahoo.com/gaming/articles/best-settings-modern-warfare-4-150836634.html"
+  ],
+  "gain": [
+    "experience"
+  ],
+  "perUser": true,
+  "applicable": "@(Get-FpsMw4File -Kind profile).Count -gt 0",
+  "steps": {
+    "en": [
+      "Open the game settings and go to Keyboard and Mouse.",
+      "Open the Combat section and its advanced settings.",
+      "Find Focus Behavior and choose Hold."
+    ],
+    "tr": [
+      "Oyun ayarlarını aç ve Klavye ve Fare bölümüne git.",
+      "Savaş bölümünü ve gelişmiş ayarlarını aç.",
+      "Odaklanma Davranışı seçeneğini bul ve Basılı Tut değerini seç."
+    ]
+  }
+}

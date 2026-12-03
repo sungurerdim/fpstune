@@ -260,6 +260,17 @@ Describe 'site.ps1 rows' {
         }
     }
 
+    It 'orders the categories as runtime/strings lists them, in the list and in the links' {
+        foreach ($lang in $script:langs) {
+            $present = @([regex]::Matches($script:pages[$lang], '<section class="category" id="cat-([a-z0-9_]+)"') | ForEach-Object { $_.Groups[1].Value })
+            $wanted = @($script:runtimeStrings[$lang].PSObject.Properties.Name | Where-Object { $_ -clike 'category.*' } | ForEach-Object { $_.Substring(9) } | Where-Object { $present -ccontains $_ })
+            $present | Should -Be $wanted
+            @([regex]::Matches($script:pages[$lang], '<li><a href="#cat-([a-z0-9_]+)"') | ForEach-Object { $_.Groups[1].Value }) | Should -Be $wanted
+            $select = [regex]::Match($script:pages[$lang], '(?s)<select id="f-category">.*?</select>').Value
+            @([regex]::Matches($select, '<option value="([a-z0-9_]+)">') | ForEach-Object { $_.Groups[1].Value }) | Should -Be $wanted
+        }
+    }
+
     It 'names the gain kinds with the words the console prints, as a filter and on the row' {
         foreach ($lang in $script:langs) {
             $page = $script:pages[$lang]

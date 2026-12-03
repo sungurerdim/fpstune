@@ -239,8 +239,8 @@ runtime/
   Summary.ps1     pure Format-* functions for every screen line, 80 columns.
   Apply.ps1       restore point, apply, verify by re-detect, revert; reason codes.
   Journal.ps1     this run's record, in memory; never a setting value.
-  Main.ps1        the flow: detect, summary, Enter, advanced question, report copy,
-                  cleanup offer, doctor offer.
+  Main.ps1        the flow: detect, summary, Enter, advanced question, closing menu
+                  (report copy, cleanup, doctor).
   GameConfig.ps1  the one reader and writer of a game's own config file.
   Native.ps1      the one in-memory caller of a system library export (D-24); a
                   lazy module, loaded only for a row that says needs: native.

@@ -2,8 +2,8 @@
   "stream": "game_mw3",
   "ids": [
     {"id": "game_config:mw3:ads_fov_scaling", "state": "dropped", "reason": "Held for the aim source table (#129 M1): field of view while aiming is a preference, the old evidence level was 'likely', and no file read on record states what the game ships."},
-    {"id": "game_config:mw3:ads_hold_breath_sensitivity", "state": "ported", "row": "game_mw3:ads_hold_breath_sensitivity"},
-    {"id": "game_config:mw3:ads_sensitivity", "state": "ported", "row": "game_mw3:ads_sensitivity"},
+    {"id": "game_config:mw3:ads_hold_breath_sensitivity", "state": "dropped", "reason": "Owner decision 2026-12-03: the multiplier is a preference a player may lower on purpose, and a guard at 1.00 would change the aim feel for no frame or latency gain."},
+    {"id": "game_config:mw3:ads_sensitivity", "state": "dropped", "reason": "Owner decision 2026-12-03: the multiplier is a preference a player may lower on purpose, and a guard at 1.00 would change the aim feel for no frame or latency gain."},
     {"id": "game_config:mw3:ads_timing_sensitivity", "state": "dropped", "reason": "Held by the port notes of #129: the file writes 0 to 2 with no names, so which number is which timing is unconfirmed."},
     {"id": "game_config:mw3:ads_zoom_sensitivity", "state": "dropped", "reason": "Held like its MW4 sibling (#129 port notes: per-zoom multipliers have fewer than 2 sources); it is six keys, and the schema names no compound for them."},
     {"id": "game_config:mw3:anisotropic", "state": "dropped", "reason": "Target equals the game default: as a guard it would raise a player's Low to Normal, a frame cost with no measurement (Product Goal 5), and no source gives a lower value."},

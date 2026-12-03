@@ -154,7 +154,6 @@ Describe 'game_mw4 rows' {
     BeforeDiscovery {
         $script:mw4Cases = @(
         @{ Row = 'absolute_target_resolution'; Files = 'g'; Keys = @('AbsoluteTargetResolution@0'); Guard = $true; Start = '720P'; Target = 'none'; Stock = 'none' },
-        @{ Row = 'ads_sensitivity'; Files = 'p'; Keys = @('ADSSensitivity@1'); Guard = $true; Start = '0.850000'; Target = '1.000000'; Stock = '1.000000' },
         @{ Row = 'ads_timing_sensitivity'; Files = 'p'; Keys = @('ADSTimingSensitivity@1'); Guard = $false; Start = 'interpolated'; Target = 'immediately'; Stock = 'interpolated' },
         @{ Row = 'anisotropic'; Files = 'g'; Keys = @('TextureFilter@0'); Guard = $false; Start = 'aniso 8x'; Target = 'aniso 2x'; Stock = 'aniso 8x' },
         @{ Row = 'aspect_ratio'; Files = 'g'; Keys = @('AspectRatio@0'); Guard = $true; Start = '5:4'; Target = 'auto'; Stock = 'auto' },
@@ -433,7 +432,6 @@ Describe 'game_mw4 aim rows (#129 M2)' {
     }
 
     It '<Row>: changes how aiming feels, so it is offered apart with its cost' -ForEach @(
-        @{ Row = 'ads_sensitivity' }
         @{ Row = 'ads_timing_sensitivity' }
     ) {
         $file = [IO.Path]::Combine((Split-Path -Parent (Split-Path -Parent (Split-Path -Parent $PSScriptRoot))), 'tweaks', 'game_mw4', "$Row.json")

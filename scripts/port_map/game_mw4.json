@@ -4,7 +4,7 @@
     {"id": "game_config:mw4:absolute_target_resolution", "state": "ported", "row": "game_mw4:absolute_target_resolution", "unit": "G8"},
     {"id": "game_config:mw4:ads_fov_scaling", "state": "pending-owner", "unit": "M2", "note": "Needs the installed game. Three pages give ADS Field of View as Affected (tweaks/aim_sources.md), but which boolean of ADSFovScaling@0 the menu shows as Affected is on no page, and a wrong guess would write the opposite. Read the line with the menu on Affected, then: an advanced guard, or no row because the view while aiming is a preference?"},
     {"id": "game_config:mw4:ads_hold_breath_sensitivity", "state": "dropped", "unit": "M2", "reason": "Aim source table (#129 M1, tweaks/aim_sources.md): no page gives the mouse value, and the controller pages split between 1.00 and 0.90."},
-    {"id": "game_config:mw4:ads_sensitivity", "state": "ported", "row": "game_mw4:ads_sensitivity", "unit": "M2"},
+    {"id": "game_config:mw4:ads_sensitivity", "state": "dropped", "reason": "Owner decision 2026-12-03: the multiplier is a preference a player may lower on purpose, and a guard at 1.00 would change the aim feel for no frame or latency gain."},
     {"id": "game_config:mw4:ads_timing_sensitivity", "state": "ported", "row": "game_mw4:ads_timing_sensitivity", "unit": "G8"},
     {"id": "game_config:mw4:ads_zoom_sensitivity", "state": "dropped", "unit": "G8", "reason": "Held (#129 port notes): per-zoom multipliers have fewer than 2 sources."},
     {"id": "game_config:mw4:alt_shell_shock", "state": "dropped", "unit": "G8", "reason": "Changes what the player hears on one unsourced claim; the game's file gives no value to prefer."},

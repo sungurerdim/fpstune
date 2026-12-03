@@ -1073,6 +1073,48 @@ Describe 'The cleanup screen (#133 K1)' {
     }
 }
 
+Describe 'Format-FpsClosingMenu (one closing question)' {
+    It 'returns nothing when nothing is offered' {
+        @(Format-FpsClosingMenu -Language en).Count | Should -Be 0
+    }
+
+    It 'lists each offered choice once, its word first, and ends in the question (<_>)' -ForEach @('en', 'tr') {
+        $s = Read-Strings $_
+        $lines = @(Format-FpsClosingMenu -Copy -Clean -Doctor -Seconds 60 -Language $_)
+        $lines[0] | Should -BeExactly ''
+        $lines[1] | Should -BeExactly $s.'menu.heading'
+        $lines[-1] | Should -BeExactly $s.'menu.question'
+        $starts = @($lines | Where-Object { $_ -cmatch '^  \S' } | ForEach-Object { ($_.Trim() -split '\s+')[0] })
+        $starts | Should -Be @($s.'main.copyWord', $s.'main.cleanWord', $s.'doctor.word')
+        ($lines -join ' ').Contains('60') | Should -BeTrue -Because 'the choice says how long the measurement takes'
+    }
+
+    It 'leaves out what is not offered' {
+        $s = Read-Strings 'en'
+        $lines = @(Format-FpsClosingMenu -Doctor -Language en)
+        @($lines | Where-Object { $_ -cmatch '^  \S' }).Count | Should -Be 1
+        $lines[2] | Should -BeLike "  $($s.'doctor.word')  *"
+    }
+
+    It 'starts every description in the same column, and wrapped lines hang under it (<_>)' -ForEach @('en', 'tr') {
+        $s = Read-Strings $_
+        $lines = @(Format-FpsClosingMenu -Copy -Clean -Doctor -Language $_)
+        $column = 2 + (@($s.'main.copyWord', $s.'main.cleanWord', $s.'doctor.word') | ForEach-Object { $_.Length } | Measure-Object -Maximum).Maximum + 2
+        $body = @($lines[2..($lines.Count - 2)])
+        $body.Count | Should -BeGreaterThan 3 -Because 'a description is longer than one line'
+        foreach ($line in $body) {
+            $line.Substring($column, 1) | Should -Not -BeExactly ' ' -Because $line
+            $line.Substring($column - 2, 2) | Should -BeExactly '  ' -Because $line
+        }
+    }
+
+    It 'keeps every line within 80 columns and the question within 78 (<_>)' -ForEach @('en', 'tr') {
+        $lines = @(Format-FpsClosingMenu -Copy -Clean -Doctor -Language $_)
+        foreach ($line in $lines) { $line.Length | Should -BeLessOrEqual 80 -Because $line }
+        $lines[-1].Length | Should -BeLessOrEqual 78
+    }
+}
+
 Describe 'Summary.ps1 surface' {
     It 'has no function that prints: Main owns the one Write-FpsLine' {
         Get-Command Show-FpsSummary -ErrorAction SilentlyContinue | Should -BeNullOrEmpty

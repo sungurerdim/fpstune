@@ -48,13 +48,31 @@ BeforeAll {
         }
         -1
     }
-    # The last line printed before the report question (a blank line leads it in),
-    # or the last event when that question was not asked.
+    # The last line printed before the closing menu (a blank line leads it in),
+    # or the last event when the menu was not shown.
     function script:Get-ClosingEnd {
-        $question = @(Format-FpsWrapped -Text (Format-One 'main.copyPrompt' $script:s.'main.copyWord') -Width 78)
-        $at = $script:events.IndexOf("LINE $($question[0])")
+        $at = $script:events.IndexOf("LINE $($script:s.'menu.heading')")
         if ($at -lt 0) { return $script:events[-1] }
         $script:events[$at - 2]
+    }
+    # The index of the Read-Host of the n-th closing menu (0 is the first), or -1.
+    function script:Find-Menu([int]$Nth = 0) {
+        $seen = -1
+        for ($n = 0; $n -lt $script:events.Count; $n++) {
+            if ($script:events[$n] -cne "PROMPT $($script:s.'menu.question')") { continue }
+            $seen++
+            if ($seen -eq $Nth) { return $n }
+        }
+        -1
+    }
+    # The words the n-th closing menu offers, in order.
+    function script:Get-MenuWords([int]$Nth = 0) {
+        $end = Find-Menu $Nth
+        $words = @()
+        for ($n = $end - 1; $n -ge 0 -and $script:events[$n] -cne "LINE $($script:s.'menu.heading')"; $n--) {
+            if ($script:events[$n] -cmatch '^LINE   (\S+)') { $words = @($Matches[1]) + $words }
+        }
+        , $words
     }
     function script:Find-Event([string]$Like) {
         for ($n = 0; $n -lt $script:events.Count; $n++) { if ($script:events[$n] -clike $Like) { return $n } }
@@ -181,7 +199,7 @@ Describe 'Invoke-FpsMain' {
             $script:states = @((New-State 'a:low'), (New-State 'a:mod' 'will-fix' 'moderate'))
             $script:answers.Enqueue('')
             Invoke-FpsMain
-            (Get-Prompts).Count | Should -Be 2 -Because 'the fix question, then the report question'
+            (Get-Prompts).Count | Should -Be 2 -Because 'the fix question, then the closing menu'
             @(Get-Applied).Count | Should -Be 1
         }
 
@@ -189,7 +207,7 @@ Describe 'Invoke-FpsMain' {
             $script:states = @((New-State 'a:low'), (New-State 'a:adv' 'will-fix' 'advanced' 'NOTE-OF-ADV'))
             $script:answers.Enqueue(''); $script:answers.Enqueue($_)
             Invoke-FpsMain
-            (Get-Prompts).Count | Should -Be 3 -Because 'the fix question, the advanced question, then the report question'
+            (Get-Prompts).Count | Should -Be 3 -Because 'the fix question, the advanced question, then the closing menu'
             Get-Applied | Should -Be @('APPLY a:low lang=en allow=False')
             $script:events | Should -Contain ('LINE ' + $script:s.'main.advancedSkipped')
         }
@@ -479,7 +497,8 @@ Describe 'the report copy at the end of a run (#130 U3)' {
         Mock Get-FpsState { $script:states }
         Mock Get-FpsRestoreCapability { 'enabled' }
         Mock Write-FpsLine { foreach ($l in @($Lines)) { $script:events.Add("LINE $l") } }
-        Mock Read-Host { $script:events.Add("PROMPT $Prompt"); $script:answers.Dequeue() }
+        Mock Read-Host { $script:events.Add("PROMPT $Prompt"); if ($script:answers.Count -gt 0) { $script:answers.Dequeue() } else { '' } }
+        Mock Test-FpsCleanupOffered { $false }
         Mock Copy-FpsReport { if ($script:copyThrows) { throw 'clipboard is busy' }; $script:copied = @($Lines) }
         Mock Invoke-FpsApply {
             $out = foreach ($state in $Rows) {
@@ -490,9 +509,10 @@ Describe 'the report copy at the end of a run (#130 U3)' {
             }
             [pscustomobject]@{ Stopped = $false; RestorePointState = 'created'; RebootNeeded = $true; Rows = @($out) }
         }
+        # The closing menu that offers the report, or -1.
         function script:Find-Copy {
-            $wrapped = @(Format-FpsWrapped -Text ([string]::Format($script:s.'main.copyPrompt', $script:s.'main.copyWord')) -Width 78)
-            $script:events.IndexOf("PROMPT $($wrapped[-1])")
+            if ((Find-Menu) -ge 0 -and (Get-MenuWords) -ccontains $script:s.'main.copyWord') { return (Find-Menu) }
+            -1
         }
     }
 
@@ -508,6 +528,48 @@ Describe 'the report copy at the end of a run (#130 U3)' {
         $text.Contains('REVERT-COMMAND-OF-BAD') | Should -BeFalse -Because 'a setting that was not changed has nothing to undo'
         $text.Contains('RAW-EXCEPTION-TEXT') | Should -BeFalse
         $script:events[-1] | Should -BeExactly ('LINE ' + $script:s.'main.copied')
+        (Find-Menu 1) | Should -Be -1 -Because 'nothing else was on offer, so the run ends'
+    }
+
+    It 'ends the run with one question that offers the report, the cleanup and the doctor together' {
+        Mock Test-FpsCleanupOffered { $true }
+        Mock Test-FpsDoctorOffered { $true }
+        Mock Invoke-FpsCleanup { $script:events.Add('CLEANUP') }
+        Mock Invoke-FpsDoctor { $script:events.Add('DOCTOR') }
+        $script:answers.Enqueue('')
+        Invoke-FpsMain
+        (Get-Prompts).Count | Should -Be 2 -Because 'the fix question, then one closing menu'
+        (Get-MenuWords) | Should -Be @($script:s.'main.copyWord', $script:s.'main.cleanWord', $script:s.'doctor.word')
+        (Find-Menu) | Should -Be ($script:events.Count - 1)
+    }
+
+    It 'takes a used choice off the menu, and the doctor ends the run' {
+        Mock Test-FpsCleanupOffered { $true }
+        Mock Test-FpsDoctorOffered { $true }
+        Mock Invoke-FpsCleanup { $script:events.Add('CLEANUP') }
+        Mock Invoke-FpsDoctor { $script:events.Add('DOCTOR') }
+        foreach ($a in '', 'c', ' Clean ', 'D') { $script:answers.Enqueue($a) }
+        Invoke-FpsMain
+        (Get-MenuWords 1) | Should -Be @($script:s.'main.cleanWord', $script:s.'doctor.word')
+        (Get-MenuWords 2) | Should -Be @($script:s.'doctor.word')
+        $script:events.IndexOf('CLEANUP') | Should -BeGreaterThan (Find-Menu 1)
+        $script:events[-1] | Should -BeExactly 'DOCTOR'
+        (Find-Menu 3) | Should -Be -1
+    }
+
+    It 'shows the menu again on an answer it does not know, and does nothing' {
+        $script:answers.Enqueue(''); $script:answers.Enqueue('copy'); $script:answers.Enqueue('')
+        Invoke-FpsMain
+        (Find-Menu 1) | Should -BeGreaterThan (Find-Menu 0)
+        (Get-MenuWords 1) | Should -Be (Get-MenuWords 0)
+        Should -Invoke Copy-FpsReport -Times 0 -Exactly
+    }
+
+    It 'keeps the report on the menu when the clipboard refused, so it can be tried again' {
+        $script:copyThrows = $true
+        $script:answers.Enqueue(''); $script:answers.Enqueue('c'); $script:answers.Enqueue('')
+        Invoke-FpsMain
+        (Get-MenuWords 1) | Should -Be @($script:s.'main.copyWord')
     }
 
     It 'copies nothing on any other answer (<_>)' -ForEach @('', 'n', 'copy') {
@@ -521,7 +583,7 @@ Describe 'the report copy at the end of a run (#130 U3)' {
         $script:copyThrows = $true
         $script:answers.Enqueue(''); $script:answers.Enqueue('c')
         { Invoke-FpsMain } | Should -Not -Throw
-        $script:events[-1] | Should -BeExactly ('LINE ' + $script:s.'main.copyFailed')
+        $script:events | Should -Contain ('LINE ' + $script:s.'main.copyFailed')
     }
 
     It 'does not ask when nothing was applied (<Name>)' -ForEach @(@{ Name = 'cancelled'; Answer = 'n' }, @{ Name = 'nothing to fix'; Answer = $null }) {
@@ -592,9 +654,10 @@ Describe 'the cleanup offer and screen (#133 K1, K2)' {
             }
             [pscustomobject]@{ Stopped = $false; RestorePointState = 'not-needed'; RebootNeeded = $false; Rows = @($out) }
         }
+        # The closing menu that offers the cleanup, or -1.
         function script:Find-Offer {
-            $wrapped = @(Format-FpsWrapped -Text (Format-One 'main.cleanOffer' $script:s.'main.cleanWord') -Width 78)
-            $script:events.IndexOf("PROMPT $($wrapped[-1])")
+            if ((Find-Menu) -ge 0 -and (Get-MenuWords) -ccontains $script:s.'main.cleanWord') { return (Find-Menu) }
+            -1
         }
     }
 
@@ -734,7 +797,8 @@ Describe 'the doctor offer at the end of Invoke-FpsMain' {
         Mock Get-FpsState { $script:states }
         Mock Get-FpsRestoreCapability { 'enabled' }
         Mock Write-FpsLine { foreach ($l in @($Lines)) { $script:events.Add("LINE $l") } }
-        Mock Read-Host { $script:events.Add("PROMPT $Prompt"); $script:answers.Dequeue() }
+        Mock Read-Host { $script:events.Add("PROMPT $Prompt"); if ($script:answers.Count -gt 0) { $script:answers.Dequeue() } else { '' } }
+        Mock Test-FpsCleanupOffered { $false }
         Mock Invoke-FpsApply { throw 'nothing is applied in these tests' }
         Mock Invoke-FpsDoctor { $script:events.Add('DOCTOR') }
     }
@@ -743,7 +807,8 @@ Describe 'the doctor offer at the end of Invoke-FpsMain' {
     It 'asks once, after the closing lines, and Enter ends the run' {
         $script:answers.Enqueue('')
         Invoke-FpsMain
-        $offer = Find-Question (Format-One 'doctor.offer' $script:s.'doctor.word', 60)
+        $offer = Find-Menu
+        (Get-MenuWords) | Should -Be @($script:s.'doctor.word')
         $offer | Should -BeGreaterThan (Find-Event "LINE $(@(Format-FpsWrapped -Text $script:s.'closing.nothing')[0])*") -Because 'the offer is the last thing on the screen'
         $offer | Should -Be ($script:events.Count - 1)
         (Get-Prompts).Count | Should -Be 1

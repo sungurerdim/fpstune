@@ -439,7 +439,7 @@ Describe 'tools/build.ps1 -Doctor (the doctor as one lazy module)' {
                 Classes = @(Get-Command Test-FpsDoctorCimClasses -ErrorAction SilentlyContinue).Count
                 # The screen is not part of the lazy module: it needs the bundle's strings.
                 Screen  = $before -eq $false -and [bool](Get-Command Format-FpsDoctorReport -ErrorAction SilentlyContinue)
-                Lines   = @(Format-FpsDoctorOffer -Language tr).Count
+                Lines   = @(Format-FpsClosingMenu -Doctor -Language tr).Count
             }
         }
         $r.Before | Should -BeFalse
@@ -1090,8 +1090,9 @@ $state = @($global:FpsE2E.Keys | Sort-Object | ForEach-Object { "$_=$($global:Fp
             (Format-E2E $s.'summary.manualHeading' 1)
             " - $($row.manual.title.$lang)"
             "    3. $($row.manual.steps.$lang[2])"
-            "$((Format-E2E $s.'main.copyPrompt' $s.'main.copyWord').Substring(0, 40))*"
-            '*: '
+            $s.'menu.heading'
+            "  $($s.'main.copyWord')  *"
+            "$($s.'menu.question'): "
         )
         $at = -1
         foreach ($like in $expected) {
@@ -1100,7 +1101,7 @@ $state = @($global:FpsE2E.Keys | Sort-Object | ForEach-Object { "$_=$($global:Fp
             $next | Should -BeGreaterThan $at -Because "'$like' comes after line $at of:`n$($lines -join "`n")"
             $at = $next
         }
-        $at | Should -Be ($lines.Count - 1) -Because 'the report question is the last thing on the screen'
+        $at | Should -Be ($lines.Count - 1) -Because 'the closing menu is the last thing on the screen'
     }
 
     It 'typing anything at the first question changes nothing' {

@@ -13,7 +13,8 @@
 # it) are inlined, so a page opens from disk and can be saved or sent alone.
 # The pages load nothing from another host. Every value taken from a tweak
 # file or from a strings file is HTML-encoded. The output is deterministic:
-# rows in ordinal id order, no timestamp, UTF-8 without BOM, LF line endings.
+# categories in the order of runtime/strings, rows in ordinal id order inside
+# each, no timestamp, UTF-8 without BOM, LF line endings.
 #
 # The page's own text lives in site/strings.json, because a .ps1 file is ASCII
 # only and the Turkish text is not. Category and gain names are not copied
@@ -229,8 +230,18 @@ function Format-Options($Map, [string[]]$Keys) {
 }
 
 function Format-Page([string]$Template, $S, [string]$Lang, $Rows, [string]$OtherLang, [string]$OtherHref) {
+    # Categories in the order runtime/strings names them (power first, games and
+    # cleanup last), not in id order; one the strings do not name comes last and
+    # stops the build below.
+    $present = New-Object 'System.Collections.Generic.List[string]'
+    foreach ($row in $Rows) { if (-not $present.Contains($row.Category)) { $present.Add($row.Category) } }
     $categories = New-Object 'System.Collections.Generic.List[string]'
-    foreach ($row in $Rows) { if (-not $categories.Contains($row.Category)) { $categories.Add($row.Category) } }
+    foreach ($p in $S.runtime.PSObject.Properties) {
+        if (-not $p.Name.StartsWith('category.', [StringComparison]::Ordinal)) { continue }
+        $key = $p.Name.Substring(9)
+        if ($present.Contains($key)) { $categories.Add($key) }
+    }
+    foreach ($category in $present) { if (-not $categories.Contains($category)) { $categories.Add($category) } }
 
     $gainKeys = New-Object 'System.Collections.Generic.List[string]'
     $sections = foreach ($category in $categories) {

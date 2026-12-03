@@ -189,16 +189,24 @@ function Get-FpsDoctorProcessVerdict {
     }
 
     $background = New-Object Collections.Generic.List[object]
+    $suites = [ordered]@{}
     foreach ($process in $processes) {
         if ($process.IsGame) { continue }
         $suite = $script:FpsDoctorPeripheralSuites[$process.Name.ToLowerInvariant()]
         $costly = ($null -ne $process.CpuShare -and $process.CpuShare.Median -ge $script:FpsDoctorBackgroundCpuShare)
         if ($suite) {
-            $severity = 'info'
-            if ($costly) { $severity = 'warning' }
-            $findings.Add((New-FpsDoctorFinding -Code 'peripheral_suite' -Severity $severity -Subject $suite -Measured @{ Process = $process.Name; ProcessId = $process.ProcessId; CpuShare = $process.CpuShare; Samples = $process.Samples }))
+            # A suite runs as several processes of one name: it is named once, by its costliest.
+            $share = [double]-1
+            if ($null -ne $process.CpuShare -and $null -ne $process.CpuShare.Median) { $share = [double]$process.CpuShare.Median }
+            if (-not $suites.Contains($suite) -or $share -gt $suites[$suite].Share) { $suites[$suite] = @{ Share = $share; Process = $process; Costly = $costly } }
         }
         elseif ($costly) { $background.Add($process) }
+    }
+    foreach ($suite in $suites.Keys) {
+        $process = $suites[$suite].Process
+        $severity = 'info'
+        if ($suites[$suite].Costly) { $severity = 'warning' }
+        $findings.Add((New-FpsDoctorFinding -Code 'peripheral_suite' -Severity $severity -Subject $suite -Measured @{ Process = $process.Name; ProcessId = $process.ProcessId; CpuShare = $process.CpuShare; Samples = $process.Samples }))
     }
     $ranked = @($background | Sort-Object -Property @{ Expression = { $_.CpuShare.Median }; Descending = $true }, @{ Expression = { $_.ProcessId } })
     foreach ($process in @($ranked | Select-Object -First $script:FpsDoctorBackgroundMax)) {

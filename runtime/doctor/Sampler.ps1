@@ -293,7 +293,7 @@ function Invoke-FpsDoctorSampling {
         [int]$IntervalSeconds = 1,
         [bool]$RequireGame = $true,
         [scriptblock]$FindGame = { Read-FpsDoctorGame },
-        [scriptblock]$Sleep = { param($Duration) Start-Sleep -Seconds $Duration },
+        [scriptblock]$Sleep = { param($Duration) Start-Sleep -Milliseconds ([int][Math]::Ceiling(1000 * [double]$Duration)) },
         [scriptblock]$Clock
     )
     if ($IntervalSeconds -lt 1) { $IntervalSeconds = 1 }
@@ -326,7 +326,10 @@ function Invoke-FpsDoctorSampling {
                 if ($null -eq $sample) { $sample = New-FpsDoctorUnmeasured 'reader-failed' }
                 $samples[$name].Add($sample)
             }
-            & $Sleep $IntervalSeconds
+            # Only what is left of the interval: the reads themselves take time.
+            $wait = (($tick + 1) * $IntervalSeconds) - [double](& $Clock)
+            if ($wait -lt 0) { $wait = [double]0 }
+            & $Sleep $wait
         }
         $elapsed = [double](& $Clock)
     }

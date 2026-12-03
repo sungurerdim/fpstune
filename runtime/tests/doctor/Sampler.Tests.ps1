@@ -175,9 +175,17 @@ Describe 'Doctor sampler' {
             $script:slept | Should -Be 60
         }
         It 'stops at the length asked for when a tick takes longer than its interval' {
-            $slow = { param($Duration) $script:now += 3 }
-            $run = Invoke-FpsDoctorSampling -Readers @{ a = { [pscustomobject]@{ Ok = $true } } } -Seconds 9 -FindGame $script:found -Sleep $slow -Clock $script:clock
+            $slow = { $script:now += 3; [pscustomobject]@{ Ok = $true } }
+            $run = Invoke-FpsDoctorSampling -Readers @{ a = $slow } -Seconds 9 -FindGame $script:found -Sleep $script:sleep -Clock $script:clock
             $run.Samples['a'].Count | Should -Be 3
+        }
+        It 'keeps the interval when the readers themselves take time' {
+            # Seen on a real PC: reads took over a second, a full sleep was added, and a
+            # one-second interval became more than two. The sleep is only what is left.
+            $busy = { $script:now += 0.4; [pscustomobject]@{ Ok = $true; Reason = '' } }
+            $run = Invoke-FpsDoctorSampling -Readers @{ a = $busy } -Seconds 10 -FindGame $script:found -Sleep $script:sleep -Clock $script:clock
+            $run.Samples['a'].Count | Should -Be 10
+            [Math]::Round($script:slept, 3) | Should -Be 6
         }
         It 'records a reader that throws as not measured and goes on' {
             $readers = [ordered]@{ bad = { throw 'boom' }; good = { [pscustomobject]@{ Ok = $true; Reason = '' } } }

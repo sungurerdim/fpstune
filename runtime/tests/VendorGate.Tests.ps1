@@ -27,7 +27,8 @@ Describe 'VendorGate' {
         $script:fixtures = Join-Path $PSScriptRoot 'fixtures/native'
         function Read-Adapters([string]$Name) {
             $text = [IO.File]::ReadAllText((Join-Path $script:fixtures "$Name.json"), (New-Object Text.UTF8Encoding($false)))
-            , @($text | ConvertFrom-Json)
+            # Windows PowerShell 5.1 hands a JSON array over as one object; unroll it.
+            , @($text | ConvertFrom-Json | ForEach-Object { $_ })
         }
     }
     BeforeEach { Clear-FpsGpuAdapters }

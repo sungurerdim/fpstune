@@ -140,6 +140,12 @@ Describe 'Doctor processes and memory' {
             $found[0].Measured.Process | Should -BeExactly 'iCUE'
             $found[0].Measured.CpuShare.Median | Should -Be 1
         }
+        It 'names a suite once when it runs as several processes, by its costliest one' {
+            $processes = $script:quiet + @((New-Proc 'iCUE' 1200 0), (New-Proc 'iCUE' 1201 8), (New-Proc 'iCUE' 1202 0))
+            $found = @((Get-FpsDoctorProcessVerdict -Samples (New-Sample -Processes $processes -Count 10) -GameProcessId 700).Findings | Where-Object { $_.Code -ceq 'peripheral_suite' })
+            $found.Count | Should -Be 1
+            $found[0].Measured.ProcessId | Should -Be 1201
+        }
         It 'warns once, as the suite, when the suite is also the costly process' {
             $processes = $script:quiet + @((New-Proc 'SignalRgb' 1200 120))
             $result = Get-FpsDoctorProcessVerdict -Samples (New-Sample -Processes $processes -Count 10) -GameProcessId 700

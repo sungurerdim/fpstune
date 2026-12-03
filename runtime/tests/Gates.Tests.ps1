@@ -1356,6 +1356,8 @@ Describe 'PU1 a row on the user''s own state is marked perUser' {
         @{ Field = 'detect'; Command = '[string](Test-Path -LiteralPath "$HOME\FpsTuneFixture")' }
         @{ Field = 'detect'; Command = '[string](Test-Path -LiteralPath (Join-Path $env:TEMP ''FpsTuneFixture''))' }
         @{ Field = 'detect'; Command = '[string](Test-Path -LiteralPath ([Environment]::GetFolderPath(''MyDocuments'')))' }
+        @{ Field = 'detect'; Command = '[string](Test-Path -LiteralPath (Join-Path @(Get-FpsSteamLibrary)[0] ''config''))' }
+        @{ Field = 'apply'; Command = '$d = Get-FpsSteamAppDir -AppId ''730''; Set-ItemProperty -Path ''HKLM:\SOFTWARE\FpsTuneFixture'' -Name Value -Value $d' }
     ) {
         $root = New-GateRoot -Overlay 'pu1'
         Edit-GateJson $root $script:pu1Row {

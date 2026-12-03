@@ -92,6 +92,17 @@ Describe 'launcher rows' {
             $pc.Log.Count | Should -Be 0
         }
 
+        # G2r: Steam's folder is found through the launcher's record, the user's
+        # own hive included, and other accounts can write in it.
+        It 'is the user''s own state: not read or written when another account approved the elevation' {
+            $pc = New-SteamPc 'steam_config.vdf'
+            $before = Get-ConfigText
+            $r = Test-FpsRow $Row $pc -OtherUser
+            $r.Before | Should -Be 'not-applicable'
+            $pc.Log.Count | Should -Be 0
+            Get-ConfigText | Should -BeExactly $before
+        }
+
         It 'reads unreadable, never right, when the file is broken' {
             $pc = New-SteamPc 'steam_config.vdf'
             [IO.File]::WriteAllText($script:config, (Get-ConfigText).TrimEnd().TrimEnd('}'), $script:utf8)

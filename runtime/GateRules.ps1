@@ -78,7 +78,8 @@
 #       row (which exists and is that vendor's) or a gap with a reason (C10);
 #       a row whose applicable asks Test-FpsRenderingVendor names that vendor
 #   PU1 a row whose detect, target, instances, apply or revert names the
-#       user's own state (HKCU, the profile folders) says perUser: true
+#       user's own state (HKCU, the profile folders, or a Steam locator, which
+#       falls back to the user's hive) says perUser: true
 #   IN1 an instance id is not an order-dependent number or a name, and an
 #       adapter row is keyed by PnPDeviceID (C5)
 #   CL1 a cleanup row deletes what it measured and claims no size. A row whose
@@ -157,8 +158,10 @@ $script:at1Call = @(@('Emit', 'Calli'), @('Dynamic', 'Method')) | ForEach-Object
 $script:nativeModule = 'runtime/Native.ps1'
 # NX1: the one accepted spelling of a native tool.
 $script:system32Re = '^\$env:SystemRoot\\System32\\[A-Za-z0-9_-]+\.exe$'
-# PU1: the signed-in user's own registry hive and profile folders.
-$script:perUserRe = '(?i)\bHKCU:|HKEY_CURRENT_USER|\$env:(USERPROFILE|APPDATA|LOCALAPPDATA|TEMP|TMP|HOMEPATH|OneDrive)\b|\$HOME\b|GetFolderPath'
+# PU1: the signed-in user's own registry hive and profile folders, and the
+# Steam locators of runtime/GameConfig.ps1, which read that hive when the
+# machine hive names no Steam.
+$script:perUserRe = '(?i)\bHKCU:|HKEY_CURRENT_USER|\$env:(USERPROFILE|APPDATA|LOCALAPPDATA|TEMP|TMP|HOMEPATH|OneDrive)\b|\$HOME\b|GetFolderPath|\bGet-FpsSteam(Library|AppDir)\b'
 # IN1: properties that change with enumeration order or with a rename.
 $script:unstableIds = 'Index', 'Number', 'DiskNumber', 'DeviceNumber', 'ifIndex', 'InterfaceIndex', 'Name', 'InterfaceAlias', 'FriendlyName'
 

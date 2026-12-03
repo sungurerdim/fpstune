@@ -7,6 +7,9 @@
   Run only tests with these tags.
 .PARAMETER ExcludeTag
   Skip tests with these tags.
+.PARAMETER Shard
+  <i>/<n>: run only the i-th of n equal parts of the test files, so that CI
+  can run the parts side by side. Every file is in exactly one part.
 .PARAMETER Culture
   Culture name (e.g. fr-FR, tr-TR) applied to the thread CurrentCulture and
   CurrentUICulture for the whole run.
@@ -19,7 +22,8 @@ param(
     [string[]]$Path,
     [string[]]$Tag,
     [string[]]$ExcludeTag,
-    [string]$Culture
+    [string]$Culture,
+    [string]$Shard
 )
 
 $ErrorActionPreference = 'Stop'
@@ -57,6 +61,14 @@ else {
 
 foreach ($p in $Path) {
     if (-not (Test-Path -LiteralPath $p)) { Stop-Run "Test path not found: $p" }
+}
+
+if ($Shard) {
+    . (Join-Path (Join-Path $PSScriptRoot 'tools') 'shard.ps1')
+    try { $Path = @(Get-FpsTestShard -Path $Path -Shard $Shard) }
+    catch { Stop-Run $_.Exception.Message }
+    if ($Path.Count -eq 0) { Stop-Run "Shard $Shard holds no test file." }
+    Write-Host "Shard ${Shard}: $($Path.Count) test files"
 }
 
 # Drop any already-loaded Pester (e.g. inbox 3.4.0) before importing the pinned one.

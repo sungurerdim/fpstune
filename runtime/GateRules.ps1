@@ -191,8 +191,17 @@ function Read-Script([string]$Text) {
     [pscustomobject]@{ Ast = $ast; Errors = @($errors) }
 }
 
+# One compiled "is this type" test per node type. A script block here is called
+# once per node and was most of the gate's run time.
+$script:astPredicates = @{}
 function Find-Ast($Ast, [type]$Type) {
-    $Ast.FindAll({ param($a) $a -is $Type }.GetNewClosure(), $true)
+    $predicate = $script:astPredicates[$Type]
+    if ($null -eq $predicate) {
+        $node = [Linq.Expressions.Expression]::Parameter([Management.Automation.Language.Ast], 'node')
+        $predicate = [Linq.Expressions.Expression]::Lambda([Func[Management.Automation.Language.Ast, bool]], [Linq.Expressions.Expression]::TypeIs($node, $Type), [Linq.Expressions.ParameterExpression[]]@($node)).Compile()
+        $script:astPredicates[$Type] = $predicate
+    }
+    $Ast.FindAll($predicate, $true)
 }
 
 # All string values below a JSON node, skipping every property named "tr".

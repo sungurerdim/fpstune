@@ -12,7 +12,7 @@
     "en": "Hard disks now keep spinning on mains power, so a game never waits for a disk to wake.",
     "tr": "Sabit diskler artık şebeke gücünde dönmeye devam ediyor, bu yüzden oyun diskin uyanmasını hiç beklemiyor."
   },
-  "risk": "moderate",
+  "risk": "advanced",
   "riskNote": {
     "en": "A hard disk that never stops draws a little more power, runs warmer and makes its usual noise all the time.",
     "tr": "Hiç durmayan sabit disk biraz daha fazla güç çeker, daha sıcak çalışır ve olağan sesini sürekli çıkarır."

@@ -12,11 +12,19 @@
     "en": "Shadow edges are drawn at the lowest quality.",
     "tr": "Gölge kenarları en düşük kalitede çiziliyor."
   },
-  "risk": "low",
+  "risk": "advanced",
+  "riskNote": {
+    "en": "The edges of shadows look harder and more jagged.",
+    "tr": "Gölgelerin kenarları daha sert ve daha tırtıklı görünür."
+  },
   "sources": [
     {
       "gameFile": "players/s.*.cod26.txt",
       "quote": "ShadowFilteringQuality@0"
+    },
+    {
+      "gameFile": "players/s.*.cod26.txt",
+      "quote": "one of Low, Medium, High"
     }
   ],
   "gain": ["fps"],

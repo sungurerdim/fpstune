@@ -303,3 +303,16 @@ Describe 'power:hibernation' {
         $r.ApplyReason | Should -Be 'apply-error'
     }
 }
+
+Describe 'A power row that costs heat is never in the first Enter' {
+    # Product goal 4: heat is a performance cost. A row whose own risk note says the PC
+    # runs warmer is offered apart (advanced), never applied by the first Enter.
+    It '<Name> is advanced' -ForEach @(
+        Get-ChildItem -Path (Join-Path $PSScriptRoot '..\..\..\tweaks\power') -Filter *.json | ForEach-Object {
+            $d = Get-Content -LiteralPath $_.FullName -Raw -Encoding UTF8 | ConvertFrom-Json
+            if ($d.PSObject.Properties['riskNote'] -and [string]$d.riskNote.en -cmatch 'warmer|heat') { @{ Name = $_.BaseName; Risk = [string]$d.risk } }
+        }
+    ) {
+        $Risk | Should -BeExactly 'advanced'
+    }
+}

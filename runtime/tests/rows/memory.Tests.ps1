@@ -2,21 +2,34 @@
 BeforeAll {
     . (Join-Path $PSScriptRoot 'RowTest.ps1')
 
-    function script:New-PagefilePc([bool]$Managed) {
-        New-FpsTestPc -State @{ Managed = $Managed } -Commands @{
-            'Get-CimInstance' = { param($ClassName) if ($ClassName -cne 'Win32_ComputerSystem') { throw "Unexpected class $ClassName." }; [pscustomobject]@{ AutomaticManagedPagefile = $FpsPc.State.Managed } }
+    # Files: how many page files are set by hand (Win32_PageFileSetting has one instance
+    # each, and none while Windows manages the file or when it is turned off).
+    function script:New-PagefilePc([bool]$Managed, [int]$Files = 0) {
+        New-FpsTestPc -State @{ Managed = $Managed; Files = $Files } -Commands @{
+            'Get-CimInstance' = {
+                param($ClassName)
+                if ($ClassName -ceq 'Win32_ComputerSystem') { return [pscustomobject]@{ AutomaticManagedPagefile = $FpsPc.State.Managed } }
+                if ($ClassName -cne 'Win32_PageFileSetting') { throw "Unexpected class $ClassName." }
+                for ($i = 0; $i -lt $FpsPc.State.Files; $i++) { [pscustomobject]@{ InitialSize = [uint32]65536; MaximumSize = [uint32]65536 } }
+            }
             'Set-CimInstance' = { param($InputObject, $Property) $FpsPc.State.Managed = [bool]$Property['AutomaticManagedPagefile'] }
         }
     }
 }
 
 Describe 'memory:pagefile_system_managed (guard)' {
-    It 'hands a fixed page file back to Windows' {
+    It 'turns a disabled page file back on' {
         $r = Test-FpsRow 'memory:pagefile_system_managed' (New-PagefilePc $false)
         $r.Before | Should -Be 'will-fix'
         $r.Writes | Should -Be @('call Set-CimInstance -InputObject <object> -Property @{AutomaticManagedPagefile=True}')
         $r.After | Should -Be 'already-right'
         $r.Reverted | Should -Be 'skipped'
+    }
+
+    It 'leaves a page file sized by hand alone' {
+        $r = Test-FpsRow 'memory:pagefile_system_managed' (New-PagefilePc $false 1)
+        $r.Before | Should -Be 'already-right'
+        $r.Writes.Count | Should -Be 0
     }
 
     It 'leaves a system-managed page file alone' {

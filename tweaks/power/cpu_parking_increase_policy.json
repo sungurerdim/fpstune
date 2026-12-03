@@ -12,7 +12,7 @@
     "en": "Windows now wakes all parked cores at once when load rises.",
     "tr": "Windows artık yük arttığında park edilmiş tüm çekirdekleri birden uyandırıyor."
   },
-  "risk": "moderate",
+  "risk": "advanced",
   "riskNote": {
     "en": "More cores are awake after each rise in load, so the CPU draws more power and runs warmer.",
     "tr": "Her yük artışından sonra daha çok çekirdek uyanık kalır, bu yüzden işlemci daha fazla güç çeker ve daha çok ısınır."

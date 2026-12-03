@@ -12,7 +12,7 @@
     "en": "Power throttling is now off, so a game's background threads keep their full clock speed.",
     "tr": "Güç kısıtlaması artık kapalı, bu yüzden oyunun arka plan iş parçacıkları tam saat hızında çalışır."
   },
-  "risk": "moderate",
+  "risk": "advanced",
   "riskNote": {
     "en": "Windows stops clocking background threads down, so power draw and heat rise; on a laptop this shortens battery life, so keep it for mains power.",
     "tr": "Windows arka plan iş parçacıklarının saat hızını düşürmeyi bıraktığı için güç tüketimi ve ısı artar; dizüstü bilgisayarda pil ömrü kısalır, bu yüzden şebeke gücünde kullanın."

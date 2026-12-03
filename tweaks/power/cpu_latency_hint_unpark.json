@@ -12,7 +12,7 @@
     "en": "Windows now wakes every parked core as soon as input signals that work is coming.",
     "tr": "Windows artık girdi iş geleceğini bildirir bildirmez park edilmiş tüm çekirdekleri uyandırıyor."
   },
-  "risk": "moderate",
+  "risk": "advanced",
   "riskNote": {
     "en": "More cores wake on every click or key press, so the CPU draws more power and runs warmer. On a CPU with two kinds of cores, the second kind has its own setting, which stays as it is.",
     "tr": "Her tıklamada daha çok çekirdek uyanır, bu yüzden işlemci daha fazla güç çeker ve daha çok ısınır. İki tür çekirdeği olan işlemcilerde ikinci türün kendi ayarı vardır ve o değişmez."

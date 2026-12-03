@@ -12,7 +12,11 @@
     "en": "Fog and light shafts are drawn at the lowest quality.",
     "tr": "Sis ve ışık huzmeleri en düşük kalitede çiziliyor."
   },
-  "risk": "low",
+  "risk": "advanced",
+  "riskNote": {
+    "en": "Light shafts and fog look coarser, and some scenes lose part of their atmosphere.",
+    "tr": "Işık huzmeleri ve sis daha kaba görünür, bazı sahneler atmosferinin bir kısmını yitirir."
+  },
   "sources": [
     {
       "gameFile": "players/s.*.cod26.txt",

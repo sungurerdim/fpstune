@@ -12,7 +12,7 @@
     "en": "Windows now wakes parked cores without waiting through extra load checks.",
     "tr": "Windows artık park edilmiş çekirdekleri fazladan yük denetimi beklemeden uyandırıyor."
   },
-  "risk": "moderate",
+  "risk": "advanced",
   "riskNote": {
     "en": "Cores wake more readily, so the CPU draws a little more power and runs slightly warmer.",
     "tr": "Çekirdekler daha kolay uyanır; işlemci biraz daha fazla güç çeker ve biraz daha sıcak çalışır."

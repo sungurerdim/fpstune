@@ -12,11 +12,19 @@
     "en": "Tessellation is off.",
     "tr": "Mozaikleme kapalı."
   },
-  "risk": "low",
+  "risk": "advanced",
+  "riskNote": {
+    "en": "If you had turned it on, ground and surfaces close to you look flatter.",
+    "tr": "Bunu açtıysanız yakınınızdaki zemin ve yüzeyler daha düz görünür."
+  },
   "sources": [
     {
       "gameFile": "players/s.*.cod26.txt",
       "quote": "Tessellation@0"
+    },
+    {
+      "gameFile": "players/s.*.cod26.txt",
+      "quote": "one of 0_Off, 1_Near, 2_All"
     }
   ],
   "gain": ["fps"],

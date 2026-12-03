@@ -12,11 +12,19 @@
     "en": "Particle quality is at the lowest level that still shows every effect.",
     "tr": "Parçacık kalitesi, her efekti yine gösteren en düşük seviyede."
   },
-  "risk": "low",
+  "risk": "advanced",
+  "riskNote": {
+    "en": "Smoke, fire and explosions look coarser up close.",
+    "tr": "Duman, ateş ve patlamalar yakından daha kaba görünür."
+  },
   "sources": [
     {
       "gameFile": "players/s.*.cod26.txt",
       "quote": "ParticleQuality@0"
+    },
+    {
+      "gameFile": "players/s.*.cod26.txt",
+      "quote": "one of very low, low, medium, high"
     }
   ],
   "gain": ["fps"],

@@ -12,7 +12,7 @@
     "en": "The CPU now raises its clock speed at a lower load, so a sudden burst of work speeds up sooner.",
     "tr": "İşlemci artık saat hızını daha düşük yükte yükseltiyor, bu yüzden ani bir iş yükü daha erken hızlanıyor."
   },
-  "risk": "moderate",
+  "risk": "advanced",
   "riskNote": {
     "en": "The clock speed rises more often, so the CPU draws more power and runs warmer. On a CPU with two kinds of cores, the second kind has its own setting, which stays as it is.",
     "tr": "Saat hızı daha sık yükselir, bu yüzden işlemci daha fazla güç çeker ve daha çok ısınır. İki tür çekirdeği olan işlemcilerde ikinci türün kendi ayarı vardır ve o değişmez."

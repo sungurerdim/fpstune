@@ -24,7 +24,7 @@
   "applyPrompt": "Press Enter to fix {0} settings. To change nothing, type n and press Enter",
   "prompt.noRestore": "Press Enter to fix these ({0}) without a restore point. To change nothing, type n and press Enter",
   "applyCancelled": "Nothing was changed.",
-  "progress.restoreTaking": "Making a restore point ...",
+  "progress.restoreTaking": "Making sure there is a restore point ...",
   "progress.restoreDone": "Restore point: ok.",
   "statusFixed": "ok",
   "statusFailed": "NOT FIXED",

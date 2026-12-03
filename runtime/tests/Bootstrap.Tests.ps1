@@ -151,6 +151,13 @@ BeforeAll {
         [char]0x015F + [char]0x011F + [char]0x0130 + [char]0x0131 + [char]0x00F6 + [char]0x00C7
 }
 
+AfterAll {
+    # git writes its object files read-only, and on Windows PowerShell 5.1
+    # Pester cannot delete a test drive that holds a read-only file: the
+    # whole file then failed after its last test.
+    Get-ChildItem -LiteralPath $TestDrive -Recurse -Force -File | Where-Object { $_.IsReadOnly } | ForEach-Object { $_.IsReadOnly = $false }
+}
+
 Describe 'tools/build.ps1 bundle' {
     It 'two builds of the same tree have the same SHA-256 and the build prints it' {
         $a = Join-Path $TestDrive 'det-a.ps1'
@@ -466,14 +473,23 @@ Describe 'tools/build.ps1 -Doctor (the doctor as one lazy module)' {
             function Read-Host { param($Prompt) $asked.Add([string]$Prompt); '' }
             function Wait-FpsDoctor { param([int]$Seconds) }
             function Get-FpsLanguage { 'en' }
+            # Nothing here reads this machine: what Main reads before the run
+            # is replaced in this scope, and the game finder inside the module.
+            # A real game finder once took a running process for a game and
+            # the test measured it for a minute.
+            function Read-FpsDoctorCpuContext { }
+            function Read-FpsDoctorGpuContext { }
+            function Read-FpsDoctorPcieContext { }
+            function Read-FpsDoctorNetworkTargets { }
             $offered = Test-FpsDoctorOffered
+            $null = Test-FpsDoctorLoaded
+            . (Get-Command Invoke-FpsDoctorSampling -CommandType Function).Module { function Read-FpsDoctorGame { New-FpsDoctorUnmeasured 'no-game' } }
             Invoke-FpsDoctor -NoFix
             [pscustomobject]@{ Offered = $offered; Screen = ($screen -join ' '); Asked = $asked.Count; Strings = Get-FpsStrings -Language en }
         }
         $r.Offered | Should -BeTrue
         $r.Asked | Should -Be 1 -Because 'the frame tool is asked for before the run'
-        # The real game finder answers for this machine: no game, or a reading it cannot take.
-        $r.Screen | Should -Match 'No running game was found|The measurement could not start\. \S'
+        $r.Screen | Should -Match 'No running game was found'
         $r.Screen | Should -Match ([regex]::Escape('Measuring starts in 10 seconds'))
         $r.Screen | Should -Not -Match ([regex]::Escape($r.Strings.'doctor.heading'))
     }

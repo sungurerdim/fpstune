@@ -136,6 +136,9 @@ Describe 'dns:servers (two address pairs, one resolver)' {
         @{ Name = 'Cloudflare malware blocking, pair reversed'; V4 = @('1.0.0.2', '1.1.1.2'); V6 = @('2606:4700:4700::1112', '2606:4700:4700::1002') }
         @{ Name = 'Quad9'; V4 = @('9.9.9.9', '149.112.112.112'); V6 = @('2620:fe::fe', '2620:fe::9') }
         @{ Name = 'a filtered IPv4 pair with no IPv6 resolver'; V4 = @('9.9.9.9', '149.112.112.112'); V6 = @() }
+        @{ Name = 'pairs of two filtered services'; V4 = @('9.9.9.11', '149.112.112.11'); V6 = @('2620:fe::fe', '2620:fe::9') }
+        @{ Name = 'a list set by hand that asks a filtered resolver first'; V4 = @('1.1.1.2', '192.168.1.1'); V6 = @() }
+        @{ Name = 'a filtered pair with the router added last'; V4 = @('1.1.1.2', '1.0.0.2', '192.168.1.1'); V6 = @('2606:4700:4700::1112') }
     ) {
         $r = Test-FpsRow 'dns:servers' (New-DnsPc -V4 $V4 -V6 $V6)
         $r.Before | Should -Be 'already-right'
@@ -144,9 +147,9 @@ Describe 'dns:servers (two address pairs, one resolver)' {
 
     It 'fixes <Name>' -ForEach @(
         @{ Name = 'an unfiltered public resolver'; V4 = @('1.1.1.1', '1.0.0.1'); V6 = @() }
-        @{ Name = 'a filtered pair with the router added'; V4 = @('1.1.1.2', '1.0.0.2', '192.168.1.1'); V6 = @() }
+        @{ Name = 'the router ahead of a filtered resolver'; V4 = @('192.168.1.1', '1.1.1.2'); V6 = @() }
+        @{ Name = 'a filtered resolver ahead of an unfiltered IPv6 one'; V4 = @('1.1.1.2', '192.168.1.1'); V6 = @('fe80::1') }
         @{ Name = 'a filtered IPv4 pair beside an unfiltered IPv6 resolver'; V4 = @('9.9.9.11', '149.112.112.11'); V6 = @('fe80::1') }
-        @{ Name = 'pairs of two different services'; V4 = @('9.9.9.11', '149.112.112.11'); V6 = @('2620:fe::fe', '2620:fe::9') }
     ) {
         (Test-FpsRow 'dns:servers' (New-DnsPc -V4 $V4 -V6 $V6)).Before | Should -Be 'will-fix'
     }

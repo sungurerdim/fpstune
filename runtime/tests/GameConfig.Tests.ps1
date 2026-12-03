@@ -404,6 +404,76 @@ Describe 'GameConfig' {
             Get-Hex $script:mw4 | Should -BeExactly $before
         }
 
+        # G2r: the place check is made again at the moment of each write, so a
+        # folder swapped for a link after the first check is not written through.
+        It 'refuses a game folder that is itself a link' {
+            $real = Split-Path -Parent (New-GameFile (ConvertTo-FileBytes (Get-Fixture 'mw4_global.txt')) -Under (Join-Path $script:machine 'elsewhere'))
+            $link = Join-Path $script:machine 'game'
+            New-DirLink $link $real
+            $before = Get-Hex (Join-Path $real 'config.txt')
+            { Set-FpsGameValue -Path (Join-Path $link 'config.txt') -Format line -Key 'TextureQuality@0' -Value '3' -Game 'mw4' -InstallDir $link } | Should -Throw 'place-refused*'
+            Get-Hex (Join-Path $real 'config.txt') | Should -BeExactly $before
+            @(Get-ChildItem -LiteralPath $real -Force).Count | Should -Be 1
+        }
+
+        It 'refuses a folder swapped for a link between the first check and the write' {
+            $victim = New-GameFile (ConvertTo-FileBytes (Get-Fixture 'mw4_global.txt')) -Under (Join-Path $script:machine 'victim')
+            $before = Get-Hex $victim
+            $script:swap = @{ Dir = (Split-Path -Parent $script:mw4); Victim = (Split-Path -Parent $victim); Done = $false }
+            # The process list is read after the first check and before the write.
+            Mock Get-FpsGameProcessList {
+                if (-not $script:swap.Done) {
+                    $script:swap.Done = $true
+                    Move-Item -LiteralPath $script:swap.Dir -Destination ($script:swap.Dir + '.real')
+                    New-DirLink $script:swap.Dir $script:swap.Victim
+                }
+                @()
+            }
+            { Set-FpsGameValue -Path $script:mw4 -Format line -Key 'TextureQuality@0' -Value '3' -Game 'mw4' } | Should -Throw 'place-refused*'
+            $script:swap.Done | Should -BeTrue
+            Get-Hex $victim | Should -BeExactly $before
+            Get-Hex (Join-Path ($script:swap.Dir + '.real') 'config.txt') | Should -BeExactly $before
+            @(Get-ChildItem -LiteralPath $script:swap.Victim -Force).Count | Should -Be 1
+        }
+
+        It 'refuses a folder swapped for a link while a failed replace waits for its next attempt' {
+            $victim = New-GameFile (ConvertTo-FileBytes (Get-Fixture 'mw4_global.txt')) -Under (Join-Path $script:machine 'victim')
+            $before = Get-Hex $victim
+            $script:swap = @{ Dir = (Split-Path -Parent $script:mw4); Victim = (Split-Path -Parent $victim); Temp = $null; Bytes = $null; Done = $false }
+            # The known folders are asked by every place check. The first check
+            # that finds the temp file takes it away, so the first replace fails.
+            Mock Get-FpsGameFolder {
+                if ($null -eq $script:swap.Temp) {
+                    $found = @(Get-ChildItem -LiteralPath $script:swap.Dir -Filter '*.fpstune-tmp' -Force)
+                    if ($found.Count -eq 1) {
+                        $script:swap.Temp = $found[0].Name
+                        $script:swap.Bytes = [IO.File]::ReadAllBytes($found[0].FullName)
+                        [IO.File]::Delete($found[0].FullName)
+                    }
+                }
+                switch -CaseSensitive ($Name) {
+                    'UserProfile' { $script:user }
+                    'MyDocuments' { Join-Path $script:user 'Documents' }
+                    'LocalApplicationData' { Join-Path $script:user 'Local' }
+                    'ApplicationData' { Join-Path $script:user 'Roaming' }
+                }
+            }
+            # The wait between two attempts is the attacker's window: the folder
+            # becomes a link to another folder that holds the same two names.
+            Mock Start-Sleep {
+                if ($script:swap.Temp -and -not $script:swap.Done) {
+                    $script:swap.Done = $true
+                    Move-Item -LiteralPath $script:swap.Dir -Destination ($script:swap.Dir + '.real')
+                    New-DirLink $script:swap.Dir $script:swap.Victim
+                    [IO.File]::WriteAllBytes((Join-Path $script:swap.Victim $script:swap.Temp), $script:swap.Bytes)
+                }
+            }
+            { Set-FpsGameValue -Path $script:mw4 -Format line -Key 'TextureQuality@0' -Value '3' -Game 'mw4' } | Should -Throw 'place-refused*'
+            $script:swap.Done | Should -BeTrue -Because 'the first replace failed and the write waited'
+            Get-Hex $victim | Should -BeExactly $before
+            Get-Hex (Join-Path ($script:swap.Dir + '.real') 'config.txt') | Should -BeExactly $before
+        }
+
         It 'refuses while another writer holds the file, then writes once it is free' {
             $sha = [Security.Cryptography.SHA256]::Create()
             $hash = [BitConverter]::ToString($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes([IO.Path]::GetFullPath($script:mw4).ToLowerInvariant()))).Replace('-', '')

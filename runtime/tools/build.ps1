@@ -6,6 +6,9 @@
 #
 # -Tag and -SiteUrl are also written into the bundle, so the run prints its
 # version and the catalogue address (where each setting has its revert command).
+# -Tag and -BundleUrl together must agree: the tag is one whole segment of the
+# URL's path (.../download/<tag>/<file>), or the build stops before it writes
+# anything. A run.ps1 of one release can then not pin the bundle of another.
 #
 # A dev/release tool, not shipped and not part of the runtime: it writes its
 # -Out and -RunOut files normally.
@@ -58,6 +61,11 @@ $urlRe = '^https://[A-Za-z0-9._~:/?#@!$&()*+,;=%-]+\z'
 if ($RunOut -and (-not $Tag -or -not $BundleUrl)) { throw '-RunOut needs -Tag and -BundleUrl.' }
 if ($Tag -and $Tag -cnotmatch '^[A-Za-z0-9._-]+\z') { throw "-Tag may hold only letters, digits, dot, underscore and hyphen: $Tag" }
 if ($BundleUrl -and $BundleUrl -cnotmatch $urlRe) { throw "-BundleUrl must be an https URL without quotes or spaces: $BundleUrl" }
+if ($Tag -and $BundleUrl) {
+    # The path only: after https://<host>/ and before a query or a fragment.
+    $segments = @((($BundleUrl -csplit '[?#]', 2)[0]).Split([char]47) | Select-Object -Skip 3)
+    if ($segments -cnotcontains $Tag) { throw "-BundleUrl does not hold the tag '$Tag' as a segment of its path, so run.ps1 would pin another release: $BundleUrl" }
+}
 if ($SiteUrl -and $SiteUrl -cnotmatch $urlRe) { throw "-SiteUrl must be an https URL without quotes or spaces: $SiteUrl" }
 
 . (Join-Path $runtime 'Catalogue.ps1')

@@ -14,7 +14,11 @@
 #   - nothing is written while the game or its launcher runs, or when that
 #     cannot be told
 #   - the file sits under the user's folders or the game's own folder, and no
-#     folder on the way is a symbolic link or a junction
+#     folder on the way is a symbolic link or a junction; a game folder that
+#     is itself one is refused. This is checked when the write is asked for
+#     and again right before each step that writes (the read-only flag, the
+#     temp file, every replace attempt): a folder swapped for a link in
+#     between is not written through
 #   - the whole read-modify-write holds one named mutex per file
 #
 # A read or a write that cannot do its work throws. Detect turns that into
@@ -302,16 +306,23 @@ function Write-FpsGameFile {
     # one step through a temp file beside it, so a cut-off write cannot leave
     # half a file; the temp file never outlives the call. The read-only flag is
     # cleared and never set: a locked config makes the game drop every change.
-    param([Parameter(Mandatory)][string]$Path, [Parameter(Mandatory)][byte[]]$Bytes)
+    # The place is checked again before every step that writes (G2r): the
+    # caller's check is seconds old by now (the lock wait, the process scan),
+    # and each failed replace waits before the next.
+    param([Parameter(Mandatory)][string]$Path, [Parameter(Mandatory)][byte[]]$Bytes, [string[]]$InstallDir = @())
+    Assert-FpsGameFilePlace -Path $Path -InstallDir $InstallDir
     $attributes = [IO.File]::GetAttributes($Path)
     if (($attributes -band [IO.FileAttributes]::ReadOnly) -ne 0) {
         [IO.File]::SetAttributes($Path, ($attributes -bxor [IO.FileAttributes]::ReadOnly))
     }
     $temp = $Path + '.' + [Guid]::NewGuid().ToString('N').Substring(0, 8) + '.fpstune-tmp'
     try {
+        Assert-FpsGameFilePlace -Path $Path -InstallDir $InstallDir
         [IO.File]::WriteAllBytes($temp, $Bytes)
         # Another program may hold the file for a moment (a virus scan, a sync client).
         for ($attempt = 1; $true; $attempt++) {
+            # Outside the try: a refused place ends the write, it is not retried.
+            Assert-FpsGameFilePlace -Path $Path -InstallDir $InstallDir
             try {
                 [IO.File]::Replace($temp, $Path, [NullString]::Value)
                 break
@@ -329,18 +340,27 @@ function Write-FpsGameFile {
 
 function Assert-FpsGameFilePlace {
     # The file must sit under one of the user's own folders or under the game's
-    # folder, and nothing from that folder down to the file may be a link.
+    # folder, and nothing from that folder down to the file may be a link. A
+    # game folder comes from a launcher's record, which another account or
+    # unelevated code may have written: it may not be a link itself either.
     param([Parameter(Mandatory)][string]$Path, [string[]]$InstallDir = @())
     $roots = @($InstallDir | Where-Object { $_ })
+    $gameRoots = $roots.Count
     foreach ($name in 'UserProfile', 'MyDocuments', 'LocalApplicationData', 'ApplicationData') {
         $folder = Get-FpsGameFolder $name
         if ($folder) { $roots += $folder }
     }
     $root = $null
-    foreach ($candidate in $roots) {
-        if (Test-FpsGamePathUnder -Path $Path -Root $candidate) { $root = [IO.Path]::GetFullPath($candidate); break }
+    $inGame = $false
+    for ($i = 0; $i -lt $roots.Count; $i++) {
+        if (Test-FpsGamePathUnder -Path $Path -Root $roots[$i]) { $root = [IO.Path]::GetFullPath($roots[$i]); $inGame = ($i -lt $gameRoots); break }
     }
     if ($null -eq $root) { throw 'place-refused: the file is outside the user folders and the game folder.' }
+    if ($inGame) {
+        # A drive root is no link, and without its separator it would name another folder.
+        $bare = $root.TrimEnd([char]92, [char]47)
+        if ($bare.Length -gt 0 -and $bare[$bare.Length - 1] -cne ':' -and (Test-FpsGameLink $bare)) { throw 'place-refused: the game folder is a link.' }
+    }
     $step = [IO.Path]::GetFullPath($Path)
     while ($step -and (Test-FpsGamePathUnder -Path $step -Root $root)) {
         if (Test-FpsGameLink $step) { throw 'place-refused: a link is on the way to the file.' }
@@ -536,7 +556,7 @@ function Set-FpsGameValue {
         $bytes = New-Object byte[] ($file.Bom.Length + $body.Length)
         [Array]::Copy($file.Bom, 0, $bytes, 0, $file.Bom.Length)
         [Array]::Copy($body, 0, $bytes, $file.Bom.Length, $body.Length)
-        Write-FpsGameFile -Path $full -Bytes $bytes
+        Write-FpsGameFile -Path $full -Bytes $bytes -InstallDir $InstallDir
         $written
     }
     finally {

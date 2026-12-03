@@ -11,7 +11,13 @@ BeforeAll {
         New-Item -ItemType Directory -Path $folder | Out-Null
         $file = Join-Path $folder 'Case.Tests.ps1'
         [IO.File]::WriteAllText($file, $Body, (New-Object Text.UTF8Encoding($false)))
-        $output = @(& powershell.exe -NoProfile -ExecutionPolicy Bypass -File $script:runner -Path $file 2>&1 | ForEach-Object { "$_" })
+        # The runner writes its verdict to the error stream. Under Stop, Windows
+        # PowerShell 5.1 turns a redirected error line of a program into a
+        # terminating error; the exit code and the text are what is judged.
+        $previous = $ErrorActionPreference
+        $ErrorActionPreference = 'Continue'
+        try { $output = @(& powershell.exe -NoProfile -ExecutionPolicy Bypass -File $script:runner -Path $file 2>&1 | ForEach-Object { "$_" }) }
+        finally { $ErrorActionPreference = $previous }
         [pscustomobject]@{ ExitCode = $LASTEXITCODE; Text = ($output -join [Environment]::NewLine) }
     }
 }

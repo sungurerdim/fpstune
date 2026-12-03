@@ -11,7 +11,7 @@ BeforeAll {
                 $FpsPc.State.Nics | ForEach-Object {
                     $medium = if ($null -ne $_.Medium) { $_.Medium } else { 14 }
                     $state = if ($_.Connected -eq $false) { 2 } else { 1 }
-                    [pscustomobject]@{ Name = $_.Name; PnPDeviceID = $_.Id; NdisPhysicalMedium = $medium; MediaConnectState = $state; Speed = $_.Speed }
+                    [pscustomobject]@{ Name = $_.Name; PnPDeviceID = $_.Id; NdisPhysicalMedium = $medium; MediaConnectState = $state; InterfaceOperationalStatus = $_.Oper; Speed = $_.Speed }
                 }
             }
             'Get-NetAdapterAdvancedProperty'   = {
@@ -52,6 +52,20 @@ BeforeAll {
 
     $script:set = 'call Set-NetAdapterAdvancedProperty -InputObject <object> -RegistryValue'
     $script:reset = 'call Reset-NetAdapterAdvancedProperty -InputObject <object>'
+}
+
+Describe 'every row that lists adapters' {
+    It 'drops the ones that are not present (operational status 6) or keeps only those that are up' {
+        # A removed adapter stays listed and can repeat another entry's
+        # PnPDeviceID, which the engine refuses as a duplicate instance id.
+        $bare = foreach ($file in Get-ChildItem -LiteralPath (Join-Path $script:FpsRowRepo 'tweaks') -Recurse -Filter '*.json') {
+            $text = Get-Content -LiteralPath $file.FullName -Raw
+            $calls = [regex]::Matches($text, 'Get-NetAdapter -').Count
+            $kept = [regex]::Matches($text, 'Get-NetAdapter (-Physical )?-ErrorAction Stop \| Where-Object \{ \[int\]\$_\.InterfaceOperationalStatus (-ne 6|-eq 1) \}').Count
+            if ($calls -ne $kept) { $file.Name }
+        }
+        @($bare) -join ' ' | Should -Be ''
+    }
 }
 
 Describe 'adapters: an adapter name that holds wildcard characters' {
@@ -344,6 +358,14 @@ Describe 'adapters:wake_on_lan' {
         Get-NicValue $pc '*PMARPOffload' | Should -Be '1'
         $r[1].Before | Should -Be 'already-right'
         $r[1].Writes.Count | Should -Be 0
+    }
+
+    It 'leaves out adapters that are not present, which can share one device id' {
+        $props = @{ '*WakeOnMagicPacket' = @{ Value = 1; Valid = @('0', '1'); Default = '1' } }
+        $pc = New-NicPc @(
+            @{ Name = 'Wi-Fi'; Id = 'PCI\VEN_10EC&DEV_8922\1'; Medium = 9; Oper = 6; Props = $props }
+            @{ Name = 'Wi-Fi 2'; Id = 'PCI\VEN_10EC&DEV_8922\1'; Medium = 9; Oper = 6; Props = $props })
+        (Test-FpsRow 'adapters:wake_on_lan' $pc).Before | Should -Be 'not-applicable'
     }
 
     It 'does not apply when no adapter has a wake keyword' {

@@ -47,11 +47,21 @@ Describe 'network:wifi_adapter (guard, per adapter)' {
         # $Nics: @{ Name; Id; Medium (9 = native 802.11); Admin (1 up, 2 down); Virtual }
         function script:New-WifiPc([hashtable[]]$Nics) {
             New-FpsTestPc -State @{ Nics = $Nics } -Commands @{
-                'Get-NetAdapter'    = { $FpsPc.State.Nics | ForEach-Object { [pscustomobject]@{ Name = $_.Name; PnPDeviceID = $_.Id; NdisPhysicalMedium = $_.Medium; InterfaceAdminStatus = $_.Admin; Virtual = [bool]$_.Virtual; HardwareInterface = -not $_.Virtual } } }
+                'Get-NetAdapter'    = { $FpsPc.State.Nics | ForEach-Object { [pscustomobject]@{ Name = $_.Name; PnPDeviceID = $_.Id; NdisPhysicalMedium = $_.Medium; InterfaceAdminStatus = $_.Admin; InterfaceOperationalStatus = $_.Oper; Virtual = [bool]$_.Virtual; HardwareInterface = -not $_.Virtual } } }
                 # -Name is a wildcard pattern, as on Windows.
                 'Enable-NetAdapter' = { param($Name) foreach ($nic in @($FpsPc.State.Nics | Where-Object { $_.Name -clike $Name })) { $nic.Admin = 1 } }
             }
         }
+    }
+
+    It 'leaves out adapters that are not present, which can share one device id' {
+        # Seen on a real PC: three Wi-Fi entries, all not present (operational
+        # status 6), with the same PnPDeviceID.
+        $pc = New-WifiPc @(
+            @{ Name = 'Wi-Fi'; Id = 'PCI\VEN_10EC&DEV_8922\1'; Medium = 9; Admin = 1; Oper = 6 }
+            @{ Name = 'Wi-Fi 2'; Id = 'PCI\VEN_10EC&DEV_8922\1'; Medium = 9; Admin = 1; Oper = 6 }
+        )
+        (Test-FpsRow 'network:wifi_adapter' $pc).Before | Should -Be 'not-applicable'
     }
 
     It 'turns a disabled Wi-Fi adapter on and leaves an enabled one alone' {

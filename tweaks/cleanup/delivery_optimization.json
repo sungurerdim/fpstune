@@ -17,7 +17,7 @@
   ],
   "default": true,
   "group": "windows-update",
-  "applicable": "[bool](Get-Command -Name Delete-DeliveryOptimizationCache -ErrorAction SilentlyContinue) -and [bool](Get-DeliveryOptimizationPerfSnap -ErrorAction SilentlyContinue)",
-  "detect": "if ([long](Get-DeliveryOptimizationPerfSnap -ErrorAction Stop).CacheSizeBytes -gt 0) { -1 } else { 0 }",
+  "applicable": "[bool](Get-Command -Name Delete-DeliveryOptimizationCache -ErrorAction SilentlyContinue) -and [bool](Get-DeliveryOptimizationPerfSnap -ErrorAction SilentlyContinue -WarningAction SilentlyContinue)",
+  "detect": "if ([long](Get-DeliveryOptimizationPerfSnap -ErrorAction Stop -WarningAction SilentlyContinue).CacheSizeBytes -gt 0) { -1 } else { 0 }",
   "apply": "Delete-DeliveryOptimizationCache -Force -ErrorAction Stop"
 }

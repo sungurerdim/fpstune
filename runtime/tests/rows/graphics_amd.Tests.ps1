@@ -19,7 +19,7 @@ BeforeAll {
     $script:fixtures = Join-Path $PSScriptRoot '../fixtures/native'
     function New-GpuPc([string]$Fixture) {
         $text = [IO.File]::ReadAllText((Join-Path $script:fixtures "$Fixture.json"), (New-Object Text.UTF8Encoding($false)))
-        New-FpsTestPc -State @{ Gate = $script:gate; Adapters = @($text | ConvertFrom-Json) } -Commands @{
+        New-FpsTestPc -State @{ Gate = $script:gate; Adapters = @($text | ConvertFrom-Json | ForEach-Object { $_ }) } -Commands @{
             'Test-FpsRenderingVendor' = { param($Vendor) . $FpsPc.State.Gate; Test-FpsRenderingVendor -Vendor $Vendor -Adapters $FpsPc.State.Adapters }
         }
     }

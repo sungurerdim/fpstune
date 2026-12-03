@@ -38,7 +38,7 @@ BeforeAll {
         if ($null -ne $Default) { $registry["$power\PowerSettings\$Sub\$Setting\DefaultPowerSchemeValues\$Scheme"] = @{ ACSettingIndex = [int]$Default } }
         if ($null -ne $Auto) { $registry["$power\PowerSettings\$($script:sub)\$($script:auto)\DefaultPowerSchemeValues\$Scheme"] = @{ ACSettingIndex = [int]$Auto } }
         New-FpsTestPc -Registry $registry -State @{ Disks = $Disks } -Commands @{
-            'Get-CimInstance' = { param($Namespace, $ClassName) foreach ($m in $FpsPc.State.Disks) { [pscustomobject]@{ MediaType = $m } } }
+            'Get-CimInstance' = { param($Namespace, $ClassName) foreach ($m in $FpsPc.State.Disks) { [pscustomobject]@{ MediaType = 'word'; CimInstanceProperties = @{ MediaType = [pscustomobject]@{ Value = [uint16]$m } } } } }
         } -Tools @{ 'powercfg.exe' = {
                 if ($args[0] -ceq '/setacvalueindex') {
                     Set-FpsTestValue $FpsPc "HKLM:\SYSTEM\CurrentControlSet\Control\Power\User\PowerSchemes\$($args[1])\$($args[2])\$($args[3])" 'ACSettingIndex' ([int]$args[4])

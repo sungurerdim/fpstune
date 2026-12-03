@@ -21,7 +21,7 @@ BeforeAll {
     $script:graphics = Join-Path $PSScriptRoot '../../../tweaks/graphics'
     function New-LaptopPc([string]$Fixture, [bool]$Battery = $true) {
         $text = [IO.File]::ReadAllText((Join-Path $script:fixtures "$Fixture.json"), (New-Object Text.UTF8Encoding($false)))
-        New-FpsTestPc -State @{ Gate = $script:gate; Adapters = @($text | ConvertFrom-Json); Battery = $Battery } -Commands @{
+        New-FpsTestPc -State @{ Gate = $script:gate; Adapters = @($text | ConvertFrom-Json | ForEach-Object { $_ }); Battery = $Battery } -Commands @{
             'Get-CimInstance'         = { if ($FpsPc.State.Battery) { [pscustomobject]@{ BatteryStatus = 2 } } }
             'Test-FpsRenderingVendor' = { param($Vendor) . $FpsPc.State.Gate; Test-FpsRenderingVendor -Vendor $Vendor -Adapters $FpsPc.State.Adapters }
         }

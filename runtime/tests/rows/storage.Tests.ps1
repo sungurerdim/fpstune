@@ -40,7 +40,7 @@ BeforeAll {
                 $n = 0
                 foreach ($d in $FpsPc.State.Disks) {
                     $n++
-                    if ($ClassName -ceq 'MSFT_PhysicalDisk') { [pscustomobject]@{ ObjectId = "disk-$n"; MediaType = [uint16]$d.Media; SpindleSpeed = [uint32]$d.Spindle } }
+                    if ($ClassName -ceq 'MSFT_PhysicalDisk') { [pscustomobject]@{ ObjectId = "disk-$n"; MediaType = 'word'; CimInstanceProperties = @{ MediaType = [pscustomobject]@{ Value = [uint16]$d.Media } }; SpindleSpeed = [uint32]$d.Spindle } }
                     elseif ($ClassName -ceq 'MSFT_Volume') { foreach ($v in $d.Volumes) { [pscustomobject]@{ ObjectId = $v.ObjectId; DriveType = [uint32]$v.TypeNumber } } }
                     else { throw "Unexpected class $ClassName" }
                 }

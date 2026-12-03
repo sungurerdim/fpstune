@@ -12,6 +12,11 @@ Describe 'Doctor hardware health' {
         }
         . (Join-Path $PSScriptRoot '../../doctor/Sampler.ps1')
         . (Join-Path $PSScriptRoot '../../doctor/Health.ps1')
+        # The Storage module's own Get-PhysicalDisk cannot be mocked on Windows
+        # PowerShell 5.1: the stand-in Pester writes for it names a parameter
+        # type with a hyphen and does not parse. This plain function shadows it
+        # inside this block only, and the mocks replace it.
+        function Get-PhysicalDisk { }
 
         function New-Drive([string]$Label, $Temperature, $Threshold, $Wear, [bool]$Ok = $true) {
             [pscustomobject]@{ Ok = $Ok; Reason = $(if ($Ok) { '' } else { 'reliability-unreadable' }); Id = "eui.$Label"; Label = $Label; TemperatureC = $Temperature; ThresholdC = $Threshold; WearPercent = $Wear }

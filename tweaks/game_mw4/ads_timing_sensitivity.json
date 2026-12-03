@@ -2,7 +2,7 @@
   "kind": "tweak",
   "title": {
     "en": "Set aim sensitivity to change at once in Modern Warfare 4",
-    "tr": "Modern Warfare 4'te nişan hassasiyeti anında değişsin"
+    "tr": "Modern Warfare 4'te nişan hassasiyetini anında değiştir"
   },
   "why": {
     "en": "While the weapon is raised to the eye, the game blends two mouse sensitivities. The same hand movement then lands in a different place depending on when it starts.",

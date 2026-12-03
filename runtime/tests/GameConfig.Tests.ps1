@@ -290,6 +290,14 @@ Describe 'GameConfig' {
             [IO.File]::ReadAllText($script:cst, $script:utf8) | Should -BeExactly (Get-Fixture 'mw3_options.cst').Replace('"0.800000"', '"0.700000"')
         }
 
+        It 'reads a choice list written in brackets, as the game writes it' {
+            # Seen in a real options file: // one of [Low, Medium, High]
+            $path = New-GameFile (ConvertTo-FileBytes "ShaderQuality:0.0 = `"High`" // one of [Low, Medium, High]`n")
+            Set-FpsGameValue -Path $path -Format cst -Key 'ShaderQuality' -Value 'low' -Game 'mw3' | Should -BeExactly 'Low'
+            Set-FpsGameValue -Path $path -Format cst -Key 'ShaderQuality' -Value 'High' -Game 'mw3' | Should -BeExactly 'High'
+            Assert-Refused { Set-FpsGameValue -Path $path -Format cst -Key 'ShaderQuality' -Value 'Ultra' -Game 'mw3' } $path 'value-refused'
+        }
+
         It 'refuses a value outside the range the line states' {
             Assert-Refused { Set-FpsGameValue -Path $script:cst -Format cst -Key 'RendererWorkerCount' -Value '17' -Game 'mw3' } $script:cst 'value-refused'
             Set-FpsGameValue -Path $script:cst -Format cst -Key 'RendererWorkerCount' -Value '-1' -Game 'mw3' | Should -BeExactly '-1'

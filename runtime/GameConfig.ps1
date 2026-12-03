@@ -83,7 +83,10 @@ function Get-FpsGameRange {
     $options = [Text.RegularExpressions.RegexOptions]'IgnoreCase, CultureInvariant'
     $oneOf = [regex]::Match($Comment.Trim(), '^one\s+of\s+(.+)$', $options)
     if ($oneOf.Success) {
-        $choices = @($oneOf.Groups[1].Value.Split([char]44) | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+        # MW3 writes the list in brackets: one of [Low, Medium, High]
+        $list = $oneOf.Groups[1].Value.Trim()
+        if ($list.StartsWith('[', [StringComparison]::Ordinal) -and $list.EndsWith(']', [StringComparison]::Ordinal)) { $list = $list.Substring(1, $list.Length - 2) }
+        $choices = @($list.Split([char]44) | ForEach-Object { $_.Trim() } | Where-Object { $_ })
         if ($choices.Count -gt 0) { return @{ Choices = $choices } }
         return $null
     }

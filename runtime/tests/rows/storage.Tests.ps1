@@ -41,7 +41,7 @@ BeforeAll {
                 foreach ($d in $FpsPc.State.Disks) {
                     $n++
                     if ($ClassName -ceq 'MSFT_PhysicalDisk') { [pscustomobject]@{ ObjectId = "disk-$n"; MediaType = 'word'; CimInstanceProperties = @{ MediaType = [pscustomobject]@{ Value = [uint16]$d.Media } }; SpindleSpeed = [uint32]$d.Spindle } }
-                    elseif ($ClassName -ceq 'MSFT_Volume') { foreach ($v in $d.Volumes) { [pscustomobject]@{ ObjectId = $v.ObjectId; DriveType = [uint32]$v.TypeNumber } } }
+                    elseif ($ClassName -ceq 'MSFT_Volume') { foreach ($v in $d.Volumes) { [pscustomobject]@{ ObjectId = $v.ObjectId; DriveType = 'word'; CimInstanceProperties = @{ DriveType = [pscustomobject]@{ Value = [uint32]$v.TypeNumber } } } } }
                     else { throw "Unexpected class $ClassName" }
                 }
             }
@@ -152,5 +152,18 @@ Describe 'storage:ssd_retrim (per SSD volume)' {
         $pc = New-RetrimPc @(@{ Media = $Media; Spindle = $Spindle; Volumes = @($volume) })
         (Test-FpsRow 'storage:ssd_retrim' $pc).Before | Should -Be 'not-applicable'
         $pc.Log.Count | Should -Be 0
+    }
+}
+
+Describe 'Storage classes are read as numbers' {
+    # The Storage module shows MediaType, DriveType and the like as a word of its own
+    # (a ScriptProperty over the CIM number), so [int]$_.DriveType throws on a real PC.
+    It '<Name> reads no worded Storage property directly' -ForEach @(
+        Get-ChildItem -Path (Join-Path $PSScriptRoot '..\..\..\tweaks') -Recurse -Filter *.json | Where-Object {
+            (Get-Content -LiteralPath $_.FullName -Raw -Encoding UTF8) -cmatch 'MSFT_|Get-PhysicalDisk|Get-Volume|Get-Disk'
+        } | ForEach-Object { @{ Name = $_.BaseName; Path = $_.FullName } }
+    ) {
+        $text = Get-Content -LiteralPath $Path -Raw -Encoding UTF8
+        $text | Should -Not -Match '\$_\.(MediaType|DriveType|BusType|HealthStatus|OperationalStatus|FileSystemType|ProvisioningType|PartitionStyle)\b'
     }
 }

@@ -1,5 +1,5 @@
 # Main flow (decision D3, unit U7c of #127): header, detect, summary, prompt,
-# apply with one line per row, closing lines.
+# apply with one line per row, closing lines, one closing menu.
 # Requires Catalogue.ps1, Detect.ps1, Summary.ps1, Journal.ps1 and Apply.ps1 to
 # be dot-sourced first. From Apply it calls Invoke-FpsApply -Rows -Language
 # -OnRow [-AllowNoRestorePoint] and Get-FpsRestoreCapability (enabled, disabled
@@ -191,15 +191,16 @@ function Copy-FpsReport {
 function Invoke-FpsMain {
     <#
     .SYNOPSIS
-      The whole run: the settings, then the offer to measure a game.
+      The whole run: the settings, then one closing menu.
     .DESCRIPTION
-      After a run that applied something, one question offers to copy the
-      report (Format-FpsReport: what changed, with the command that undoes
-      each change) to the clipboard. Then one question offers the cleanup
-      screen (Invoke-FpsCleanup), when the catalogue has cleanup rows.
-      The doctor (#131) is offered once, as the last question, however the
-      settings part ended, and only by a bundle that carries it. Its word
-      starts Invoke-FpsDoctor; any other answer ends the run.
+      The run ends with one question (Format-FpsClosingMenu) that lists what
+      is on offer: the report of a run that applied something (Format-FpsReport:
+      what changed, with the command that undoes each change) copied to the
+      clipboard; the cleanup screen (Invoke-FpsCleanup), when the catalogue
+      has cleanup rows; the doctor (#131), only by a bundle that carries it.
+      A choice that was used leaves the menu, and the menu is asked again
+      while something is left. The doctor is the last thing a run does.
+      Enter ends the run; an answer that is none of the words asks again.
     #>
     $language = Get-FpsLanguage
     $settings = Invoke-FpsMainSettings
@@ -207,27 +208,27 @@ function Invoke-FpsMain {
     $steps = @(Format-FpsManualSteps -Rows @($settings.States) -Language $language)
     if ($steps.Count -gt 0) { Write-FpsLine $steps }
     $s = Get-FpsStrings -Language $language
-    $inv = [Globalization.CultureInfo]::InvariantCulture
-    if ($settings.Run.Applied) {
-        $word = [string]$s.'main.copyWord'
-        # 78: Read-Host adds a colon and a space.
-        $answer = Read-FpsAnswer -Lines (@('') + @(Format-FpsWrapped -Text ([string]::Format($inv, $s.'main.copyPrompt', $word)) -Width 78))
-        if ([string]::Equals($answer.Trim(), $word, [StringComparison]::OrdinalIgnoreCase)) {
+    $ignoreCase = [StringComparison]::OrdinalIgnoreCase
+    $offer = @{ Copy = [bool]$settings.Run.Applied; Clean = [bool](Test-FpsCleanupOffered); Doctor = [bool](Test-FpsDoctorOffered) }
+    while ($offer.Copy -or $offer.Clean -or $offer.Doctor) {
+        $answer = (Read-FpsAnswer -Lines (Format-FpsClosingMenu -Copy:$offer.Copy -Clean:$offer.Clean -Doctor:$offer.Doctor -Language $language)).Trim()
+        if ($answer -ceq '') { return }
+        if ($offer.Copy -and [string]::Equals($answer, [string]$s.'main.copyWord', $ignoreCase)) {
             $unreadable = @($settings.States | Where-Object { $_.Class -ceq 'unreadable' })
             $report = @(Format-FpsReport -Results $settings.Run.Results -Unreadable $unreadable -Version $script:FpsReleaseTag -RebootNeeded:$settings.Run.RebootNeeded -Language $language)
-            try { Copy-FpsReport -Lines $report; Write-FpsLine $s.'main.copied' }
+            # A clipboard that refused keeps the choice on the menu.
+            try { Copy-FpsReport -Lines $report; Write-FpsLine $s.'main.copied'; $offer.Copy = $false }
             catch { Write-FpsLine (Format-FpsWrapped -Text $s.'main.copyFailed') }
         }
+        elseif ($offer.Clean -and [string]::Equals($answer, [string]$s.'main.cleanWord', $ignoreCase)) {
+            Invoke-FpsCleanup
+            $offer.Clean = $false
+        }
+        elseif ($offer.Doctor -and [string]::Equals($answer, [string]$s.'doctor.word', $ignoreCase)) {
+            Invoke-FpsDoctor
+            return
+        }
     }
-    if (Test-FpsCleanupOffered) {
-        $word = [string]$s.'main.cleanWord'
-        $answer = Read-FpsAnswer -Lines (@('') + @(Format-FpsWrapped -Text ([string]::Format($inv, $s.'main.cleanOffer', $word)) -Width 78))
-        if ([string]::Equals($answer.Trim(), $word, [StringComparison]::OrdinalIgnoreCase)) { Invoke-FpsCleanup }
-    }
-    if (-not (Test-FpsDoctorOffered)) { return }
-    $answer = Read-FpsAnswer -Lines (Format-FpsDoctorOffer -Language $language)
-    $word = [string]$s.'doctor.word'
-    if ([string]::Equals($answer.Trim(), $word, [StringComparison]::OrdinalIgnoreCase)) { Invoke-FpsDoctor }
 }
 
 function Invoke-FpsMainSettings {

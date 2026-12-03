@@ -275,16 +275,6 @@ function Format-FpsDoctorQuestion {
     Format-FpsWrapped -Text $Text -Width 78
 }
 
-function Format-FpsDoctorOffer {
-    <#
-    .SYNOPSIS
-      The question that offers the doctor at the end of a run. Pure.
-    #>
-    param([int]$Seconds = 60, [ValidateSet('en', 'tr')][string]$Language = 'en')
-    $s = Get-FpsStrings -Language $Language
-    Format-FpsDoctorQuestion -Text (Get-FpsDoctorString -Strings $s -Key 'doctor.offer' -Values @([string]$s.'doctor.word', $Seconds))
-}
-
 function Format-FpsDoctorConsent {
     <#
     .SYNOPSIS

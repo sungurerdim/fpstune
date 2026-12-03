@@ -559,6 +559,42 @@ function Format-FpsClosing {
     if ($SiteUrl) { Format-FpsWrapped -Text ([string]::Format($inv, $s.'closing.site', $SiteUrl)) }
 }
 
+function Format-FpsClosingMenu {
+    <#
+    .SYNOPSIS
+      The one question a run ends with: what else can be done, and how to
+      finish. Pure: returns lines; the last one is the question for Read-Host,
+      which adds ': '. Nothing when nothing is offered.
+    .DESCRIPTION
+      One line per offered choice: the word to type, then what it does. The
+      descriptions start in one column, so the words read as a list.
+    .PARAMETER Seconds
+      How long the doctor measures, said in its choice.
+    #>
+    param(
+        [switch]$Copy,
+        [switch]$Clean,
+        [switch]$Doctor,
+        [int]$Seconds = 60,
+        [ValidateSet('en', 'tr')][string]$Language = 'en'
+    )
+    $s = Get-FpsStrings -Language $Language
+    $inv = [Globalization.CultureInfo]::InvariantCulture
+    $choices = @(
+        if ($Copy) { , @([string]$s.'main.copyWord', [string]$s.'menu.copy') }
+        if ($Clean) { , @([string]$s.'main.cleanWord', [string]$s.'menu.clean') }
+        if ($Doctor) { , @([string]$s.'doctor.word', [string]::Format($inv, $s.'menu.doctor', $Seconds)) }
+    )
+    if ($choices.Count -eq 0) { return }
+    $width = 0
+    foreach ($choice in $choices) { $width = [Math]::Max($width, $choice[0].Length) }
+    ''
+    Format-FpsWrapped -Text $s.'menu.heading'
+    foreach ($choice in $choices) { Format-FpsWrapped -Text $choice[1] -Prefix ('  ' + $choice[0].PadRight($width) + '  ') }
+    # 78: Read-Host adds a colon and a space.
+    Format-FpsWrapped -Text $s.'menu.question' -Width 78
+}
+
 function Format-FpsReport {
     <#
     .SYNOPSIS

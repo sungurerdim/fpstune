@@ -257,7 +257,7 @@ runtime/
                   back by heat or power), Gpu (load, memory, temperature limits),
                   Network (ping, jitter, loss), Process (background load, DPC, memory
                   pressure), Health (drive heat and wear, PCIe link, hardware error
-                  events), PresentMon (frame times; the D-36 download), Findings
+                  events), PresentMon (frame times, D-36; before and after, D-41), Findings
                   (orders findings, asks before every fix), Repair (the Windows file
                   repair), Report (the screen lines; in the bundle, not the module).
   GateRules.ps1   every gate rule and its list; gate.ps1 is the command line.

@@ -543,6 +543,22 @@ Describe 'the report copy at the end of a run (#130 U3)' {
         (Find-Menu) | Should -Be ($script:events.Count - 1)
     }
 
+    It 'measures first when the doctor word is typed at the fix question, then asks the same question again without that offer' {
+        Mock Test-FpsDoctorOffered { $true }
+        Mock Invoke-FpsDoctor { $script:events.Add("DOCTOR baseline=$([bool]$Baseline)") }
+        foreach ($a in ' D ', 'd') { $script:answers.Enqueue($a) }
+        Invoke-FpsMain
+        @($script:events | Where-Object { $_ -ceq 'DOCTOR baseline=True' }).Count | Should -Be 1
+        @($script:events | Where-Object { $_ -clike 'LINE To measure your game first*' }).Count | Should -Be 1 -Because 'the second question no longer offers it'
+        @($script:events | Where-Object { $_ -clike 'APPLY *' }).Count | Should -Be 0 -Because 'the second d is not Enter, so nothing is fixed'
+    }
+
+    It 'does not offer to measure first in a bundle without the doctor' {
+        $script:answers.Enqueue('')
+        Invoke-FpsMain
+        Get-Screen | Should -Not -Match ([regex]::Escape('measure your game first'))
+    }
+
     It 'takes a used choice off the menu, and the doctor ends the run' {
         Mock Test-FpsCleanupOffered { $true }
         Mock Test-FpsDoctorOffered { $true }
@@ -937,6 +953,58 @@ Describe 'Invoke-FpsDoctor' {
         Get-Flat | Should -Match ([regex]::Escape('Fast NVMe 1TB'))
         Get-Flat | Should -Match ([regex]::Escape((Get-Text 'doctor.frames.measured' '5000', '6.9', '21.5')))
         Should -Invoke Read-FpsDoctorCpuSample -Times 60 -Exactly
+    }
+
+    Context 'before and after (decision D-41)' {
+        BeforeEach { $script:FpsDoctorBaseline = $null }
+        AfterEach { $script:FpsDoctorBaseline = $null }
+
+        It 'keeps the first measurement, asks nothing after its screen and changes nothing' {
+            $script:answers.Enqueue('yes')
+            Invoke-FpsDoctor -Baseline
+            (Get-Prompts).Count | Should -Be 1 -Because 'only the frame tool is asked for'
+            Get-Flat | Should -Match ([regex]::Escape($script:s.'doctor.baseline.kept'))
+            @($script:events | Where-Object { $_ -clike 'APPLY *' -or $_ -clike 'REPAIR *' -or $_ -clike 'STATE *' }).Count | Should -Be 0
+            Get-Flat | Should -Not -Match ([regex]::Escape($script:s.'doctor.compare.heading'))
+        }
+
+        It 'says so when the first measurement has no frame times' {
+            $script:answers.Enqueue('')
+            Invoke-FpsDoctor -Baseline
+            Get-Flat | Should -Match ([regex]::Escape($script:s.'doctor.baseline.none'))
+            $script:FpsDoctorBaseline | Should -BeNullOrEmpty
+        }
+
+        It 'follows the second measurement of the same game with the comparison, and claims no change inside the noise' {
+            $script:answers.Enqueue('yes')
+            Invoke-FpsDoctor -Baseline
+            $script:tick = @{ cpu = 0; gpu = 0; gateway = 0; resolver = 0; processes = 0; pcie = 0 }
+            $script:events.Clear()
+            foreach ($a in 'yes', '', '') { $script:answers.Enqueue($a) }
+            Invoke-FpsDoctor
+            $heading = Find-Event "LINE $($script:s.'doctor.compare.heading')"
+            $heading | Should -BeGreaterThan (Find-Event "LINE $($script:s.'doctor.heading')")
+            Get-Flat | Should -Match ([regex]::Escape((Get-Text 'doctor.compare.typical' '6.9', '6.9')))
+            Get-Flat | Should -Match ([regex]::Escape((Get-Text 'doctor.compare.same' '0.0')))
+            Get-Flat | Should -Match ([regex]::Escape($script:s.'doctor.compare.note'))
+        }
+
+        It 'does not compare measurements of two different games' {
+            $script:answers.Enqueue('yes')
+            Invoke-FpsDoctor -Baseline
+            $script:FpsDoctorBaseline.Game = 'other.exe'
+            $script:tick = @{ cpu = 0; gpu = 0; gateway = 0; resolver = 0; processes = 0; pcie = 0 }
+            foreach ($a in 'yes', '', '') { $script:answers.Enqueue($a) }
+            Invoke-FpsDoctor
+            Get-Flat | Should -Match ([regex]::Escape($script:s.'doctor.compare.none'))
+            Get-Flat | Should -Not -Match ([regex]::Escape('ms before'))
+        }
+
+        It 'shows no comparison when nothing was measured before' {
+            foreach ($a in 'yes', '', '') { $script:answers.Enqueue($a) }
+            Invoke-FpsDoctor
+            Get-Flat | Should -Not -Match ([regex]::Escape($script:s.'doctor.compare.heading'))
+        }
     }
 
     It 'asks one question per fix and per repair, after the screen, and changes nothing on Enter' {

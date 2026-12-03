@@ -407,17 +407,22 @@ function Format-FpsPrompt {
     .PARAMETER NoRestorePoint
       No restore point can be made: the restore sentence is left out and the
       question says the Enter goes on without one.
+    .PARAMETER MeasureFirst
+      The bundle carries the doctor: one more line says how to measure the
+      game before anything is fixed (decision D-41).
     #>
     param(
         [Parameter(Mandatory)][int]$Count,
         [ValidateSet('en', 'tr')][string]$Language = 'en',
-        [switch]$NoRestorePoint
+        [switch]$NoRestorePoint,
+        [switch]$MeasureFirst
     )
     $s = Get-FpsStrings -Language $Language
     $inv = [Globalization.CultureInfo]::InvariantCulture
     ''
     if (-not $NoRestorePoint) { Format-FpsWrapped -Text $s.'prompt.restore' }
     Format-FpsWrapped -Text $s.'prompt.scope'
+    if ($MeasureFirst) { Format-FpsWrapped -Text ([string]::Format($inv, [string]$s.'prompt.measureFirst', [string]$s.'doctor.word')) }
     ''
     $question = if ($Count -eq 1) { $s.applyPromptOne } else { $s.applyPrompt }
     if ($NoRestorePoint) { $question = $s.'prompt.noRestore' }

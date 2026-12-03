@@ -260,6 +260,33 @@ function Format-FpsDoctorReport {
     }
 }
 
+function Format-FpsDoctorComparison {
+    <#
+    .SYNOPSIS
+      The before-and-after block (decision D-41) from Compare-FpsFrameTimes'
+      answer. Pure: returns lines.
+    .DESCRIPTION
+      One sentence pair for the typical frame and one for the slowest 1 in
+      100: the two measured numbers, then whether the difference is larger
+      than the measurement itself varies. A comparison that is not Ok is one
+      sentence and no number.
+    #>
+    param($Comparison, [ValidateSet('en', 'tr')][string]$Language = 'en')
+    $s = Get-FpsStrings -Language $Language
+    ''
+    [string]$s.'doctor.compare.heading'
+    if ($null -eq $Comparison -or $Comparison.Ok -ne $true) { Format-FpsWrapped -Text ([string]$s.'doctor.compare.none'); return }
+    foreach ($pair in @(@('Median', 'doctor.compare.typical'), @('P99', 'doctor.compare.slowest'))) {
+        $metric = $Comparison.Metrics[$pair[0]]
+        if ($null -eq $metric) { continue }
+        $numbers = Get-FpsDoctorString -Strings $s -Key $pair[1] -Values @((ConvertTo-FpsDoctorText $metric.Before 1), (ConvertTo-FpsDoctorText $metric.After 1))
+        $key = @{ faster = 'doctor.compare.faster'; slower = 'doctor.compare.slower'; same = 'doctor.compare.same' }[[string]$metric.Verdict]
+        $verdict = Get-FpsDoctorString -Strings $s -Key ([string]$key) -Values @((ConvertTo-FpsDoctorText $metric.Noise 1))
+        Format-FpsWrapped -Text ($numbers + ' ' + $verdict)
+    }
+    Format-FpsWrapped -Text ([string]$s.'doctor.compare.note')
+}
+
 function Format-FpsDoctorLine {
     # One plain doctor sentence by its key, wrapped. Pure.
     param([Parameter(Mandatory)][string]$Key, [object[]]$Values = @(), [ValidateSet('en', 'tr')][string]$Language = 'en')

@@ -23,6 +23,36 @@ Describe 'Doctor report' {
         }
     }
 
+    Context 'before and after (decision D-41)' {
+        BeforeAll {
+            function New-Comparison([string]$Verdict) {
+                [pscustomobject]@{ Ok = $true; Reason = ''; Metrics = @{
+                        Median = [pscustomobject]@{ Before = 10.24; After = 8.11; Delta = -2.13; Noise = 0.4; Verdict = $Verdict }
+                        P99    = [pscustomobject]@{ Before = 21.5; After = 21.9; Delta = 0.4; Noise = 1.26; Verdict = 'same' }
+                    }
+                }
+            }
+        }
+        It 'prints both numbers and the verdict against the noise (en)' {
+            $flat = Get-Flat (Format-FpsDoctorComparison -Comparison (New-Comparison 'faster') -Language en)
+            $flat | Should -BeLike '*BEFORE AND AFTER*A typical frame: 10.2 ms before, 8.1 ms now. That is faster by more than the measurement itself varies (0.4 ms).*'
+            $flat | Should -BeLike '*The slowest 1 in 100 frames: 21.5 ms before, 21.9 ms now. The difference is smaller than the measurement itself varies (1.3 ms), so no change can be claimed.*'
+            $flat | Should -BeLike '*same scene of the same game*'
+        }
+        It 'has a sentence for <_> in both languages' -ForEach 'faster', 'slower', 'same' {
+            foreach ($language in 'en', 'tr') {
+                $lines = @(Format-FpsDoctorComparison -Comparison (New-Comparison $_) -Language $language)
+                @($lines | Where-Object { ([string]$_).Length -gt 80 }).Count | Should -Be 0
+                (Get-Flat $lines) | Should -Match ([regex]::Escape(([string](Get-Strings $language)."doctor.compare.$_").Split('{')[0].Trim()))
+            }
+        }
+        It 'prints one sentence and no number when the two cannot be compared' {
+            $flat = Get-Flat (Format-FpsDoctorComparison -Comparison ([pscustomobject]@{ Ok = $false; Reason = 'too-few-frames'; Metrics = @{} }) -Language en)
+            $flat | Should -BeLike '*cannot be compared*'
+            $flat | Should -Not -Match '\d'
+        }
+    }
+
     Context 'the findings screen' {
         It 'opens with the game, one processor verdict line and the frame times' {
             $lines = Get-Report $script:fixture

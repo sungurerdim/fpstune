@@ -12,11 +12,19 @@
     "en": "Contact shadows are off.",
     "tr": "Temas gölgeleri kapalı."
   },
-  "risk": "low",
+  "risk": "advanced",
+  "riskNote": {
+    "en": "Bodies and objects lose the fine shading where they touch the ground.",
+    "tr": "Gövdeler ve nesneler, zemine değdikleri yerdeki ince gölgelendirmeyi yitirir."
+  },
   "sources": [
     {
       "gameFile": "players/s.*.cod26.txt",
       "quote": "ScreenSpaceShadowQuality@0"
+    },
+    {
+      "gameFile": "players/s.*.cod26.txt",
+      "quote": "one of Off, Low, High"
     }
   ],
   "gain": ["fps"],

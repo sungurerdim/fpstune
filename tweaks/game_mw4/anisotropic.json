@@ -12,11 +12,19 @@
     "en": "Texture filtering is at the lowest level the game offers.",
     "tr": "Doku filtreleme oyunun sunduğu en düşük seviyede."
   },
-  "risk": "low",
+  "risk": "advanced",
+  "riskNote": {
+    "en": "Floors and walls seen at a sharp angle look blurrier in the distance.",
+    "tr": "Dar açıyla görülen zemin ve duvarlar uzakta daha bulanık görünür."
+  },
   "sources": [
     {
       "gameFile": "players/s.*.cod26.txt",
       "quote": "TextureFilter@0"
+    },
+    {
+      "gameFile": "players/s.*.cod26.txt",
+      "quote": "one of aniso 2x, aniso 4x, aniso 8x, aniso 16x"
     }
   ],
   "gain": ["fps"],

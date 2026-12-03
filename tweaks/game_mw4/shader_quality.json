@@ -12,11 +12,19 @@
     "en": "Shader quality is at its lowest.",
     "tr": "Gölgelendirici kalitesi en düşük seviyede."
   },
-  "risk": "low",
+  "risk": "advanced",
+  "riskNote": {
+    "en": "Surfaces such as metal, cloth and skin look simpler and less rich.",
+    "tr": "Metal, kumaş ve ten gibi yüzeyler daha sade ve daha az zengin görünür."
+  },
   "sources": [
     {
       "gameFile": "players/s.*.cod26.txt",
       "quote": "ShaderQuality@0"
+    },
+    {
+      "gameFile": "players/s.*.cod26.txt",
+      "quote": "one of Default, Medium, Low"
     }
   ],
   "gain": ["fps"],

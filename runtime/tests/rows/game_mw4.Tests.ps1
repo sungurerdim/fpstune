@@ -477,3 +477,19 @@ Describe 'aim source table (#129 M1)' {
         }
     }
 }
+
+Describe 'A game row that lowers what the player sees is offered apart' {
+    # Product goal 5 and docs/PORTING.md: a visible cost is advanced, with the cost in the
+    # copy. The same setting must not be first-Enter in one game and advanced in the other.
+    It '<Name> is not first-Enter in MW4 while MW3 offers it apart' -ForEach @(
+        $root = Join-Path $PSScriptRoot '..\..\..\tweaks'
+        foreach ($name in 'particle_quality', 'shader_quality', 'tessellation', 'volumetric_quality', 'anisotropic', 'shadow_filtering', 'screen_space_shadows') {
+            @{ Name = $name; Path = (Join-Path $root "game_mw4\$name.json") }
+        }
+    ) {
+        $d = [IO.File]::ReadAllText($Path, (New-Object Text.UTF8Encoding($false))) | ConvertFrom-Json
+        [string]$d.risk | Should -BeExactly 'advanced'
+        [string]$d.riskNote.en | Should -Not -BeNullOrEmpty
+        [string]$d.riskNote.tr | Should -Not -BeNullOrEmpty
+    }
+}

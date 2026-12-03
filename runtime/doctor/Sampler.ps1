@@ -328,7 +328,8 @@ function Invoke-FpsDoctorSampling {
             }
             # Only what is left of the interval: the reads themselves take time.
             $wait = (($tick + 1) * $IntervalSeconds) - [double](& $Clock)
-            if ($wait -gt 0) { & $Sleep $wait }
+            if ($wait -lt 0) { $wait = [double]0 }
+            & $Sleep $wait
         }
         $elapsed = [double](& $Clock)
     }

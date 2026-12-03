@@ -366,8 +366,8 @@ function Test-FpsDoctorLoaded {
 
 function Wait-FpsDoctor {
     # The one place the doctor waits: tests replace it.
-    param([int]$Seconds)
-    if ($Seconds -gt 0) { Start-Sleep -Seconds $Seconds }
+    param([double]$Seconds)
+    if ($Seconds -gt 0) { Start-Sleep -Milliseconds ([int][Math]::Ceiling(1000 * $Seconds)) }
 }
 
 function Read-FpsDoctorRun {
@@ -401,7 +401,8 @@ function Read-FpsDoctorRun {
         param($Duration)
         Wait-FpsDoctor -Seconds $Duration
         $p = $fpsDoctorRun
-        $p.Waited += [int]$Duration
+        # One call per one-second tick; the wait itself is what the reads left of it.
+        $p.Waited += 1
         if ($p.Waited % 15 -eq 0 -and $p.Waited -lt $p.Seconds) { Write-FpsLine (Format-FpsDoctorProgress -Elapsed $p.Waited -Total $p.Seconds -Language $p.Language) }
     }
     $run = Invoke-FpsDoctorSampling -Readers $readers -Seconds $Seconds -Sleep $sleep

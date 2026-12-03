@@ -868,7 +868,7 @@ Describe 'Invoke-FpsDoctor' {
         Mock Test-FpsDoctorLoaded { $script:loaded }
         Mock Write-FpsLine { foreach ($l in @($Lines)) { $script:events.Add("LINE $l") } }
         Mock Read-Host { $script:events.Add("PROMPT $Prompt"); $script:answers.Dequeue() }
-        Mock Wait-FpsDoctor { if ($Seconds -ne 1) { $script:events.Add("WAIT $Seconds") } }
+        Mock Wait-FpsDoctor { if ($Seconds -gt 1) { $script:events.Add("WAIT $Seconds") } }
         Mock Get-FpsRestoreCapability { $script:capability }
         # The machine: every reader answers what the made-up PC would.
         Mock Read-FpsDoctorGame { $script:reads.Game }

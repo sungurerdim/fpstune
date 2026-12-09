@@ -103,14 +103,16 @@ per-user settings alone, because it would change them for that account and not f
   or its launcher is running.
 - **Cleanup tweaks delete files**, such as temporary files and caches. That is their
   purpose, and deleted files do not come back.
-- **One planned exception: the doctor.** The doctor (a diagnosis mode, not part of the
-  bundle yet) will be allowed to download one pinned release of PresentMon, an
-  open-source frame-time tool, checked against a fixed size and SHA-256. It asks first,
-  every time, and removes the file when it finishes. The main one line never downloads a
-  program.
+- **One exception: the doctor.** The doctor is the measuring mode a run offers; it is
+  part of the bundle and starts only when you choose it. To read frame times it may
+  download one pinned release of PresentMon, an open-source frame-time tool, checked
+  against a fixed size and SHA-256. It asks before every download, and removes the file
+  when it finishes. The main one line never downloads a program.
 
-Network use today is the two downloads above (`run.ps1` and the bundle). The tool has no
-telemetry, no account and no update check, and sends nothing about you or your PC.
+Network use is the two downloads above (`run.ps1` and the bundle). When you start the
+doctor, it also sends echo requests (ping) to your router and to the DNS server your PC
+uses while it measures, and downloads PresentMon if you agree. The tool has no telemetry,
+no account and no update check, and sends nothing about you or your PC.
 
 ## Restore point
 
@@ -134,10 +136,11 @@ report it in an issue.
 
 ## Withdrawing a bad release
 
-A fixed process is not decided yet. What follows from the code: when a release's files
-are deleted from GitHub, the one line for that release downloads nothing and runs
-nothing. A copy of `run.ps1` someone saved earlier fails the same way, at the download of
-the bundle.
+A fixed process is not decided yet. What follows from the code: the one line always
+fetches the newest release, so a bad release has to be deleted, or marked as a
+pre-release, as a whole; the one line then fetches the newest release left. Once a
+release's files are deleted from GitHub, a copy of its `run.ps1` someone saved earlier
+downloads nothing and runs nothing: it fails at the download of the bundle.
 
 ## Out of scope
 

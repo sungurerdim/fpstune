@@ -20,6 +20,8 @@ sub-issues #127-#134.
 - The catalogue page was redesigned (`runtime/tools/site.ps1`): English and Turkish,
   one file each, nothing loaded from another host. `runtime.yml` builds it and checks
   its markup and accessibility.
+- The page is live at https://sungurerdim.github.io/fpstune/ (D-45, D-46): `pages.yml`
+  deploys it when a release is published, or by hand.
 - Old ids: `runtime/tests/PortMap.Tests.ps1` prints how many are ported, dropped,
   pending and waiting for the owner; the notes are in `scripts/port_map/`.
 - Old tree (`src/`, `frontend/`, `tests/`): frozen by D-21; it is the released v0.2.2.
@@ -37,7 +39,7 @@ sub-issues #127-#134.
   tree (#132), with the other docs of that phase.
 - The run on a second machine that is not the owner's (#132 R3) comes before anything
   is deleted.
-- The release is published by the owner by hand (#132 R1, P1). D-38 and D-39 are open.
+- The release is published by the owner by hand (#132 R1, P1). D-39 is open.
 
 ## Next
 

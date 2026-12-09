@@ -1,0 +1,58 @@
+name: Pages
+
+# Publishes the catalogue page (#130 S3, D-38, D-45) to GitHub Pages at
+# https://sungurerdim.github.io/fpstune/. It runs when a release is published,
+# so the page shows the rows of the release a user runs, and by hand
+# (`gh workflow run pages.yml`) for the first deploy or a re-deploy.
+# The markup and accessibility checks of the page run in runtime.yml.
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+# One deploy at a time; a running deploy is not cut off halfway.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build the page
+    timeout-minutes: 15
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Build the page
+        shell: powershell
+        run: |
+          $out = Join-Path $env:RUNNER_TEMP 'page'
+          & powershell -NoProfile -ExecutionPolicy Bypass -File runtime/tools/site.ps1 -Out $out
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          foreach ($page in 'index.html', 'tr/index.html') {
+            if (-not (Test-Path -LiteralPath (Join-Path $out $page) -PathType Leaf)) { Write-Host "missing: $page"; exit 1 }
+          }
+
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: ${{ runner.temp }}/page
+
+  deploy:
+    name: Deploy to GitHub Pages
+    needs: build
+    timeout-minutes: 15
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

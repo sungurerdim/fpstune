@@ -38,6 +38,7 @@ Run each script as `powershell -NoProfile -ExecutionPolicy Bypass -File <script>
 - `runtime/gate.ps1 [-Root <dir>]` checks the catalogue and the runtime rules: one line per finding, then `rows: <n>`; exit 1 on any finding.
 - `runtime/tools/build.ps1 -Out <bundle.ps1> -LazyModule runtime/Native.ps1,runtime/Wlan.ps1 -Doctor [-RunOut <run.ps1> -Tag <tag> -BundleUrl <url>]` builds the deterministic bundle, the doctor included, and prints its SHA-256.
 - `runtime/tools/site.ps1 -Out <folder>` writes the static catalogue page (en and tr) from `tweaks/`.
+  `.github/workflows/pages.yml` deploys it to https://sungurerdim.github.io/fpstune/ on a published release or `gh workflow run pages.yml`.
 
 CI is `.github/workflows/runtime.yml` (D-26), on a Windows runner: the gate, the bundle built twice, Pester
 under en-US, tr-TR and fr-FR, the page's markup and accessibility. STATUS.md says whether it runs today.

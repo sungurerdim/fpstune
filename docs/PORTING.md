@@ -169,6 +169,9 @@ runtime/test.ps1 -Path runtime/tests/rows/<category>.Tests.ps1 -Culture tr-TR   
 runtime/test.ps1 -Path runtime/tests/PortMap.Tests.ps1              Failed: 0
 ```
 
+The schema file needs PowerShell 7 (`pwsh`) on PATH; without it every schema test is
+`Skipped`, which is not a pass, and the pull request's CI run checks the schema.
+
 At most 8 rows per commit, with their tests and port-map lines. If a row needs a schema
 field, a gate change, a new fake in the helper or a new category: stop and raise it; do not
 work around it.

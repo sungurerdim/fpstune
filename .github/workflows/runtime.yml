@@ -3,7 +3,7 @@ name: Runtime
 # The new tree (tweaks/, schema/, runtime/) is tested on a Windows runner with
 # Windows PowerShell 5.1, the engine a user has. Runs on every pull request and
 # push to main that touches the new tree. Standard runners are free for a
-# public repository, so this workflow is not on-demand like ci.yml.
+# public repository, so this workflow runs on every such change.
 on:
   pull_request:
     paths:

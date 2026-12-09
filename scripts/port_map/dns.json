@@ -1,7 +1,0 @@
-{
-  "stream": "dns",
-  "ids": [
-    {"id": "network:dns_over_https", "state": "replaced", "by": "dns:encrypted_lookups", "unit": "S4b"},
-    {"id": "network:dns_security", "state": "replaced", "by": "dns:servers", "unit": "S4a", "note": "No latency probe yet: a fixed order (Quad9 with ECS, Cloudflare malware blocking, Quad9), each checked for an answer on apply. The probe of D-15 needs a runtime helper."}
-  ]
-}

@@ -3,8 +3,8 @@
 fpstune is a set of JSON files (one per tweak) and a small Windows PowerShell 5.1
 runtime that reads them. Most contributions add or change one tweak file.
 
-The old Python and React app (the `src`, `frontend` and `tests` folders) is frozen
-until it is removed: no changes are accepted there.
+The old Python and React app is no longer in the repository; its last state is the
+tag `old-tree-final`, and it gets no changes.
 
 ## Before you start
 

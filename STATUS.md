@@ -1,6 +1,6 @@
 # STATUS
 
-Hand-written. Last update: 2026-12-09 (after PR #154). Plan: #125; phases are the
+Hand-written. Last update: 2026-12-10 (old tree deleted, #132). Plan: #125; phases are the
 sub-issues #127-#134.
 
 ## Where the work stands
@@ -20,9 +20,8 @@ sub-issues #127-#134.
 - The catalogue page was redesigned (`runtime/tools/site.ps1`): English and Turkish,
   one file each, nothing loaded from another host. `runtime.yml` builds it and checks
   its markup and accessibility.
-- Old ids: `runtime/tests/PortMap.Tests.ps1` prints how many are ported, dropped,
-  pending and waiting for the owner; the notes are in `scripts/port_map/`.
-- Old tree (`src/`, `frontend/`, `tests/`): frozen by D-21; it is the released v0.2.2.
+- The old tree is deleted (D-46); its last state is the tag `old-tree-final`, and the
+  v0.2.2 exe stays on the releases page. No local hook runs (D-47).
 
 ## What is open
 
@@ -31,22 +30,21 @@ sub-issues #127-#134.
   the doctor against a running game.
 - Rows whose cited source was not re-read are listed per stream in the open issues
   (#128, #129, #133); a row ported on the old tree's word alone is not verified.
-- Owner questions: every id in state `pending-owner` in `scripts/port_map/`, each with
-  its question in the note. Ids in state `pending` name what blocks them.
-- The README still describes the exe. Its rewrite waits for the deletion of the old
-  tree (#132), with the other docs of that phase.
-- The run on a second machine that is not the owner's (#132 R3) comes before anything
-  is deleted.
+- Old ids still open (owner questions and blocked ports): one comment each on #128,
+  #129 and #133, with the question or the blocker.
+- The README is a short interim page until the release; its full rewrite (#132 X8)
+  needs a real run to quote.
+- The run on a second machine that is not the owner's (#132 R3) comes before the
+  release.
 - The release is published by the owner by hand (#132 R1, P1). D-38 and D-39 are open.
 
 ## Next
 
 1. The owner-PC verification round; fix what it finds.
-2. Pre-release, second-machine run, deletion of the old tree, README, release (#132).
+2. Pre-release, second-machine run, README, release (#132).
 
 ## Live configuration
 
 - Runtime engine: Windows PowerShell 5.1. Owner's host: Windows 11 Pro, tr-TR.
 - Pester 6.3.0, pinned by hash in `runtime/tools/pester.pin.ps1`, restored into the
   git-ignored `runtime/.modules/`.
-- lefthook (old-tree hooks and the diff budget) is not installed in the owner's clone.

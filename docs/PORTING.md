@@ -8,8 +8,8 @@ of `runtime/GateRules.ps1`.
 
 ## 1. Decide before you write
 
-The old tree (`src/fpstune/settings/definitions/` and the executors it calls) is the source
-to read, never to edit. For each old setting, read what it detects, what it writes, its
+The old tree (`src/fpstune/settings/definitions/` and the executors it calls, at the tag
+`old-tree-final`: `git show old-tree-final:<path>`) is the source to read. For each old setting, read what it detects, what it writes, its
 default, its applicability and its copy, then pick exactly one answer:
 
 | Answer | When |
@@ -147,16 +147,10 @@ test red once (break the expected value) before trusting it.
 
 ## 6. Port map
 
-`scripts/port_map/<stream>.json` holds every old id of a stream. Each entry ends in exactly
-one state; never add or remove an id:
-
-- `{ "id": "...", "state": "ported", "row": "<category>:<name>" }`
-- `{ "state": "replaced", "by": "<category>:<name>" }` (several old ids, one new row)
-- `{ "state": "moved", "to": <issue number> }`
-- `{ "state": "dropped", "reason": "why, with the source or the decision" }`
-- `{ "state": "pending-owner", "note": "the open question" }` (never guess an owner decision)
-
-`runtime/tests/PortMap.Tests.ps1` fails on an id without an entry and prints the counts.
+The per-stream map of old ids left with the old tree (D-46); its last state is
+`scripts/port_map/` at the tag `old-tree-final`. The ids still open are listed, each with
+its reason or owner question, in a comment on #128, #129 or #133. When one is ported or
+dropped, say so on that issue; never guess an owner decision.
 
 ## 7. Before every commit
 
@@ -166,12 +160,11 @@ With Windows PowerShell 5.1: `powershell -NoProfile -ExecutionPolicy Bypass -Fil
 runtime/gate.ps1                                                    exit 0, only "rows: <n>"
 runtime/test.ps1 -Path runtime/tests/Schema.Tests.ps1               Failed: 0
 runtime/test.ps1 -Path runtime/tests/rows/<category>.Tests.ps1 -Culture tr-TR   Failed: 0
-runtime/test.ps1 -Path runtime/tests/PortMap.Tests.ps1              Failed: 0
 ```
 
 The schema file needs PowerShell 7 (`pwsh`) on PATH; without it every schema test is
 `Skipped`, which is not a pass, and the pull request's CI run checks the schema.
 
-At most 8 rows per commit, with their tests and port-map lines. If a row needs a schema
+At most 8 rows per commit, with their tests. If a row needs a schema
 field, a gate change, a new fake in the helper or a new category: stop and raise it; do not
 work around it.

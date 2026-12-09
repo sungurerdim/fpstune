@@ -35,10 +35,10 @@
   "vendor": "nvidia",
   "siblings": {
     "amd": {
-      "gap": "No AMD row ships for this: the AMD map (scripts/port_map/gpu_amd.json, unit V4 of #129) records no such setting, and no AMD page on it was read."
+      "gap": "No AMD row ships for this: the old tree's AMD map (unit V4 of #129) records no such setting, and no AMD page on it was read."
     },
     "intel": {
-      "gap": "No Intel row ships (scripts/port_map/gpu_intel.json, unit V5 of #129): no such setting is named on the Intel pages read."
+      "gap": "No Intel row ships (runtime/tests/rows/graphics_intel.gaps.json, unit V5 of #129): no such setting is named on the Intel pages read."
     }
   },
   "applicable": "(@(Get-CimInstance -ClassName Win32_Battery -ErrorAction SilentlyContinue).Count -gt 0) -and (Test-FpsRenderingVendor -Vendor 'nvidia')"

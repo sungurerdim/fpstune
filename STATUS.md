@@ -20,8 +20,10 @@ sub-issues #127-#134.
 - The catalogue page was redesigned (`runtime/tools/site.ps1`): English and Turkish,
   one file each, nothing loaded from another host. `runtime.yml` builds it and checks
   its markup and accessibility.
-- The old tree is deleted (D-46); its last state is the tag `old-tree-final`, and the
-  v0.2.2 exe stays on the releases page. No local hook runs (D-47).
+- The page is live at https://sungurerdim.github.io/fpstune/ (D-45, D-46): `pages.yml`
+  deploys it when a release is published, or by hand.
+- The old tree is deleted (D-47); its last state is the tag `old-tree-final`, and the
+  v0.2.2 exe stays on the releases page. No local hook runs (D-48).
 
 ## What is open
 
@@ -36,7 +38,7 @@ sub-issues #127-#134.
   needs a real run to quote.
 - The run on a second machine that is not the owner's (#132 R3) comes before the
   release.
-- The release is published by the owner by hand (#132 R1, P1). D-38 and D-39 are open.
+- The release is published by the owner by hand (#132 R1, P1). D-39 is open.
 
 ## Next
 

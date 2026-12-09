@@ -9,7 +9,7 @@ A new unit gets a row here first. The budget is the size measured on
 2026-12-09 (22 units, 43 dependencies, 197 KB of docs) plus 20 %, the
 margin the owner approved in #157; `tweaks/` and `schema/` are data, not
 code units, and are T0 with `runtime`. The old tree (D-21) left with #132
-(D-46); its last state is the tag `old-tree-final`.
+(D-47); its last state is the tag `old-tree-final`.
 
 | Unit | Tier | Serves | Evidence |
 |---|---|---|---|

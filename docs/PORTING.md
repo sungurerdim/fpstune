@@ -147,7 +147,7 @@ test red once (break the expected value) before trusting it.
 
 ## 6. Port map
 
-The per-stream map of old ids left with the old tree (D-46); its last state is
+The per-stream map of old ids left with the old tree (D-47); its last state is
 `scripts/port_map/` at the tag `old-tree-final`. The ids still open are listed, each with
 its reason or owner question, in a comment on #128, #129 or #133. When one is ported or
 dropped, say so on that issue; never guess an owner decision.

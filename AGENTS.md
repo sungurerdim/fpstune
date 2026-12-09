@@ -10,7 +10,7 @@ their owner: read the owner for the current number, never copy it.
   PowerShell 5.1 runtime, started by one line (`irm <release asset> | iex`). The plan
   is issue #125; each phase is a sub-issue with its units and verify lines.
 - New tree, where all work happens: `tweaks/`, `schema/`, `runtime/` (tests in `runtime/tests/`).
-- The old Python, React and exe tree is deleted (D-46). A row ported from it reads the
+- The old Python, React and exe tree is deleted (D-47). A row ported from it reads the
   source at the tag `old-tree-final` (`git show old-tree-final:<path>`); its rules (C2, C6
   and C7 as written for it, the principle catalogue) are in `git show 29aed8a:AGENTS.md`.
 
@@ -34,6 +34,7 @@ Run each script as `powershell -NoProfile -ExecutionPolicy Bypass -File <script>
 - `runtime/gate.ps1 [-Root <dir>]` checks the catalogue and the runtime rules: one line per finding, then `rows: <n>`; exit 1 on any finding.
 - `runtime/tools/build.ps1 -Out <bundle.ps1> -LazyModule runtime/Native.ps1,runtime/Wlan.ps1 -Doctor [-RunOut <run.ps1> -Tag <tag> -BundleUrl <url>]` builds the deterministic bundle, the doctor included, and prints its SHA-256.
 - `runtime/tools/site.ps1 -Out <folder>` writes the static catalogue page (en and tr) from `tweaks/`.
+  `.github/workflows/pages.yml` deploys it to https://sungurerdim.github.io/fpstune/ on a published release or `gh workflow run pages.yml`.
 
 CI is `.github/workflows/runtime.yml` (D-26), on a Windows runner: the gate, the bundle built twice, Pester
 under en-US, tr-TR and fr-FR, the page's markup and accessibility. STATUS.md says whether it runs today.
@@ -74,7 +75,8 @@ Affected: ...`), Scope, To do (`task — verify: check → signal`), Verificatio
   is `Refs sungurerdim/fpstune#<n>`. Write the message to a file and `git commit -F <file>`.
 - Agents work in parallel in one tree: stage nothing broadly; `git add -N <new files>`,
   then `git commit --only -- <your paths>`.
-- A commit holds at most 12 files and 800 lines, checked in review (D-47). Split the commit; never `--no-verify`.
+- A commit holds at most 12 files and 800 lines, checked in review (D-48).
+  Split the commit; never `--no-verify`.
 - Work is pushed the day it is written (D-26).
 - Reply to the owner in Turkish. Everything in the repo is English, except the `tr` fields
   of `tweaks/` and the Turkish file in `runtime/strings/`.

@@ -1,7 +1,7 @@
 # Catalogue page generator (unit S1 of #130). Windows PowerShell 5.1; ASCII only.
 #
 #   powershell -NoProfile -File runtime/tools/site.ps1 -Out <folder> [-TweaksRoot <dir>]
-#              [-RunUrl <url>] [-RepoUrl <url>]
+#              [-RunUrl <url>] [-RepoUrl <url>] [-SiteUrl <url ending in />]
 #
 # A dev/release tool, not shipped and not part of the runtime: it writes files.
 #
@@ -16,6 +16,11 @@
 # categories in the order of runtime/strings, rows in ordinal id order inside
 # each, no timestamp, UTF-8 without BOM, LF line endings.
 #
+# -SiteUrl is the site's one public address (D-45), the folder the English
+# page is served from; the Turkish page is its tr/ folder. Each page names
+# both, and x-default, as absolute alternates, itself as canonical, and
+# carries Open Graph tags, all built from that address.
+#
 # The page's own text lives in site/strings.json, because a .ps1 file is ASCII
 # only and the Turkish text is not. Category and gain names are not copied
 # there: they are read from runtime/strings/<lang>.json (category.*, gain.*),
@@ -24,7 +29,8 @@ param(
     [Parameter(Mandatory)][string]$Out,
     [string]$TweaksRoot,
     [string]$RunUrl = 'https://github.com/sungurerdim/fpstune/releases/latest/download/run.ps1',
-    [string]$RepoUrl = 'https://github.com/sungurerdim/fpstune'
+    [string]$RepoUrl = 'https://github.com/sungurerdim/fpstune',
+    [string]$SiteUrl = 'https://sungurerdim.github.io/fpstune/'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -35,6 +41,9 @@ if (-not $TweaksRoot) { $TweaksRoot = Join-Path (Split-Path -Parent $runtime) 't
 $urlRe = '^https://[A-Za-z0-9._~:/?#@!$&()*+,;=%-]+\z'
 if ($RunUrl -cnotmatch $urlRe) { throw "-RunUrl must be an https URL without quotes or spaces: $RunUrl" }
 if ($RepoUrl -cnotmatch $urlRe) { throw "-RepoUrl must be an https URL without quotes or spaces: $RepoUrl" }
+if ($SiteUrl -cnotmatch $urlRe -or -not $SiteUrl.EndsWith('/', [StringComparison]::Ordinal)) {
+    throw "-SiteUrl must be an https URL of a folder, ending in /, without quotes or spaces: $SiteUrl"
+}
 
 . (Join-Path $runtime 'Catalogue.ps1')
 
@@ -271,6 +280,19 @@ function Format-Page([string]$Template, $S, [string]$Lang, $Rows, [string]$Other
         '<dt>' + (Esc $item.term) + '</dt><dd>' + (Esc $item.text) + '</dd>'
     }
     $installCommand = "irm $RunUrl | iex"
+    $pageUrl = @{ en = $SiteUrl; tr = $SiteUrl + 'tr/' }
+    $locale = @{ en = 'en_US'; tr = 'tr_TR' }
+    $headLinks = @(
+        '<link rel="canonical" href="' + (Esc $pageUrl[$Lang]) + '">'
+        '<link rel="alternate" hreflang="en" href="' + (Esc $pageUrl.en) + '">'
+        '<link rel="alternate" hreflang="tr" href="' + (Esc $pageUrl.tr) + '">'
+        '<link rel="alternate" hreflang="x-default" href="' + (Esc $pageUrl.en) + '">'
+        '<meta property="og:type" content="website">'
+        '<meta property="og:title" content="' + (Esc $S.pageTitle) + '">'
+        '<meta property="og:description" content="' + (Esc $S.description) + '">'
+        '<meta property="og:url" content="' + (Esc $pageUrl[$Lang]) + '">'
+        '<meta property="og:locale" content="' + $locale[$Lang] + '">'
+    )
 
     # Every value below is final HTML. The template is filled in one pass, so a
     # value that happens to hold {{token}} text is never filled again.
@@ -278,6 +300,7 @@ function Format-Page([string]$Template, $S, [string]$Lang, $Rows, [string]$Other
         lang             = Esc $Lang
         otherLang        = Esc $OtherLang
         otherHref        = Esc $OtherHref
+        headLinks        = $headLinks -join $lf
         css              = $css
         js               = $js
         lede             = Esc (Format-Text $S.lede $Rows.Count)

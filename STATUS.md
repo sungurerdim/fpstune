@@ -47,6 +47,6 @@ sub-issues #127-#134.
 ## Live configuration
 
 - Runtime engine: Windows PowerShell 5.1. Owner's host: Windows 11 Pro, tr-TR.
-- Pester 5.9.1, pinned by hash in `runtime/tools/pester.pin.ps1`, restored into the
+- Pester 6.3.0, pinned by hash in `runtime/tools/pester.pin.ps1`, restored into the
   git-ignored `runtime/.modules/`.
 - lefthook (old-tree hooks and the diff budget) is not installed in the owner's clone.

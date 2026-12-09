@@ -30,7 +30,8 @@ Describe 'graphics: Intel rows and gaps' {
         }
     }
 
-    It '<Name>: applies nothing' -ForEach $script:intelRows {
+    # Empty while no Intel row ships (see the header); then nothing is checked.
+    It '<Name>: applies nothing' -ForEach $script:intelRows -AllowNullOrEmptyForEach {
         $row = [IO.File]::ReadAllText($Path, (New-Object Text.UTF8Encoding($false))) | ConvertFrom-Json
         $row.kind | Should -BeExactly 'manual'
         $row.applicable | Should -BeExactly "Test-FpsRenderingVendor -Vendor 'intel'"

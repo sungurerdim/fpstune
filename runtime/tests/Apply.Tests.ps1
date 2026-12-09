@@ -340,6 +340,9 @@ Describe 'Invoke-FpsApply' -Tag 'NeedsWindows' -Skip:$script:noRegistry {
         It 'is native-exit for the typed error whatever its message says' {
             $typed = New-Object Management.Automation.ErrorRecord (
                 (New-Object InvalidOperationException 'Anderer Wortlaut, Code 7.'), 'FpsNativeExit', [Management.Automation.ErrorCategory]::NotSpecified, $null)
+            # Pester 6: a call no filter matches fails, so other calls go to the real invoker.
+            $script:realInvoke = ${function:Invoke-FpsCommand}
+            Mock Invoke-FpsCommand { & $script:realInvoke @PesterBoundParameters }
             Mock Invoke-FpsCommand { throw $typed } -ParameterFilter { $Command -clike '*missing-item*' }
             $row = Get-ResultRow (Invoke-TestApply throws) 'test:throws'
             $row.Status | Should -Be 'failed'
@@ -347,6 +350,8 @@ Describe 'Invoke-FpsApply' -Tag 'NeedsWindows' -Skip:$script:noRegistry {
         }
 
         It 'is apply-error, not native-exit, for an untyped error that imitates the exit message' {
+            $script:realInvoke = ${function:Invoke-FpsCommand}
+            Mock Invoke-FpsCommand { & $script:realInvoke @PesterBoundParameters }
             Mock Invoke-FpsCommand { throw 'A native command exited with code 9.' } -ParameterFilter { $Command -clike '*missing-item*' }
             $row = Get-ResultRow (Invoke-TestApply throws) 'test:throws'
             $row.Status | Should -Be 'failed'
@@ -938,6 +943,8 @@ Describe 'Apply and revert of in-memory rows' {
             $global:FpsMem['a'] = 0; $global:FpsMem['b'] = 0
             $states = Get-MemStates @((New-MemRow a), (New-MemRow b))
             $seen = New-Object 'Collections.Generic.List[string]'
+            $script:realReadAgain = ${function:Read-FpsRowAgain}
+            Mock Read-FpsRowAgain { & $script:realReadAgain @PesterBoundParameters }
             Mock Read-FpsRowAgain { throw 'secret exception text' } -ParameterFilter { $State.RowId -ceq 'mem:a' }
             $r = Invoke-FpsApply -Rows $states -Language $_ -OnRow { param($Row) $seen.Add("$($Row.RowId)=$($Row.Status)") }.GetNewClosure()
             $bad = Get-MemResult $r a

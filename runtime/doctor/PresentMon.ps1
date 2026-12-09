@@ -39,17 +39,18 @@
 # invariant culture. Every frame time is kept: the percentiles are read from
 # the list, and the list is in the result (C11).
 #
-# Pin source: the asset of release v2.5.1 at
-# github.com/GameTechDev/PresentMon, downloaded on 2026-12-02; byte count and
-# SHA-256 computed over those bytes. 2.5.0 was withdrawn and is never pinned.
-# The flags used below are all present in that binary. To move the pin, change
+# Pin source: the asset of release v2.6.1 at
+# github.com/GameTechDev/PresentMon, downloaded on 2026-12-09; byte count and
+# SHA-256 computed over those bytes and equal to the release's own digest.
+# 2.5.0 was withdrawn and is never pinned. The flags used below are all in
+# that release's PresentMon/CommandLine.cpp. To move the pin, change
 # the four values together and run the PresentMon tests.
 
 $script:FpsPresentMonPin = @{
-    Version = '2.5.1'
-    Url     = 'https://github.com/GameTechDev/PresentMon/releases/download/v2.5.1/PresentMon-2.5.1-x64.exe'
-    Bytes   = 956768
-    Sha256  = '9bec3083069f58f911e6a512f4806db51a27bd096103087bc1d05ef54c80a191'
+    Version = '2.6.1'
+    Url     = 'https://github.com/GameTechDev/PresentMon/releases/download/v2.6.1/PresentMon-2.6.1-x64.exe'
+    Bytes   = 980320
+    Sha256  = '809c339627136cb618b1c702a330045614d90bed42a9a4c74f0d817d8142845a'
 }
 # The ETW session of this tool. PresentMon's own default name is the one a
 # user's own copy runs under; stopping that would end somebody else's capture.
@@ -317,13 +318,15 @@ function Remove-FpsPresentMonFolder {
 }
 
 function Save-FpsPresentMon {
-    # Downloads -Url to -Path. Throws when it cannot.
+    # Downloads -Url to -Path. Throws when it cannot, also when no answer
+    # comes within the time limit: left out, the limit is 0, which Windows
+    # PowerShell 5.1 reads as none, and the doctor would wait for ever.
     param([Parameter(Mandatory)][string]$Url, [Parameter(Mandatory)][string]$Path)
     $previous = $ProgressPreference
     $ProgressPreference = 'SilentlyContinue'
     try {
         [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
-        Invoke-WebRequest -Uri $Url -OutFile $Path -UseBasicParsing -ErrorAction Stop
+        Invoke-WebRequest -Uri $Url -OutFile $Path -UseBasicParsing -TimeoutSec 60 -ErrorAction Stop
     }
     finally { $ProgressPreference = $previous }
 }

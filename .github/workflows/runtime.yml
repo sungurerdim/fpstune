@@ -116,7 +116,7 @@ jobs:
         shell: powershell
         run: |
           $out = Join-Path $env:RUNNER_TEMP 'page'
-          & npx --yes html-validate@11.24.0 --config runtime/tools/site/htmlvalidate.json (Join-Path $out 'index.html') (Join-Path $out 'tr/index.html')
+          & npx --yes html-validate@11.27.0 --config runtime/tools/site/htmlvalidate.json (Join-Path $out 'index.html') (Join-Path $out 'tr/index.html')
           if ($LASTEXITCODE -ne 0) { exit 1 }
 
       - name: Accessibility (axe, WCAG 2.2 AA)
@@ -124,5 +124,5 @@ jobs:
         run: |
           $base = 'file:///' + (Join-Path $env:RUNNER_TEMP 'page').Replace('\', '/')
           $driver = Join-Path $env:CHROMEWEBDRIVER 'chromedriver.exe'
-          & npx --yes '@axe-core/cli@4.14.0' "$base/index.html" "$base/tr/index.html" --tags 'wcag2a,wcag2aa,wcag21a,wcag21aa,wcag22aa' --chromedriver-path $driver --exit
+          & npx --yes '@axe-core/cli@4.14.1' "$base/index.html" "$base/tr/index.html" --tags 'wcag2a,wcag2aa,wcag21a,wcag21aa,wcag22aa' --chromedriver-path $driver --exit
           if ($LASTEXITCODE -ne 0) { exit 1 }

@@ -6,13 +6,14 @@ BeforeAll {
     $script:utf8 = New-Object System.Text.UTF8Encoding($false)
     $script:repoUrl = 'https://example.org/repo'
     $script:runUrl = 'https://example.org/run.ps1'
+    $script:siteUrl = 'https://example.org/site/'
 
     . (Join-Path $PSScriptRoot '../Catalogue.ps1')
     $script:rows = @(Get-FpsCatalogue -Root $script:fixture)
 
     function script:Build([string]$Name) {
         $out = Join-Path $TestDrive $Name
-        & $script:site -Out $out -TweaksRoot $script:fixture -RunUrl $script:runUrl -RepoUrl $script:repoUrl | Out-Null
+        & $script:site -Out $out -TweaksRoot $script:fixture -RunUrl $script:runUrl -RepoUrl $script:repoUrl -SiteUrl $script:siteUrl | Out-Null
         $out
     }
     # Written apart from the generator's own encoder on purpose.
@@ -97,7 +98,37 @@ Describe 'site.ps1 page structure' {
     It 'links each page to its twin in the other language' {
         $script:pages.en | Should -Match '<a id="twin" href="tr/index\.html" lang="tr" hreflang="tr">'
         $script:pages.tr | Should -Match '<a id="twin" href="\.\./index\.html" lang="en" hreflang="en">'
-        $script:pages.en | Should -Match '<link rel="alternate" hreflang="tr" href="tr/index\.html">'
+    }
+
+    # #159: search engines and link previews need absolute addresses, built
+    # from the one base address of the site.
+    It 'lists both languages and x-default as absolute alternates on each page' {
+        foreach ($lang in $script:langs) {
+            $page = $script:pages[$lang]
+            $page | Should -Match '<link rel="alternate" hreflang="en" href="https://example\.org/site/">'
+            $page | Should -Match '<link rel="alternate" hreflang="tr" href="https://example\.org/site/tr/">'
+            $page | Should -Match '<link rel="alternate" hreflang="x-default" href="https://example\.org/site/">'
+            Count $page '<link rel="alternate"' | Should -Be 3
+        }
+    }
+
+    It 'names its own absolute address as canonical and og:url' {
+        $script:pages.en | Should -Match '<link rel="canonical" href="https://example\.org/site/">'
+        $script:pages.tr | Should -Match '<link rel="canonical" href="https://example\.org/site/tr/">'
+        $script:pages.en | Should -Match '<meta property="og:url" content="https://example\.org/site/">'
+        $script:pages.tr | Should -Match '<meta property="og:url" content="https://example\.org/site/tr/">'
+    }
+
+    It 'carries Open Graph title, description, type and locale from its own strings' {
+        $own = $script:own | ConvertFrom-Json
+        foreach ($lang in $script:langs) {
+            $page = $script:pages[$lang]
+            $page.Contains('<meta property="og:title" content="' + (Encode $own.$lang.pageTitle) + '">') | Should -BeTrue
+            $page.Contains('<meta property="og:description" content="' + (Encode $own.$lang.description) + '">') | Should -BeTrue
+            $page | Should -Match '<meta property="og:type" content="website">'
+        }
+        $script:pages.en | Should -Match '<meta property="og:locale" content="en_US">'
+        $script:pages.tr | Should -Match '<meta property="og:locale" content="tr_TR">'
     }
 
     It 'is one file: the stylesheet and the script are inside the page' {
@@ -358,7 +389,9 @@ Describe 'site.ps1 escaping and outside references' {
             foreach ($ref in $refs) {
                 $tag = $ref.Groups[1].Value
                 $url = $ref.Groups[2].Value
-                if ($url -cmatch '^[A-Za-z][A-Za-z0-9+.-]*:' -or $url.StartsWith('//')) {
+                # canonical and alternate name the site's own address and load nothing.
+                $own = $tag -ceq 'link' -and $ref.Value -cmatch 'rel="(canonical|alternate)"' -and $url.StartsWith($script:siteUrl, [StringComparison]::Ordinal)
+                if (-not $own -and ($url -cmatch '^[A-Za-z][A-Za-z0-9+.-]*:' -or $url.StartsWith('//'))) {
                     $tag | Should -BeExactly 'a' -Because "only a link may leave the site: $url"
                     ($allowed -ccontains $url) | Should -BeTrue -Because "only sources and the repository are linked: $url"
                 }
@@ -402,6 +435,11 @@ Describe 'site.ps1 refusals' {
     It 'refuses a -RunUrl that is not a plain https URL' {
         { & $script:site -Out (Join-Path $TestDrive 'x') -TweaksRoot $script:fixture -RunUrl 'http://example.org/run.ps1' } | Should -Throw '*-RunUrl*'
         { & $script:site -Out (Join-Path $TestDrive 'x') -TweaksRoot $script:fixture -RunUrl 'https://example.org/"><script>' } | Should -Throw '*-RunUrl*'
+    }
+
+    It 'refuses a -SiteUrl that is not an https folder address' {
+        { & $script:site -Out (Join-Path $TestDrive 'x') -TweaksRoot $script:fixture -SiteUrl 'https://example.org/site' } | Should -Throw '*-SiteUrl*'
+        { & $script:site -Out (Join-Path $TestDrive 'x') -TweaksRoot $script:fixture -SiteUrl 'http://example.org/site/' } | Should -Throw '*-SiteUrl*'
     }
 
     It 'refuses a category the console has no display name for' {

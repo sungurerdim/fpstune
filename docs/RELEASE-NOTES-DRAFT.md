@@ -1,8 +1,8 @@
 # Release notes (draft)
 
 Draft for the first release of the one-line tool. The owner cuts the release by hand and
-fills in the two placeholders: `<tag>` (a version above 0.2.2) and `<one-line URL>` (the
-address of `run.ps1` in the release). Remove this paragraph when publishing.
+fills in the placeholder `<tag>` (a version above 0.2.2). The one line is the
+newest-release address (D-40). Remove this paragraph when publishing.
 
 ---
 
@@ -13,7 +13,7 @@ PowerShell. It checks your Windows 11 PC, shows what it would fix, and changes n
 until you press Enter.
 
 ```powershell
-irm <one-line URL> | iex
+irm https://github.com/sungurerdim/fpstune/releases/latest/download/run.ps1 | iex
 ```
 
 Open **Windows PowerShell** from the Start menu, paste the line, press Enter, and approve

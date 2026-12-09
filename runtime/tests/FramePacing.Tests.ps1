@@ -70,8 +70,22 @@ Describe 'FramePacing' {
             $e.Vrr | Should -BeTrue
             $e.VrrMaxHz | Should -Be 144
         }
-        It 'adds 255 to a range the descriptor marks as offset' {
-            (ConvertFrom-FpsEdid -Bytes (New-Edid -Low 48 -High 105 -Continuous -Offsets 1)).VrrMaxHz | Should -Be 360
+        # EDID 1.4, range descriptor byte 4: bit 0 adds 255 to the lowest rate,
+        # bit 1 to the highest. A panel above 255 Hz sets bit 1 alone.
+        It 'adds 255 to the highest rate when the descriptor offsets it alone' {
+            $e = ConvertFrom-FpsEdid -Bytes (New-Edid -Low 48 -High 105 -Continuous -Offsets 2)
+            $e.Vrr | Should -BeTrue
+            $e.VrrMaxHz | Should -Be 360
+        }
+        It 'reads a 280 Hz panel, whose stored highest rate is under its lowest, as VRR' {
+            $e = ConvertFrom-FpsEdid -Bytes (New-Edid -Low 48 -High 25 -Continuous -Offsets 2)
+            $e.Vrr | Should -BeTrue
+            $e.VrrMaxHz | Should -Be 280
+        }
+        It 'adds 255 to both rates when the descriptor offsets both' {
+            (ConvertFrom-FpsEdid -Bytes (New-Edid -Low 1 -High 105 -Continuous -Offsets 3)).VrrMaxHz | Should -Be 360
+            # 355 to 360 Hz is a narrow range: no VRR window.
+            (ConvertFrom-FpsEdid -Bytes (New-Edid -Low 100 -High 105 -Continuous -Offsets 3)).Vrr | Should -BeFalse
         }
         It 'reads a fixed-rate panel with a narrow range as not VRR' {
             $e = ConvertFrom-FpsEdid -Bytes (New-Edid -Low 56 -High 61 -Continuous)

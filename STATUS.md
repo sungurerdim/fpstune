@@ -1,12 +1,15 @@
 # STATUS
 
-Hand-written. Last update: 2026-12-02 (after PR #147). Plan: #125; phases are the
+Hand-written. Last update: 2026-12-09 (after PR #154). Plan: #125; phases are the
 sub-issues #127-#134.
 
 ## Where the work stands
 
-- The catalogue holds 255 rows in `tweaks/`: Windows, power, network, adapters, the
-  GPU vendor rows, launchers, cleanup and three games. Each folder has its row test.
+- The catalogue is in `tweaks/`: Windows, power, network, adapters, the GPU vendor
+  rows, launchers, cleanup and three games. `runtime/gate.ps1` prints the row count
+  (`rows: <n>`). Each folder has its row test.
+- Windows PowerShell 5.1 runs the suite: `runtime.yml` (D-26) is green on `main` on a
+  Windows runner, and the owner's PC runs it under tr-TR (first run: PR #150).
 - The runtime runs end to end: detect, summary, Enter, the advanced question, the
   closing lines, then the offer to measure a game.
 - The doctor (#131) works end to end in the bundle: it samples while the game runs,
@@ -23,10 +26,6 @@ sub-issues #127-#134.
 
 ## What is open
 
-- Windows PowerShell 5.1 has never run the suite. GitHub Actions is disabled on the
-  repository, so `runtime.yml` (D-26) has not run once. Everything was run with
-  PowerShell 7 on Linux, where the registry-backed tests are skipped. Until a Windows
-  run is green, no row counts as proven on the user's engine.
 - The verification round on the owner's PC: the one line with Defender on, the game
   rows against a real install, the NVIDIA rows on NVIDIA hardware, the native rows, and
   the doctor against a running game.
@@ -42,13 +41,12 @@ sub-issues #127-#134.
 
 ## Next
 
-1. Enable GitHub Actions and get `runtime.yml` green (owner).
-2. The owner-PC verification round; fix what it finds.
-3. Pre-release, second-machine run, deletion of the old tree, README, release (#132).
+1. The owner-PC verification round; fix what it finds.
+2. Pre-release, second-machine run, deletion of the old tree, README, release (#132).
 
 ## Live configuration
 
 - Runtime engine: Windows PowerShell 5.1. Owner's host: Windows 11 Pro, tr-TR.
-- Pester 5.9.1, pinned by hash in `runtime/tools/pester.pin.ps1`, restored into the
+- Pester 6.3.0, pinned by hash in `runtime/tools/pester.pin.ps1`, restored into the
   git-ignored `runtime/.modules/`.
 - lefthook (old-tree hooks and the diff budget) is not installed in the owner's clone.

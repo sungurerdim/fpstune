@@ -27,7 +27,9 @@ Describe 'Runner on a run that stops early' {
         $r = Invoke-Runner "Describe 'd' {`n It 'one' { 1 | Should -Be 1 }`n It 'stops' { throw (New-Object System.Management.Automation.PipelineStoppedException) }`n It 'three' { 1 | Should -Be 1 }`n}`n"
         $r.ExitCode | Should -Not -Be 0 -Because $r.Text
         $r.Text | Should -Match 'Failed: 1' -Because $r.Text
-        $r.Text | Should -Match 'stopped before Pester reported a result' -Because $r.Text
+        # Pester 6 catches the stop and fails that test; test.ps1's own guard
+        # ('The run stopped before Pester reported a result.') covers older ways out.
+        $r.Text | Should -Match '\[-\] d\.stops' -Because $r.Text
     }
 
     It 'still ends 0 on a green file' {

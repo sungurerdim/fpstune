@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-  Restores the pinned Pester 5 version into runtime/.modules (git-ignored).
+  Restores the pinned Pester version into runtime/.modules (git-ignored).
 .DESCRIPTION
   Dev/CI tooling only. Idempotent: if the pinned version is already present it
   does nothing and exits 0. Fails closed (exit 1) when the gallery is

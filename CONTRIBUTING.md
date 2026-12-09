@@ -98,6 +98,10 @@ runtime/test.ps1 -Path runtime/tests/Schema.Tests.ps1                  Failed: 0
 runtime/test.ps1 -Path runtime/tests/rows/<category>.Tests.ps1 -Culture tr-TR   Failed: 0
 ```
 
+The schema file needs PowerShell 7 (`pwsh`) on PATH: Windows PowerShell 5.1 has no
+`Test-Json`. Without it the run warns and counts every schema test as `Skipped`, which is
+not a pass; the pull request's CI run checks the schema then.
+
 For a change to the runtime itself, run the whole suite, once plain and once with
 `-Culture tr-TR`: `runtime/test.ps1`. A test that passes only on an English PC counts as
 failing.

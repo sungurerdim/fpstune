@@ -36,7 +36,8 @@
 html {
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
-  scroll-padding-top: 7.5rem;
+  /* Clears the sticky search bar (7.6rem tall on a wide window). */
+  scroll-padding-top: 8rem;
 }
 
 body {

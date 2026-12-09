@@ -3,7 +3,10 @@
 # This is a template: build.ps1 -RunOut fills the three placeholders below
 # (release tag, bundle URL, bundle SHA-256 in upper-case hex).
 #
-#   irm https://github.com/sungurerdim/fpstune/releases/download/<tag>/run.ps1 | iex
+#   irm https://github.com/sungurerdim/fpstune/releases/latest/download/run.ps1 | iex
+#
+# The user's line fetches the newest release (D-40); the copy it gets still
+# names its own tag, and the elevated re-launch uses that tag.
 #
 # What it does, in this order:
 #   1. preflight: refuses with one sentence unless this is Windows PowerShell

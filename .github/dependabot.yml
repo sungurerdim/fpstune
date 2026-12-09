@@ -1,6 +1,7 @@
-# The old tree (src/, frontend/, tests/ and the Python toolchain) is frozen
-# (D-21) and is deleted by #132, so its two lockfiles are not watched: an
-# update there would edit a tree that is never edited.
+# The repository has no package manifest: the runtime is Windows PowerShell
+# 5.1, Pester is pinned by hash in runtime/tools/pester.pin.ps1, and the two
+# npm tools of runtime.yml are pinned in the workflow. The one ecosystem
+# Dependabot can read here is the Actions the workflows run.
 #
 # What is watched is the Actions the workflows run. Every `uses:` is pinned to
 # a full commit SHA, which never moves on its own, so a new release of an

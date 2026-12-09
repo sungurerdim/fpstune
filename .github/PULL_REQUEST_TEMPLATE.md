@@ -2,8 +2,7 @@
 Title should follow Conventional Commits: feat: / fix: / refactor: / docs: / ci: / test:
 Use `feat` only when a user can do something they could not before, and `fix`
 only when something user-visible that was broken now works.
-Work happens in the new tree only: tweaks/, schema/, runtime/. The old tree
-(src/, frontend/, tests/) is frozen and is not edited.
+The product is tweaks/, schema/ and runtime/.
 -->
 
 ## What and why
@@ -44,8 +43,7 @@ Run each script as `powershell -NoProfile -ExecutionPolicy Bypass -File <script>
 - [ ] `runtime/test.ps1 -Path runtime/tests/rows -Culture tr-TR` prints `Failed: 0`,
       with cases for the row: already right, will fix, not applicable, and unreadable
       where the read can fail
-- [ ] `runtime/test.ps1 -Path runtime/tests/Schema.Tests.ps1` and
-      `runtime/test.ps1 -Path runtime/tests/PortMap.Tests.ps1` print `Failed: 0`
+- [ ] `runtime/test.ps1 -Path runtime/tests/Schema.Tests.ps1` prints `Failed: 0`
 - [ ] Every Windows language: the row compares numbers, GUIDs and identifiers, never
       display or enum text (gate LN1, LN2, LN6 to LN8); a `gateNote.LN6` gives the reason
       when no number is documented

@@ -1,31 +1,3 @@
-# Python
-__pycache__/
-*.py[cod]
-*$py.class
-*.so
-.Python
-build/
-develop-eggs/
-dist/
-downloads/
-eggs/
-.eggs/
-/lib/
-/lib64/
-parts/
-sdist/
-var/
-wheels/
-*.egg-info/
-.installed.cfg
-*.egg
-
-# Virtual environments
-.venv/
-venv/
-ENV/
-env/
-
 # IDE
 .idea/
 .vscode/
@@ -33,41 +5,15 @@ env/
 *.swo
 *~
 
-# Testing
-.coverage
-.pytest_cache/
-htmlcov/
-.tox/
-.nox/
-
-# mypy
-.mypy_cache/
-.dmypy.json
-dmypy.json
-
-# ruff
-.ruff_cache/
-
-# Node.js (frontend)
-node_modules/
-frontend/node_modules/
-frontend/dist/
-frontend/.vite/
-
 # Logs
 *.log
-logs/
 
 # fpstune specific
 .fpstune/
-backups/
 
 # OS
 .DS_Store
 Thumbs.db
-
-# Debug files
-debug.CSV
 
 # Environment
 .env
@@ -83,25 +29,8 @@ debug.CSV
 # dev-skills transient state
 ds/audit/
 
-# One-off probe scripts. Not part of the product: deleted when the work lands.
-_*_probe.py
-
-# One-off elevated sweep runner, generated per session
-run_apply_sweep.ps1
-apply_sweep_result.txt
-
 # Build output
 dist/
-
-# Mutation testing (scripts/mutation.sh): mutmut writes its working tree and
-# statistics here, and the WSL run keeps its own environment beside the Windows one.
-mutants/
-.venv-wsl/
-
-# Coverage JSON for the critical-module floors (scripts/risk_coverage.py).
-coverage.json
-# mutmut 2.x result cache (scripts/mutation.sh); the mutants/ working tree above.
-.mutmut-cache
 
 # Pinned Pester restored by runtime/tools/restore.ps1 (dev/CI only).
 runtime/.modules/

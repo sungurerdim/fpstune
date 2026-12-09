@@ -3,8 +3,9 @@
 Windows 11 Gaming Performance Optimization Tool
 
 > **Rewrite in progress.** The released version is v0.2.2 and this page still
-> describes it. The next version replaces the app with one PowerShell line and
-> a catalogue of plain JSON tweaks you can read. Plan and progress: issue
+> describes it. Its source is no longer on `main`: it is the tag
+> [`old-tree-final`](https://github.com/sungurerdim/fpstune/tree/old-tree-final). The next version
+> replaces the app with one PowerShell line and a catalogue of plain JSON tweaks you can read. Plan and progress: issue
 > [#125](https://github.com/sungurerdim/fpstune/issues/125).
 
 ## Philosophy
@@ -66,7 +67,7 @@ Counts are the static registry. On a real machine the network total is higher: e
 
 ### Windows Executable
 
-Prebuilt executables are published on the [Releases](https://github.com/sungurerdim/fpstune/releases) page. **There is no published release yet** — until the first tag lands, install from source.
+Prebuilt executables are published on the [Releases](https://github.com/sungurerdim/fpstune/releases) page. The newest is v0.2.2.
 
 Once a release exists, it is a single `.exe` with the UI bundled inside it. No
 installer, no runtime to install, nothing written outside `%USERPROFILE%\.fpstune`.
@@ -110,37 +111,6 @@ launch and Windows shows a UAC prompt.
 Started without elevation, it relaunches itself elevated and the original window
 exits. If you decline the prompt, nothing happens and nothing is changed.
 
-### From Source
-
-Needs only [uv](https://docs.astral.sh/uv/) (`winget install --id astral-sh.uv -e`):
-it installs Python 3.12 and, through the dev extra, Node.js into the project.
-
-```bash
-git clone https://github.com/sungurerdim/fpstune.git
-cd fpstune
-start.bat                       # or: uv run fpstune serve
-```
-
-The first start builds the UI once; after that `serve` behaves exactly like the
-executable — one process, the UI served from `frontend/dist`, elevation requested
-by fpstune itself. `uv run fpstune serve --dev` runs Vite with live reload instead.
-
-If a double-clicked `start.bat` window closes without the UI opening, the launcher
-writes the reason to `%TEMP%\fpstune-start.log` and fpstune writes each start step
-to `%USERPROFILE%\.fpstune\logs\serve.log` (the failure message prints the first
-path too). Elevation has one owner — fpstune itself — so Windows asks once and the
-launcher window closes while the elevated one stays open.
-
-Starting fpstune while another copy is running closes the running one — a graceful
-stop, asked for over loopback HTTP, that waits for an apply or measurement in progress —
-and takes its place. A copy that no longer answers (crashed or hung, still holding the
-single-instance lock) is ended after that: only processes whose executable and command line
-show fpstune, with their own fpstune children and supervising parent, and each one is logged;
-any other program is never touched. If the lock still does not come free, the new start
-stops and says what it tried.
-
----
-
 ## Quick Start
 
 ### Web UI
@@ -152,11 +122,6 @@ fpstune     # starts the backend and opens the browser
 This is the path that applies settings, because it is the path that shows what
 each change costs as well as what it gains, and verifies afterwards that the
 change actually took effect.
-
-For development, with live reload:
-```bash
-uv run fpstune serve --dev   # API plus Vite, both reloading on edit
-```
 
 ### CLI
 
@@ -170,7 +135,7 @@ fpstune gpu          # how this GPU is configured, and what would change
 fpstune nvidia-dump  # save every NVIDIA global driver setting to a file, for diagnosis
 fpstune cleanup      # free disk space
 fpstune bios         # reboot straight into BIOS/UEFI setup (--cancel to abort)
-fpstune serve        # start the web UI by hand (--port, --no-browser; --dev from source)
+fpstune serve        # start the web UI by hand (--port, --no-browser)
 fpstune update       # check whether a newer release exists
 fpstune -v status    # any command, with the full log
 ```
@@ -180,33 +145,6 @@ Three commands are measurement trees of their own, each with `list` and
 `fpstune network-bench` (latency and jitter against named targets) and
 `fpstune dpc-bench` (DPC latency and timer resolution). `--help` on any of them
 lists the rest of its tree.
-
----
-
-## Development
-
-### Tasks ([Taskfile](https://taskfile.dev/))
-
-```bash
-task                # list all tasks
-task install        # Python, Node.js and the UI's node_modules, all through uv
-task serve          # start from source (UI built first when stale)
-task dev            # API plus Vite with live reload
-task test-fast      # pytest without coverage
-task test-frontend  # vitest run
-task lint           # ruff + mypy
-task build          # dist\fpstune.exe, the way CI builds it
-task lock           # regenerate uv.lock
-```
-
-### Without the Taskfile
-
-```bash
-uv sync --locked --extra dev
-uv run fpstune serve --dev
-uv run pytest -x --tb=short
-uv run ruff check src tests
-```
 
 ---
 
@@ -354,67 +292,10 @@ Metrics: avg FPS, 1% low, 0.1% low, frame time std-dev, stutter count.
 
 ---
 
-## Architecture
-
-```
-src/fpstune/
-  api/              FastAPI backend
-    routes/         settings.py + settings_stream.py (detect, apply, SSE bulk apply),
-                    system*.py, display.py, benchmark*.py, safety.py, updates.py
-  settings/         Settings engine
-    definitions/    16 category files producing the 422 settings in 13 categories —
-                    the file count and category count differ because the game-config
-                    files generate most of their settings from per-game tables
-                    rather than writing each out as a literal
-    executors/      Registry, PowerShell, Netsh, POWERCFG, NvProfile, game config writers
-    detection.py    Parallel detection (ThreadPoolExecutor)
-    applicability.py  HardwareContext filtering + values_equal()
-    base.py         SettingExecutor schema (risk_level, evidence_level, impact_scores)
-  core/             DISM, NVIDIA driver settings (NVAPI)
-  safety/           System Restore points; deletes the files earlier releases kept
-  benchmark/        PresentMon, DPC latency, the suite, claim verification
-  commands/         the CLI surface (status, gpu, fps, cleanup, ...)
-  utils/            Hardware detection, admin check, logging, PowerShell runner
-
-frontend/src/       React + Vite + TypeScript + Tailwind
-  components/       TabNavigation (Optimize, Cleanup, Measure), OptimizeTab,
-                    DiskCleanupTab, BenchmarksTab, CategorySection/CategoryApply,
-                    TweakRow/TweakRowList/TweakDetail, SelectionToolbar (SSE bulk),
-                    hardware/ device cards, SuitePanel, VerifyPanel, HeadroomPanel,
-                    MeasuredLedger, ActivityLog
-  store/            Zustand (settings state + selection) and store-aware services
-                    (detection manager, action runner, notifications)
-  lib/              API client, tweakDomain predicates, pure formatting helpers
-```
-
-The 56-principle catalogue this repository is built against is applied in
-[`docs/PRINCIPLES.md`](docs/PRINCIPLES.md): for every principle, what it means
-here, whether the catalogue's profile applies to a local Windows 11 desktop tool,
-and what fails when it is broken.
-
-**Data flow:** React UI → `POST /api/settings/{id}/apply` → `CommandExecutor.apply()` → PowerShell/registry → `_finalize_apply_response()` → detect+verify → Zustand update → UI refresh.
-
-**Bulk SSE flow:** SelectionToolbar → `bulkStreamApply` (a reset sends each row's `defaultValue`) → `/bulk/stream-apply` → per-setting `asyncio.to_thread` → streamed events → row status badges.
-
----
-
 ## Requirements
 
 - **Windows 11**, any edition and display language
 - Administrator privileges required
-- From source: only uv (Python 3.12 and Node.js come with it). CI runs the
-  backend suite on Python 3.12, the interpreter the executable ships with
-
----
-
-## Building
-
-```bash
-build_exe.bat                   # or: task build — UI first, then PyInstaller; dist\fpstune.exe
-```
-
-The CI `package` job builds the same way, then starts the exe and checks that it
-serves its UI and its settings before keeping it as an artifact.
 
 ---
 

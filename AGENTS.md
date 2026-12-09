@@ -10,13 +10,9 @@ their owner: read the owner for the current number, never copy it.
   PowerShell 5.1 runtime, started by one line (`irm <release asset> | iex`). The plan
   is issue #125; each phase is a sub-issue with its units and verify lines.
 - New tree, where all work happens: `tweaks/`, `schema/`, `runtime/` (tests in `runtime/tests/`).
-- Old tree: `src/`, `frontend/`, `tests/` and the Python scripts in `scripts/`. It is
-  frozen (D-21) and never edited; phase F6 (#132) deletes it. Until then it is read only
-  as the source a row is ported from. Its rules (C2, C6 and C7 as written for it, the
-  principle catalogue, its project map and profile) are in git history:
-  `git show 29aed8a:AGENTS.md`.
-- Old tests still read this file: gate headings stay `### C<n> —`, numbered without a
-  hole, and a file path in backticks outside a code block must exist.
+- The old Python, React and exe tree is deleted (D-47). A row ported from it reads the
+  source at the tag `old-tree-final` (`git show old-tree-final:<path>`); its rules (C2, C6
+  and C7 as written for it, the principle catalogue) are in `git show 29aed8a:AGENTS.md`.
 
 ### Read first, in this order
 This file; STATUS.md (where the work stands, what is open); the open issues
@@ -79,8 +75,8 @@ Affected: ...`), Scope, To do (`task — verify: check → signal`), Verificatio
   is `Refs sungurerdim/fpstune#<n>`. Write the message to a file and `git commit -F <file>`.
 - Agents work in parallel in one tree: stage nothing broadly; `git add -N <new files>`,
   then `git commit --only -- <your paths>`.
-- A commit holds at most 12 files and 800 lines (`scripts/diff_budget.py`; deletions of the
-  old tree are exempt, D-23). Split the commit; never bypass a hook, never `--no-verify`.
+- A commit holds at most 12 files and 800 lines, checked in review (D-48).
+  Split the commit; never `--no-verify`.
 - Work is pushed the day it is written (D-26).
 - Reply to the owner in Turkish. Everything in the repo is English, except the `tr` fields
   of `tweaks/` and the Turkish file in `runtime/strings/`.
@@ -269,8 +265,6 @@ runtime/
   tools/          restore.ps1 + pester.pin.ps1, build.ps1, site.ps1 + site/. Not shipped.
   tests/          <Module>.Tests.ps1 per module; rows/<category>.Tests.ps1 per folder
                   through rows/RowTest.ps1 (a made-up PC in memory); fixtures/.
-scripts/port_map/<stream>.json  every old-tree id and what became of it
-                                (runtime/tests/PortMap.Tests.ps1).
 .github/workflows/runtime.yml   CI for the new tree.
 docs/PORTING.md                 how to port or add a row.
 ```

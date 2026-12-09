@@ -25,8 +25,14 @@ No release of the one-line tool exists yet. Until the first one, report against 
 
 ## What the one line does
 
-`irm <address>/run.ps1 | iex` downloads a small script, `run.ps1`, from a GitHub release of
-this repository and runs it. In this order, `run.ps1`:
+The one line is:
+
+```powershell
+irm https://github.com/sungurerdim/fpstune/releases/latest/download/run.ps1 | iex
+```
+
+It downloads a small script, `run.ps1`, from the newest GitHub release of this repository
+and runs it. In this order, `run.ps1`:
 
 1. Checks the PC: Windows 11, 64-bit Windows PowerShell 5.1, no security policy that
    restricts scripts. If a check fails it prints one sentence and stops. Nothing else has
@@ -72,8 +78,8 @@ compare, is planned.
 
 ## Read it before you run it
 
-- Show the script without running it: run `irm <address>/run.ps1` and leave out `| iex`.
-  Or open the same address in a browser.
+- Show the script without running it: run the one line and leave out `| iex`. Or open
+  the same address in a browser.
 - `run.ps1` names the bundle's address and its SHA-256 near the top. Download the bundle,
   read it, and compare with `Get-FileHash <file> -Algorithm SHA256`.
 - Every tweak is a readable JSON file in [`tweaks/`](tweaks/), with the exact commands it

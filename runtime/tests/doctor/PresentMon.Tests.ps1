@@ -316,6 +316,15 @@ Describe 'Doctor PresentMon' {
         }
     }
 
+    Context 'the download' {
+        It 'gives up when no answer comes, instead of waiting for ever' {
+            # Left out, -TimeoutSec is 0, which Windows PowerShell 5.1 reads as no limit.
+            Mock Invoke-WebRequest { }
+            Save-FpsPresentMon -Url 'https://example.invalid/PresentMon.exe' -Path 'unused.exe'
+            Should -Invoke Invoke-WebRequest -Times 1 -Exactly -ParameterFilter { $TimeoutSec -gt 0 }
+        }
+    }
+
     Context 'the folder the program is verified and started in (P2 of the security review)' {
         It 'refuses a folder that is already there, downloads nothing and leaves it alone' {
             $planted = Join-Path $script:temp 'fpstune-presentmon-known'

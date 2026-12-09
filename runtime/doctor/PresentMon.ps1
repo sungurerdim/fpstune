@@ -317,13 +317,15 @@ function Remove-FpsPresentMonFolder {
 }
 
 function Save-FpsPresentMon {
-    # Downloads -Url to -Path. Throws when it cannot.
+    # Downloads -Url to -Path. Throws when it cannot, also when no answer
+    # comes within the time limit: left out, the limit is 0, which Windows
+    # PowerShell 5.1 reads as none, and the doctor would wait for ever.
     param([Parameter(Mandatory)][string]$Url, [Parameter(Mandatory)][string]$Path)
     $previous = $ProgressPreference
     $ProgressPreference = 'SilentlyContinue'
     try {
         [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
-        Invoke-WebRequest -Uri $Url -OutFile $Path -UseBasicParsing -ErrorAction Stop
+        Invoke-WebRequest -Uri $Url -OutFile $Path -UseBasicParsing -TimeoutSec 60 -ErrorAction Stop
     }
     finally { $ProgressPreference = $previous }
 }

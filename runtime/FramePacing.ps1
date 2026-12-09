@@ -64,9 +64,10 @@ function ConvertFrom-FpsEdid {
         if ($Bytes[$at] -ne 0 -or $Bytes[$at + 1] -ne 0 -or $Bytes[$at + 3] -ne 0xFD) { continue }
         $low = [int]$Bytes[$at + 5]
         $high = [int]$Bytes[$at + 6]
+        # EDID 1.4: bit 1 adds 255 to the highest rate, bit 0 to the lowest.
         $offsets = [int]$Bytes[$at + 4]
-        if (($offsets -band 1) -ne 0) { $high += 255 }
-        if (($offsets -band 3) -eq 3) { $low += 255 }
+        if (($offsets -band 2) -ne 0) { $high += 255 }
+        if (($offsets -band 1) -ne 0) { $low += 255 }
         break
     }
     $continuous = (($Bytes[24] -band 1) -ne 0)

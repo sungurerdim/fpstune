@@ -124,5 +124,5 @@ jobs:
         run: |
           $base = 'file:///' + (Join-Path $env:RUNNER_TEMP 'page').Replace('\', '/')
           $driver = Join-Path $env:CHROMEWEBDRIVER 'chromedriver.exe'
-          & npx --yes '@axe-core/cli@4.14.0' "$base/index.html" "$base/tr/index.html" --tags 'wcag2a,wcag2aa,wcag21a,wcag21aa,wcag22aa' --chromedriver-path $driver --exit
+          & npx --yes '@axe-core/cli@4.14.1' "$base/index.html" "$base/tr/index.html" --tags 'wcag2a,wcag2aa,wcag21a,wcag21aa,wcag22aa' --chromedriver-path $driver --exit
           if ($LASTEXITCODE -ne 0) { exit 1 }

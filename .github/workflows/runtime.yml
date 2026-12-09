@@ -116,7 +116,7 @@ jobs:
         shell: powershell
         run: |
           $out = Join-Path $env:RUNNER_TEMP 'page'
-          & npx --yes html-validate@11.24.0 --config runtime/tools/site/htmlvalidate.json (Join-Path $out 'index.html') (Join-Path $out 'tr/index.html')
+          & npx --yes html-validate@11.27.0 --config runtime/tools/site/htmlvalidate.json (Join-Path $out 'index.html') (Join-Path $out 'tr/index.html')
           if ($LASTEXITCODE -ne 0) { exit 1 }
 
       - name: Accessibility (axe, WCAG 2.2 AA)

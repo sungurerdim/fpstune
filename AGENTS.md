@@ -15,14 +15,15 @@ their owner: read the owner for the current number, never copy it.
   and C7 as written for it, the principle catalogue) are in `git show 29aed8a:AGENTS.md`.
 
 ### Read first, in this order
-This file; STATUS.md (where the work stands, what is open); the open issues
+This file; STATUS.md (where the work stands); `todo.md` (what is open); the open issues
 (`gh issue list --state open`, then `gh issue view <n>` for the ones you touch);
 DECISIONS.md (why things are as they are); `docs/PORTING.md` before you add or change a row.
 Scope: `SCOPE.md` (purpose, unit tiers, size budget) — a new unit gets a row first.
 
 STATUS.md and DECISIONS.md are hand-written; DECISIONS.md only gains lines, and `D-<n>`
 is the only decision numbering. The design decisions of phase F1 are F1-D1 to F1-D7 in
-the body of #127. There is no task file: the open issues are the task list.
+the body of #127. `todo.md` is the task list (each item self-contained); a finished
+item moves to `done.md` with its date, in the same PR as the work. Issues keep the detail.
 
 ### Tools and exact commands
 Run each script as `powershell -NoProfile -ExecutionPolicy Bypass -File <script> [args]`

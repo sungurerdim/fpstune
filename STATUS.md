@@ -1,6 +1,6 @@
 # STATUS
 
-Hand-written. Last update: 2026-12-10 (old tree deleted, #132). Plan: #125; phases are the
+Hand-written. Last update: 2026-12-13 (task list moved to todo.md). Plan: #125; phases are the
 sub-issues #127-#134.
 
 ## Where the work stands
@@ -27,23 +27,7 @@ sub-issues #127-#134.
 
 ## What is open
 
-- The verification round on the owner's PC: the one line with Defender on, the game
-  rows against a real install, the NVIDIA rows on NVIDIA hardware, the native rows, and
-  the doctor against a running game.
-- Rows whose cited source was not re-read are listed per stream in the open issues
-  (#128, #129, #133); a row ported on the old tree's word alone is not verified.
-- Old ids still open (owner questions and blocked ports): one comment each on #128,
-  #129 and #133, with the question or the blocker.
-- The README is a short interim page until the release; its full rewrite (#132 X8)
-  needs a real run to quote.
-- The run on a second machine that is not the owner's (#132 R3) comes before the
-  release.
-- The release is published by the owner by hand (#132 R1, P1). D-39 is open.
-
-## Next
-
-1. The owner-PC verification round; fix what it finds.
-2. Pre-release, second-machine run, README, release (#132).
+The list is `todo.md`; finished work is in `done.md`.
 
 ## Live configuration
 
